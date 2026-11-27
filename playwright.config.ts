@@ -6,6 +6,9 @@ export default defineConfig({
   testDir: 'e2e',
   timeout: 180_000,
   fullyParallel: false,
+  // Every OCR test runs a real job with one Tesseract worker per core, so more than two tests at once
+  // only oversubscribes the CPU (no faster overall) and starves the timing-sensitive ones (cancel, resume).
+  workers: 2,
   forbidOnly: Boolean(process.env.CI),
   reporter: process.env.CI ? 'github' : 'list',
   use: { baseURL: `http://localhost:${port}`, trace: 'retain-on-failure' },

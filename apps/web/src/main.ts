@@ -69,13 +69,18 @@ dropZone.addEventListener('drop', (event) => {
   event.preventDefault();
   if (event.dataTransfer) addFiles(event.dataTransfer.files);
 });
+dropZone.addEventListener('animationend', (event) => {
+  if (event.target === dropZone) dropZone.classList.remove('absorb');
+});
 // Dropping outside the box must not navigate away and lose running work.
 window.addEventListener('dragover', (event) => event.preventDefault());
 window.addEventListener('drop', (event) => event.preventDefault());
 
 function addFiles(files: FileList): void {
-  for (const file of files) {
-    const job = createJob(file);
+  if (!files.length) return;
+  absorb();
+  for (const [index, file] of [...files].entries()) {
+    const job = createJob(file, index);
     if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
       setState(job, 'error', 'Not a PDF file.');
       continue;
@@ -85,10 +90,21 @@ function addFiles(files: FileList): void {
   void runQueue();
 }
 
+/** Play the drop zone's "took the files" press (restarting it if one is still playing). */
+function absorb(): void {
+  dropZone.classList.remove('absorb');
+  void dropZone.offsetWidth; // restart the animation
+  dropZone.classList.add('absorb');
+}
+
 // --- Jobs --------------------------------------------------------------------
 
-function createJob(file: File): Job {
+/** Cards from one drop cascade in; past this many the rest arrive together. */
+const MAX_STAGGER = 6;
+
+function createJob(file: File, batchIndex: number): Job {
   const el = jobTemplate.content.firstElementChild?.cloneNode(true) as HTMLElement;
+  el.style.setProperty('--i', String(Math.min(batchIndex, MAX_STAGGER)));
   const q = <T extends Element>(selector: string) => el.querySelector(selector) as T;
   const name = q<HTMLElement>('.job-name');
   name.textContent = file.name;
@@ -112,11 +128,26 @@ function createJob(file: File): Job {
     const queued = queue.indexOf(job);
     if (queued >= 0) {
       queue.splice(queued, 1);
-      setState(job, 'cancelled', 'Cancelled');
+      reshape(job, () => setState(job, 'cancelled', 'Cancelled'));
     }
   });
   jobsList.append(el);
   return job;
+}
+
+/** Element-scoped view transitions (Chromium 147+); not in TypeScript's DOM types yet. */
+type ScopedTransitions = { startViewTransition(update: () => void): ViewTransition };
+const scopedTransitions = 'startViewTransition' in Element.prototype;
+
+/**
+ * Apply a change that reshapes a card (it finished, failed or was cancelled). Where supported, the
+ * card's parts glide to their new places; elsewhere the change is simply applied. Scoped to the card,
+ * so the rest of the page stays interactive and other cards can transition at the same time.
+ */
+function reshape(job: Job, update: () => void): void {
+  if (!scopedTransitions) return update();
+  const transition = (job.el as unknown as ScopedTransitions).startViewTransition(update);
+  transition.ready.catch(() => {}); // skipped (e.g. a newer change on the same card): nothing to do
 }
 
 function setState(job: Job, state: 'done' | 'error' | 'cancelled', text: string): void {
@@ -145,12 +176,35 @@ async function runQueue(): Promise<void> {
   }
 }
 
+/** A download shorter than this (ms) is shown as "Getting ready" rather than as a download. */
+const DOWNLOAD_NOTICE_AFTER = 400;
+
 async function runJob(job: Job): Promise<void> {
   const startedAt = performance.now();
   let firstPageAt = 0;
+  // From the browser's caches (or a finished preload) the download step takes a moment; it is only
+  // shown as a download once it has lasted DOWNLOAD_NOTICE_AFTER, so returning visitors never see it
+  // flash by. A timer reveals it even if no bytes arrive in the meantime (a stalled connection).
+  let download: { done: number; total: number } | null = null;
+  let downloadShown = false;
+  let downloadTimer: ReturnType<typeof setTimeout> | undefined;
+  const showDownload = () => {
+    if (!download?.total) return;
+    downloadShown = true;
+    const percent = Math.min(99, Math.floor((download.done / download.total) * 100));
+    job.status.textContent = `Downloading OCR engine - ${percent}%`;
+    showDetail(job, 'One-time download. Next time it starts right away.');
+    setProgress(job, download.done / download.total);
+  };
   const onProgress = (progress: OcrProgress) => {
     const { stage, done, total } = progress;
+    if (stage !== 'downloading') clearTimeout(downloadTimer);
     switch (stage) {
+      case 'downloading':
+        download = { done, total };
+        if (downloadShown) showDownload();
+        else downloadTimer ??= setTimeout(showDownload, DOWNLOAD_NOTICE_AFTER);
+        return;
       case 'recognizing': {
         const restored = progress.restored ?? 0;
         const fresh = done - restored; // pages processed in this run (the ETA ignores restored ones)
@@ -174,9 +228,7 @@ async function runJob(job: Job): Promise<void> {
         return;
       case 'opening':
         job.status.textContent = 'Opening PDF';
-        break;
-      case 'loading-languages':
-        job.status.textContent = total > 1 ? `Loading languages (${done} of ${total})` : 'Loading language';
+        showDetail(job, '');
         break;
       case 'starting-engine':
         job.status.textContent = `Starting OCR engine - ${plural(total, 'page')}`;
@@ -189,7 +241,9 @@ async function runJob(job: Job): Promise<void> {
   };
 
   try {
-    // The OCR pipeline (pdf.js, pdf-lib, Tesseract.js) is ~900 KB; load it on first use.
+    job.status.textContent = 'Getting ready';
+    setProgress(job, null);
+    // The OCR pipeline (pdf.js, pdf-lib, Tesseract.js) is ~900 KB; loaded on first use or by preload().
     const { ocrPdf, forgetJob } = await import('@clearscan/core');
     const bytes = new Uint8Array(await job.file.arrayBuffer());
     const result = await ocrPdf(bytes, {
@@ -200,14 +254,17 @@ async function runJob(job: Job): Promise<void> {
       languages: selectedLanguages(),
       forceOcr: forceOcr.checked,
     });
-    finish(job, result, performance.now() - startedAt, forgetJob);
+    const elapsed = performance.now() - startedAt;
+    reshape(job, () => finish(job, result, elapsed, forgetJob));
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
-      setState(job, 'cancelled', 'Cancelled');
+      reshape(job, () => setState(job, 'cancelled', 'Cancelled'));
     } else {
       console.error(error);
       const message = error instanceof Error && error.message ? error.message : '';
-      setState(job, 'error', message || 'Something went wrong while processing this file.');
+      reshape(job, () =>
+        setState(job, 'error', message || 'Something went wrong while processing this file.'),
+      );
     }
   }
 }
@@ -337,4 +394,45 @@ window.addEventListener('beforeunload', (event) => {
   if (running) event.preventDefault();
 });
 
-initLanguagePicker();
+initLanguagePicker(preload);
+
+// --- Preload the engine while the visitor reads the page --------------------------------------
+// About 4 MB the first time (engine + default language), then cached. Loading it while idle means
+// the first PDF usually starts at once; a job that starts mid-preload joins the same downloads.
+// Skipped when the visitor asked to save data or is on a very slow connection: the job still
+// downloads everything it needs, with progress on its card.
+
+interface NetworkInformation {
+  saveData?: boolean;
+  effectiveType?: string;
+}
+
+function preload(): void {
+  const connection = (navigator as Navigator & { connection?: NetworkInformation }).connection;
+  if (connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType ?? '')) return;
+  void import('@clearscan/core')
+    .then(({ prepareEngine }) => prepareEngine(assets, selectedLanguages()))
+    .catch(() => {
+      // Offline or a network hiccup: the job will try again and report a real failure.
+    });
+}
+
+function whenIdle(run: () => void): void {
+  if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 4000 });
+  else setTimeout(run, 1500);
+}
+if (document.readyState === 'complete') whenIdle(preload);
+else window.addEventListener('load', () => whenIdle(preload), { once: true });
+
+// Before M3, Tesseract.js cached language models in its own IndexedDB database ("keyval-store",
+// from idb-keyval). Models now live in the Cache API, checked against known hashes, so that copy
+// (tens of MB per language) is dead weight on returning visitors' disks. Delete it if present.
+async function dropLegacyModelCache(): Promise<void> {
+  try {
+    const databases = await indexedDB.databases();
+    if (databases.some((db) => db.name === 'keyval-store')) indexedDB.deleteDatabase('keyval-store');
+  } catch {
+    // IndexedDB unavailable (e.g. some private modes): nothing was cached there either.
+  }
+}
+void dropLegacyModelCache();

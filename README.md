@@ -22,7 +22,10 @@ so the document looks exactly like the original.
 - **Survives a closed tab** - every finished page is saved in your browser; drop the same file again and
   it continues where it stopped.
 - **Tells you where to look** - average OCR confidence per file, and which pages read with low confidence.
-- **Static site** - plain HTML/JS, no build step, no backend to maintain.
+- **Ready when you are** - the page itself is about 21 KB. The OCR engine and your languages (about 4 MB
+  the first time, cached after) load quietly while you read, unless your browser is saving data; a
+  first file that arrives sooner shows the download's progress.
+- **Static site** - plain HTML/JS, no backend to maintain.
 
 ## How it works
 

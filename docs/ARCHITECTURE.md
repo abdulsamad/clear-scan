@@ -78,9 +78,9 @@ sequenceDiagram
   participant J as pdf.js worker
   participant W as Tesseract workers (N)
   UI->>P: bytes, languages, signal
+  P->>P: prepareEngine: engine scripts + models (fetch -> gunzip -> SHA-256 check -> cache)
   P->>P: pdf-lib load (editable output)
   P->>J: getDocument(copy of bytes)
-  P->>P: loadModels: fetch -> gunzip -> SHA-256 check -> cache
   P->>W: start N workers with model bytes (PSM 3)
   loop each worker pulls the next page
     P->>J: operator list - real text already? then keep page as is
@@ -100,8 +100,18 @@ sequenceDiagram
 
 Key details:
 
+- **Downloads** (`prepare.ts`) come first: the Tesseract worker, the one tesseract.js-core build this
+  CPU runs (relaxed-SIMD, SIMD or plain, picked on the main thread with the same probes tesseract.js
+  uses, so the exact file is known in advance), the pdf.js worker, and the chosen language models,
+  with combined byte progress. Scripts land in the HTTP cache, where the workers' own requests find
+  them; models are verified and kept in the Cache API. The web app runs the same step while idle as a
+  preload (skipped for data saver and 2G), and again when the visitor picks new languages.
+  `download.ts` shares one transfer per URL, so a job that starts mid-preload joins it instead of
+  downloading twice.
 - **Rendering** happens on the main thread (pdf.js needs a canvas) with `intent: 'print'` so it does not
-  depend on `requestAnimationFrame`, which stops in background tabs. Images are passed to Tesseract as
+  depend on `requestAnimationFrame`, which stops in background tabs. pdf.js's `onContinue` hook and a
+  banded RGBA-to-RGB conversion yield to the browser between ~15 ms chunks (via `MessageChannel`, which
+  hidden tabs do not throttle), keeping input responsive during a run. Images are passed to Tesseract as
   PPM (plain RGB): no alpha channel, no PNG encoding cost.
 - **Recognition** uses Tesseract's own text-only PDF renderer, so word positions, spacing and copy/paste
   order match what desktop tools produce. Page segmentation mode 3 is set explicitly (ADR 10).

@@ -4,7 +4,7 @@ import type { LoadedModel } from '../langs/models';
 export interface TesseractAssets {
   /** tesseract.js worker script (`worker.min.js`). */
   workerUrl: string;
-  /** Folder holding the tesseract.js-core `*-lstm.wasm.js` builds; the best one for the CPU is picked. */
+  /** Folder holding the tesseract.js-core `*-lstm.wasm.js` builds (the best one for the CPU is picked), or one build's URL. */
   coreUrl: string;
 }
 
@@ -17,6 +17,40 @@ export interface Recognition {
 }
 
 export type TesseractWorker = Tesseract.Worker;
+
+// Tiny WebAssembly modules that only validate where the instruction set exists. Same probes, and
+// the same choice below, as tesseract.js makes inside its worker (via wasm-feature-detect,
+// Apache-2.0), made here instead so the file can be downloaded - and preloaded - ahead of time.
+const SIMD_PROBE = [
+  0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98,
+  11,
+];
+const RELAXED_SIMD_PROBE = [
+  0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 15, 1, 13, 0, 65, 1, 253, 15, 65, 2,
+  253, 15, 253, 128, 2, 11,
+];
+const supports = (probe: number[]) => {
+  try {
+    return WebAssembly.validate(new Uint8Array(probe));
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The exact tesseract.js-core build this browser will run: relaxed-SIMD, SIMD or plain, LSTM-only.
+ * `coreUrl` may already name a file (e.g. the benchmark pins one); it is then used as is.
+ */
+export function coreScriptUrl(coreUrl: string): string {
+  if (coreUrl.endsWith('.js')) return coreUrl;
+  const folder = coreUrl.endsWith('/') ? coreUrl : `${coreUrl}/`;
+  const variant = supports(RELAXED_SIMD_PROBE)
+    ? 'relaxedsimd-lstm'
+    : supports(SIMD_PROBE)
+      ? 'simd-lstm'
+      : 'lstm';
+  return `${folder}tesseract-core-${variant}.wasm.js`;
+}
 
 export const defaultWorkerCount = (): number =>
   Math.max(1, Math.min((globalThis.navigator?.hardwareConcurrency ?? 4) - 1, 8));
@@ -34,7 +68,8 @@ export function startWorkers(
     Array.from({ length: count }, async () => {
       const worker = await Tesseract.createWorker([...models], Tesseract.OEM.LSTM_ONLY, {
         workerPath: assets.workerUrl,
-        corePath: assets.coreUrl,
+        // A file, not the folder: the same one prepareEngine() downloaded (and maybe preloaded).
+        corePath: coreScriptUrl(assets.coreUrl),
         cacheMethod: 'none',
       });
       // Tesseract's library API defaults to PSM 6 (one uniform block of text); the `tesseract`

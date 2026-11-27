@@ -83,10 +83,11 @@ test('under the production CSP, a CDN language downloads and verifies; other hos
   test.slow(); // downloads a model from jsDelivr
   await withProductionCsp(page);
   await page.goto('/');
-  // Cherokee (375 KB) is not bundled, so it must come from the pinned jsDelivr folder.
+  // Cherokee (375 KB) is not bundled, so it must come from the pinned jsDelivr folder. Picking it
+  // already starts the download (the page preloads chosen languages).
+  const modelRequest = page.waitForResponse((r) => r.url().endsWith('/chr.traineddata'));
   await chooseLanguages(page, ['english', 'cheroke']);
   const pdf = await makeScannedPdf(page, [{ lines: ['The quick brown fox jumps over the lazy dog.'] }]);
-  const modelRequest = page.waitForResponse((r) => r.url().endsWith('/chr.traineddata'));
   await page.setInputFiles('#file', {
     name: 'en.pdf',
     mimeType: 'application/pdf',

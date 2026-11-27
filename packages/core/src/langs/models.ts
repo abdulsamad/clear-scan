@@ -4,6 +4,7 @@
 // fetched from jsDelivr, pinned to one tessdata_fast commit. Either way the bytes are checked
 // against the SHA-256 in manifest.json before use, so a tampered or truncated file is rejected.
 
+import { type ByteProgress, DownloadError, fetchBytes } from '../download';
 import { BUNDLED_LANGUAGES, LANGUAGES } from './catalog';
 import manifest from './manifest.json' with { type: 'json' };
 
@@ -87,32 +88,37 @@ async function openCache(): Promise<Cache | null> {
 
 /**
  * Fetch, verify and cache the models for `codes`. Cached copies are re-verified on every load.
- * `onModel` reports each model as it becomes ready.
+ * `onBytes` reports each model's download; a model already cached reports as fully loaded.
  */
 export async function loadModels(
   codes: readonly string[],
   bundledUrl: string,
-  onModel?: (code: string, done: number, total: number) => void,
+  onBytes?: (code: string, progress: ByteProgress) => void,
 ): Promise<LoadedModel[]> {
   const cache = await openCache();
-  let done = 0;
   return Promise.all(
     codes.map(async (code) => {
       const url = modelUrl(code, bundledUrl);
       const cached = await cache?.match(url).catch(() => undefined);
       let data = cached ? await verified(code, new Uint8Array(await cached.arrayBuffer())) : null;
-      if (!data) {
-        const response = await fetch(url);
-        if (!response.ok)
-          throw new Error(
-            `Could not download the ${languageInfo(code).name} model (HTTP ${response.status}).`,
-          );
-        const bytes = new Uint8Array(await response.arrayBuffer());
+      if (data) {
+        onBytes?.(code, { loaded: data.length, total: data.length });
+      } else {
+        // Expected size: the model itself. Bundled copies are gzipped, but tessdata_fast models
+        // barely compress (eng: 1.92 MB -> 1.91 MB), so it is close enough for a progress bar.
+        const bytes = await fetchBytes(url, languageInfo(code).bytes, (progress) =>
+          onBytes?.(code, progress),
+        ).catch((error: unknown) => {
+          if (error instanceof DownloadError)
+            throw new Error(
+              `Could not download the ${languageInfo(code).name} model (HTTP ${error.status}).`,
+            );
+          throw error;
+        });
         data = await verified(code, bytes);
         if (!data) throw new Error(`The ${languageInfo(code).name} model failed its integrity check.`);
         await cache?.put(url, new Response(bytes as Uint8Array<ArrayBuffer>)).catch(() => {});
       }
-      onModel?.(code, ++done, codes.length);
       return { code, data };
     }),
   );

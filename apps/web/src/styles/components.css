@@ -149,12 +149,33 @@
   transition:
     border-color var(--dur-base) var(--ease-out),
     background-color var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out),
     transform var(--dur-base) var(--ease-out);
 }
+/* Dragging a file over: the zone leans in and its ring tightens. */
 .drop.over {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
   transform: scale(0.99);
+}
+/* Files dropped or picked: the zone takes them in with one soft press. */
+.drop.absorb {
+  animation: absorb 420ms var(--ease-out);
+}
+.drop.absorb .drop-icon {
+  animation: absorb-icon 420ms var(--ease-out);
+}
+@keyframes absorb {
+  30% {
+    transform: scale(0.98);
+    background: color-mix(in srgb, var(--accent) 10%, transparent);
+  }
+}
+@keyframes absorb-icon {
+  35% {
+    transform: translateY(3px) scale(0.92);
+  }
 }
 @media (hover: hover) {
   .drop:hover {
@@ -267,7 +288,9 @@ ul.jobs:empty {
   align-items: start;
   padding: 16px;
   border-radius: var(--radius-l);
+  /* --i is the card's place in the batch it was dropped with, so a batch cascades in. */
   animation: enter var(--dur-enter) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * var(--stagger));
 }
 @keyframes enter {
   from {
@@ -303,6 +326,19 @@ ul.jobs:empty {
 .job.done .job-icon .check {
   display: block;
   animation: pop var(--dur-enter) var(--ease-out);
+}
+/* The check draws its own stroke (pathLength="1" makes the dash maths length-independent). */
+.job.done .job-icon .check path {
+  stroke-dasharray: 1;
+  animation: draw 360ms var(--ease-out) 60ms both;
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 .job.error .job-icon {
   color: var(--err);
@@ -359,6 +395,39 @@ ul.jobs:empty {
 }
 .actions:empty {
   display: none;
+}
+/* Download buttons arrive where Cancel was, one after the other. */
+.actions a.btn {
+  animation: arrive var(--dur-enter) var(--ease-out) both;
+}
+.actions a.btn + a.btn {
+  animation-delay: 50ms;
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+    filter: blur(4px);
+  }
+}
+.job-detail {
+  animation: fade-in var(--dur-base) var(--ease-out);
+}
+
+/* Finishing reshapes a card (progress bar out, buttons in). Where element-scoped view transitions
+   exist (main.ts feature-detects), its parts glide to their new places instead of jumping. */
+.job-icon,
+.job-body > * {
+  view-transition-name: match-element;
+}
+::view-transition-group(*) {
+  animation-duration: var(--dur-base);
+  animation-timing-function: var(--ease-out);
+}
+/* Stretch the card's own snapshot with its box, so its glass background never shows a seam. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  block-size: 100%;
 }
 
 /* ---- Progress (native <progress>, fully custom styled) ----------------- */
@@ -447,19 +516,41 @@ footer {
   font-weight: 600;
 }
 
-/* ---- Reduced motion: keep state changes, drop movement ------------------- */
+/* ---- Reduced motion: opacity only. State changes still fade; nothing moves, scales or blurs. ---- */
 @media (prefers-reduced-motion: reduce) {
-  progress {
-    --progress-bar-indeterminate-animation-duration: 10s;
+  progress:indeterminate {
+    --progress-bar-animation: progress-bar-pulse 1.6s var(--ease-in-out) infinite alternate;
   }
   .job,
-  .job.done .job-icon .check {
+  .job.done .job-icon .check,
+  .actions a.btn {
+    animation-name: fade-in;
+  }
+  .job.done .job-icon .check path,
+  .drop.absorb,
+  .drop.absorb .drop-icon {
     animation: none;
   }
-  .drop,
-  .drop-icon,
-  .btn {
-    transition: none;
+  .drop.over,
+  .drop.over .drop-icon,
+  .drop:hover .drop-icon,
+  .btn:active {
+    transform: none;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+@keyframes progress-bar-pulse {
+  from {
+    inline-size: 100%;
+    opacity: 0.35;
+  }
+  to {
+    inline-size: 100%;
+    opacity: 1;
   }
 }
 
@@ -495,23 +586,56 @@ footer {
   color: var(--ink);
   background: var(--glass-strong);
   overflow: hidden;
+  /* Closed (and closing) state. Exits are quicker than enters. languages.ts sets data-closing and
+     waits for this transition before calling close(), so the exit plays in every browser. */
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
 .sheet[open] {
   display: flex;
-  animation: sheet-in var(--dur-base) var(--ease-out);
+}
+.sheet[open]:not([data-closing]) {
+  opacity: 1;
+  transition-duration: var(--dur-base);
 }
 .sheet::backdrop {
+  background: rgb(0 0 0 / 0);
+  -webkit-backdrop-filter: blur(0);
+  backdrop-filter: blur(0);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    backdrop-filter var(--dur-fast) var(--ease-out);
+}
+.sheet[open]:not([data-closing])::backdrop {
   background: rgb(0 0 0 / 0.28);
   -webkit-backdrop-filter: blur(4px);
   backdrop-filter: blur(4px);
+  transition-duration: var(--dur-base);
 }
-.sheet[open]::backdrop {
-  animation: fade-in var(--dur-base) var(--ease-out);
-}
-@keyframes sheet-in {
-  from {
+@starting-style {
+  .sheet[open]:not([data-closing]) {
     opacity: 0;
-    transform: translateY(8px) scale(0.97);
+  }
+  .sheet[open]:not([data-closing])::backdrop {
+    background: rgb(0 0 0 / 0);
+    -webkit-backdrop-filter: blur(0);
+    backdrop-filter: blur(0);
+  }
+}
+/* A modal rises from just below centre (Emil: modals keep a centred origin; only popovers grow
+   from their trigger). Movement only when the user hasn't asked for less of it. */
+@media (prefers-reduced-motion: no-preference) {
+  .sheet {
+    transform: translateY(6px) scale(0.98);
+    transition-property: opacity, transform;
+  }
+  .sheet[open]:not([data-closing]) {
+    transform: none;
+  }
+  @starting-style {
+    .sheet[open]:not([data-closing]) {
+      transform: translateY(8px) scale(0.97);
+    }
   }
 }
 @keyframes fade-in {
@@ -620,12 +744,6 @@ footer {
   justify-content: flex-end;
   gap: 8px;
   padding: 14px 20px 18px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sheet[open] {
-    animation: fade-in var(--dur-fast) linear;
-  }
 }
 
 /* ---- Options and per-file details ------------------------------------------------ */

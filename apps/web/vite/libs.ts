@@ -6,7 +6,7 @@
 // in the manifest, gzipped and cached in `.cache/` so repeat builds work offline.
 
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { Plugin } from 'vite';
@@ -26,14 +26,36 @@ const version = (name: string): string =>
 const contentHash = (file: string) =>
   createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 8);
 
+// Apache-2.0 asks modified files to say so: this worker carries a one-line fix (see patches/).
+const WORKER_NOTICE =
+  '/* Modified: tesseract.js 7.0.0 with a fix for language objects in initialize(); see patches/tesseract.js@7.0.0.patch in the ClearScan repository. */\n';
+
 /** Public URL prefixes, exposed to the app as `__LIBS__`. */
-export const libs = {
+const prefixes = {
   // tesseract.js is patched (patches/tesseract.js@*.patch), so its folder also carries a content hash.
   tesseract: `/lib/tesseract.js@${version('tesseract.js')}-${contentHash(join(pkgDir('tesseract.js'), 'dist/worker.min.js'))}/`,
   tesseractCore: `/lib/tesseract.js-core@${version('tesseract.js-core')}/`,
   pdfjs: `/lib/pdfjs-dist@${version('pdfjs-dist')}/`,
   tessdata: `/lib/tessdata_fast@${manifest.commit.slice(0, 12)}/`,
 };
+
+const bytes = (file: string) => statSync(file).size;
+
+/**
+ * Exact byte size of each engine file the app downloads itself, keyed by public path, so download
+ * progress can show a percentage: the host compresses these, so responses carry no usable length.
+ */
+const sizes: Record<string, number> = {
+  [`${prefixes.tesseract}worker.min.js`]:
+    Buffer.byteLength(WORKER_NOTICE) + bytes(join(pkgDir('tesseract.js'), 'dist/worker.min.js')),
+  [`${prefixes.pdfjs}pdf.worker.min.mjs`]: bytes(join(pkgDir('pdfjs-dist'), 'build/pdf.worker.min.mjs')),
+};
+for (const variant of ['lstm', 'simd-lstm', 'relaxedsimd-lstm']) {
+  const file = `tesseract-core-${variant}.wasm.js`;
+  sizes[`${prefixes.tesseractCore}${file}`] = bytes(join(pkgDir('tesseract.js-core'), file));
+}
+
+export const libs = { ...prefixes, sizes };
 
 function copyLibraries(): void {
   const out = (prefix: string, ...parts: string[]) => join(publicLib, prefix.replace('/lib/', ''), ...parts);
@@ -42,14 +64,10 @@ function copyLibraries(): void {
   };
 
   const tesseract = pkgDir('tesseract.js');
-  // Apache-2.0 asks modified files to say so: this worker carries a one-line fix (see patches/).
   const worker = out(libs.tesseract, 'worker.min.js');
   if (!existsSync(worker)) {
     mkdirSync(out(libs.tesseract), { recursive: true });
-    writeFileSync(
-      worker,
-      `/* Modified: tesseract.js 7.0.0 with a fix for language objects in initialize(); see patches/tesseract.js@7.0.0.patch in the ClearScan repository. */\n${readFileSync(join(tesseract, 'dist/worker.min.js'), 'utf8')}`,
-    );
+    writeFileSync(worker, `${WORKER_NOTICE}${readFileSync(join(tesseract, 'dist/worker.min.js'), 'utf8')}`);
   }
   copy(join(tesseract, 'LICENSE.md'), out(libs.tesseract, 'LICENSE.md'));
 

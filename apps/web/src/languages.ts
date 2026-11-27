@@ -26,7 +26,8 @@ let selected = loadSaved();
 
 export const selectedLanguages = (): readonly string[] => selected;
 
-export function initLanguagePicker(): void {
+/** `onChange` runs after the visitor picks a different set of languages. */
+export function initLanguagePicker(onChange?: () => void): void {
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   const chosen = el('langs-chosen');
   const openButton = el<HTMLButtonElement>('langs-change');
@@ -127,9 +128,34 @@ export function initLanguagePicker(): void {
     }
   });
 
+  // Close with an exit transition: mark the dialog as closing (CSS fades it out while it is still in
+  // the top layer), wait for that to finish, then really close it. Esc goes through the same path.
+  const closeAnimated = async (value: string) => {
+    if (dialog.hasAttribute('data-closing')) return;
+    dialog.setAttribute('data-closing', '');
+    getComputedStyle(dialog).opacity; // flush styles so the exit transition exists before we look
+    const running = dialog.getAnimations({ subtree: true });
+    await Promise.race([
+      Promise.allSettled(running.map((a) => a.finished)),
+      new Promise((resolve) => setTimeout(resolve, 500)),
+    ]);
+    dialog.removeAttribute('data-closing');
+    dialog.close(value);
+  };
+  dialog.querySelector('form')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const button = event.submitter;
+    void closeAnimated(button instanceof HTMLButtonElement ? button.value : 'cancel');
+  });
+  dialog.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    void closeAnimated('cancel');
+  });
+
   dialog.addEventListener('close', () => {
     if (dialog.returnValue !== 'done') return;
     const codes = checkedCodes();
+    const before = selected.join();
     selected = codes.length ? codes : [...DEFAULT_LANGUAGES];
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(selected));
@@ -137,6 +163,7 @@ export function initLanguagePicker(): void {
       // not persisted; the choice still applies to this visit
     }
     renderChosen();
+    if (selected.join() !== before) onChange?.();
   });
 
   renderChosen();

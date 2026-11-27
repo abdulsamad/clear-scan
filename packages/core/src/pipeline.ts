@@ -12,7 +12,8 @@ import { removeUnreachableObjects, shareIdenticalFonts } from './compact';
 import { graftLayer } from './graft';
 import type { FormMemo } from './strip/page';
 import { DEFAULT_LANGUAGES } from './langs/catalog';
-import { loadModels, modelHash } from './langs/models';
+import { modelHash } from './langs/models';
+import { prepareEngine } from './prepare';
 import { type CanvasFactory, renderPage } from './render';
 import { jobKey, openPageStore, type PageStore } from './store';
 
@@ -24,14 +25,19 @@ export interface OcrAssets {
   pdfjsDataUrl: string;
   /** Folder with the bundled `<code>.traineddata.gz` models (other languages come from jsDelivr). */
   modelsUrl: string;
+  /**
+   * Byte size of runtime files by URL, so downloads can show a percentage (compressed responses
+   * carry no usable Content-Length). Optional: without it, progress counts bytes as they come.
+   */
+  sizes?: Readonly<Record<string, number>>;
 }
 
 export type OcrStage =
-  'opening' | 'loading-languages' | 'starting-engine' | 'recognizing' | 'assembling' | 'saving';
+  'downloading' | 'opening' | 'starting-engine' | 'recognizing' | 'assembling' | 'saving';
 
 export interface OcrProgress {
   stage: OcrStage;
-  /** Pages finished in the current stage. */
+  /** Pages finished in the current stage; for 'downloading', bytes received (and `total` bytes expected). */
   done: number;
   total: number;
   /** During recognition: pages restored from an earlier, interrupted run (already in `done`). */
@@ -91,6 +97,17 @@ export class OcrError extends Error {
 
 const abortError = () => new DOMException('Cancelled', 'AbortError');
 
+/** Settle with `promise`, or reject as soon as `signal` aborts (the work itself may carry on). */
+function raceAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(abortError());
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(abortError());
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
+
 /**
  * Make a scanned PDF searchable: re-OCR every page and replace its hidden text layer.
  * Page images and visible content are never modified.
@@ -104,6 +121,17 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
   const throwIfAborted = () => {
     if (signal?.aborted) throw abortError();
   };
+
+  // First the engine and language models: downloaded once, then served from the browser's caches
+  // (and usually already preloaded by the page). The pdf.js worker is among them.
+  const languages = options.languages?.length ? options.languages : DEFAULT_LANGUAGES;
+  onProgress({ stage: 'downloading', done: 0, total: 0 });
+  const models = await raceAbort(
+    prepareEngine(assets, languages, ({ loaded, total }) =>
+      onProgress({ stage: 'downloading', done: loaded, total }),
+    ),
+    signal,
+  );
 
   onProgress({ stage: 'opening', done: 0, total: 0 });
   const output = await openForEditing(bytes);
@@ -142,8 +170,6 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
     total = source.numPages;
     throwIfAborted();
 
-    const languages = options.languages?.length ? options.languages : DEFAULT_LANGUAGES;
-
     // Resume: reuse results an interrupted run of this exact job saved (same file, models, options).
     if (options.resume !== false) {
       job = await unlessAborted(
@@ -158,12 +184,6 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
     const pending = Array.from({ length: total }, (_, i) => i).filter((i) => !results[i]);
 
     if (pending.length) {
-      onProgress({ stage: 'loading-languages', done: 0, total: languages.length });
-      const models = await unlessAborted(
-        loadModels(languages, assets.modelsUrl, (_, done, count) =>
-          onProgress({ stage: 'loading-languages', done, total: count }),
-        ),
-      );
       onProgress({ stage: 'starting-engine', done: 0, total });
       const starting = startWorkers(
         Math.min(options.workers ?? defaultWorkerCount(), pending.length),

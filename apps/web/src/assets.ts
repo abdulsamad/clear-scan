@@ -1,6 +1,13 @@
 import type { CanvasFactory, OcrAssets } from '@clearscan/core';
 
-declare const __LIBS__: { tesseract: string; tesseractCore: string; pdfjs: string; tessdata: string };
+declare const __LIBS__: {
+  tesseract: string;
+  tesseractCore: string;
+  pdfjs: string;
+  tessdata: string;
+  /** Byte size of each engine file, by public path (for download progress). */
+  sizes: Record<string, number>;
+};
 
 const absolute = (path: string) => new URL(path, location.href).href;
 
@@ -13,6 +20,7 @@ export const assets: OcrAssets = {
   pdfjsWorkerUrl: absolute(`${__LIBS__.pdfjs}pdf.worker.min.mjs`),
   pdfjsDataUrl: absolute(__LIBS__.pdfjs),
   modelsUrl: absolute(__LIBS__.tessdata),
+  sizes: Object.fromEntries(Object.entries(__LIBS__.sizes).map(([path, size]) => [absolute(path), size])),
 };
 
 export const createCanvas: CanvasFactory = (width, height) =>
