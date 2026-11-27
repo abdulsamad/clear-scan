@@ -23,11 +23,11 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
-    "@types/node": "24.19.2",
+    "@types/node": "26.6.6",
     "pdf-lib": "1.17.1",
     "pdfjs-dist": "6.5.438",
     "prettier": "3.10.1",
     "typescript": "7.0.2",
-    "vitest": "5.1.0"
+    "vitest": "5.1.1"
   }
 }
