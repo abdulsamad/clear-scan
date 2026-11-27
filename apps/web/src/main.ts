@@ -5,6 +5,7 @@ import './styles/components.css';
 import type { OcrProgress, OcrResult } from '@clearscan/core';
 import { assets, createCanvas } from './assets';
 import { formatDuration, formatSize, plural } from './format';
+import { initLanguagePicker, selectedLanguages } from './languages';
 
 interface Job {
   file: File;
@@ -150,6 +151,9 @@ async function runJob(job: Job): Promise<void> {
       case 'opening':
         job.status.textContent = 'Opening PDF';
         break;
+      case 'loading-languages':
+        job.status.textContent = total > 1 ? `Loading languages (${done} of ${total})` : 'Loading language';
+        break;
       case 'starting-engine':
         job.status.textContent = `Starting OCR engine - ${plural(total, 'page')}`;
         break;
@@ -164,7 +168,13 @@ async function runJob(job: Job): Promise<void> {
     // The OCR pipeline (pdf.js, pdf-lib, Tesseract.js) is ~900 KB; load it on first use.
     const { ocrPdf } = await import('@clearscan/core');
     const bytes = new Uint8Array(await job.file.arrayBuffer());
-    const result = await ocrPdf(bytes, { assets, createCanvas, onProgress, signal: job.controller.signal });
+    const result = await ocrPdf(bytes, {
+      assets,
+      createCanvas,
+      onProgress,
+      signal: job.controller.signal,
+      languages: selectedLanguages(),
+    });
     finish(job, result, performance.now() - startedAt);
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
@@ -261,3 +271,5 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('beforeunload', (event) => {
   if (running) event.preventDefault();
 });
+
+initLanguagePicker();

@@ -1,0 +1,226 @@
+# Architecture
+
+How ClearScan is built, the guarantees it keeps, and where each kind of growth (bigger files, more
+languages, a second OCR engine, a command-line tool, more contributors) should land. Decisions are
+recorded as ADRs in [`docs/adr/`](adr/); this document links to them rather than repeating them.
+
+## 1. System at a glance
+
+ClearScan is a **static website with no backend**. Everything - PDF parsing, rendering, OCR, rewriting
+the PDF - runs in the visitor's browser.
+
+```mermaid
+flowchart LR
+  user([User's PDF]) --> page
+
+  subgraph browser [Browser tab]
+    page[apps/web<br/>UI] --> core[packages/core<br/>ocrPdf]
+    core --> pdfjs[pdf.js worker<br/>parse + render]
+    core --> tess[Tesseract.js workers<br/>x cores-1, WebAssembly]
+    core --> pdflib[pdf-lib<br/>rewrite PDF]
+  end
+
+  host[(Static host<br/>Cloudflare Pages)] -- "HTML, JS, /lib/ workers,<br/>wasm, 25 models" --> page
+  cdn[(jsDelivr<br/>one pinned folder)] -. "optional: other<br/>language models" .-> core
+  page --> out([Searchable PDF + .txt])
+```
+
+| Property                                               | How it is enforced                                                                                                                                                                  |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PDFs never leave the device                            | No server exists; the CSP (`apps/web/public/_headers`) allows `connect-src` only to the site and one pinned jsDelivr folder of models. An e2e test asserts other hosts are blocked. |
+| Page images are never modified                         | Only invisible-text operators are removed and a new text layer is overlaid. E2E and parity checks compare rendered pages.                                                           |
+| Accuracy cannot silently regress                       | Every PR runs the benchmark quick set against a committed baseline ([BENCHMARK.md](../BENCHMARK.md)).                                                                               |
+| Third-party code and models are what we think they are | npm packages at exact versions with a lockfile; models checked against committed SHA-256s (ADR 11).                                                                                 |
+
+## 2. Repository map
+
+```
+packages/core/        OCR pipeline - no UI, no DOM at import time
+  src/pipeline.ts       ocrPdf(): orchestration, progress, cancellation
+  src/render.ts         pdf.js page -> RGB image at 300 dpi (injected canvas factory)
+  src/engine/tesseract.ts  everything Tesseract-specific (workers, PSM, recognise)
+  src/strip/            content-stream tokenizer that removes invisible text
+  src/graft.ts          places a text layer on a page (crop box, /Rotate)
+  src/langs/            language catalog, model manifest (SHA-256s), verified loader
+apps/web/             the website (Vite, plain TypeScript, no framework)
+  src/main.ts           queue, job cards, progress, downloads
+  src/languages.ts      language picker
+  src/styles/           tokens.css (design tokens), base.css, components.css
+  vite/libs.ts          copies workers/wasm/models into versioned /lib/ folders
+  spikes/, bench/       dev-server-only harness pages (never in the build)
+brand.json            product name, tagline, links - single source (docs/RENAMING.md)
+e2e/                  Playwright tests (Chromium, Firefox, WebKit) on synthetic PDFs
+tools/bench/          accuracy benchmark: corpus generator, runner, scoring, report
+tools/spikes/         M0 measurement spikes behind ADRs 4-9
+tools/langs/          maintainer script that hashes every language model
+scripts/              build checks (Cloudflare limits), third-party notices generator
+patches/              pnpm patches to dependencies (currently one, see ADR 11)
+```
+
+**Dependency rule:** `apps/web` depends on `packages/core`; `packages/core` depends on nothing in the
+repo. `tools/` may import from both. Nothing in `core` may touch `document`/`window` at import time -
+browser-only things (canvas, `caches`, `crypto.subtle`) are used inside functions or injected.
+
+`@clearscan/core` has two entry points: `.` (the full pipeline, about 900 KB with pdf.js and pdf-lib,
+loaded lazily on the first file) and `./langs` (catalog only, safe on page load).
+
+## 3. The pipeline
+
+`ocrPdf(bytes, options)` in `packages/core/src/pipeline.ts` runs two phases (ADR 1):
+
+```mermaid
+sequenceDiagram
+  participant UI as apps/web
+  participant P as ocrPdf (main thread)
+  participant J as pdf.js worker
+  participant W as Tesseract workers (N)
+  UI->>P: bytes, languages, signal
+  P->>P: pdf-lib load (editable output)
+  P->>J: getDocument(copy of bytes)
+  P->>P: loadModels: fetch -> gunzip -> SHA-256 check -> cache
+  P->>W: start N workers with model bytes (PSM 3)
+  loop each worker pulls the next page
+    P->>J: render page at 300 dpi
+    J-->>P: pixels
+    P->>W: recognise (RGB image, dpi)
+    W-->>P: text + text-only PDF layer + confidence
+  end
+  Note over P: Phase 2 - assembly
+  loop every page
+    P->>P: strip old invisible text, overlay layer
+  end
+  P->>P: save, check not cancelled
+  P-->>UI: PDF bytes, text, per-page confidence
+```
+
+Key details:
+
+- **Rendering** happens on the main thread (pdf.js needs a canvas) with `intent: 'print'` so it does not
+  depend on `requestAnimationFrame`, which stops in background tabs. Images are passed to Tesseract as
+  PPM (plain RGB): no alpha channel, no PNG encoding cost.
+- **Recognition** uses Tesseract's own text-only PDF renderer, so word positions, spacing and copy/paste
+  order match what desktop tools produce. Page segmentation mode 3 is set explicitly (ADR 10).
+- **Stripping** (`strip/tokenizer.ts`) is a small PDF content-stream tokenizer: it drops `Tj`, `TJ`, `'`
+  and `"` (with their operands) while text render mode is 3, tracking `q`/`Q`, strings, hex strings,
+  dictionaries and inline images. It also cleans Form XObjects once each.
+- **Placement** (`graft.ts`) maps the layer, recognised in displayed orientation, back to unrotated user
+  space for `/Rotate` 0/90/180/270 and offset crop boxes.
+- **Cancellation**: terminating a Tesseract worker leaves its job unresolved, so every wait races
+  against an abort promise; cancellation is checked again after saving.
+
+## 4. Assets, caching and deployment
+
+- npm packages ship the runtime files (workers, WebAssembly cores, pdf.js data). `vite/libs.ts` copies
+  them into `/lib/<package>@<version>/`; patched packages also get a content hash in the folder name.
+  Vite's own output is content-hashed under `/assets/`. Both are served `Cache-Control: immutable` for a
+  year, so **any change to a file must change its URL** - never overwrite a versioned folder.
+- Language models: 25 hosted ones are downloaded at build time from the pinned tessdata_fast commit,
+  verified and gzipped into `/lib/tessdata_fast@<commit>/`. In the browser they are cached with the
+  Cache API in a bucket named after the commit, and re-verified on every load.
+- The site is a static folder (`apps/web/dist`, ~240 files, ~47 MB). `scripts/check-dist.ts` enforces
+  Cloudflare Pages limits (20,000 files, 25 MiB per file). Deploy: `pnpm build` then Cloudflare Pages
+  (Git integration or `wrangler pages deploy`).
+
+## 5. Quality system
+
+| Layer                       | What it catches                                                                                 | Where                                                                         |
+| --------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Type checking (strict)      | API misuse, nulls                                                                               | `pnpm typecheck` (browser code, Node tools and tests have separate tsconfigs) |
+| Unit tests (Vitest)         | Tokenizer edge cases, rotation math, model verification, scoring, the regression gate           | `packages/core/test`, `tools/**/*.test.ts`                                    |
+| E2E (Playwright, 3 engines) | The real app end to end: OCR, rotated pages, old-layer removal, cancel, languages, CSP blocking | `e2e/`                                                                        |
+| Accuracy benchmark          | Recognition quality per category vs. a committed baseline and the native Tesseract CLI          | `tools/bench/`, [BENCHMARK.md](../BENCHMARK.md)                               |
+| Spikes                      | Measured feasibility before building (memory, storage, CSP, orientation...)                     | `tools/spikes/`, ADRs 4-9                                                     |
+
+The benchmark runs in one pinned Chromium with the SIMD (not relaxed-SIMD) Tesseract core, because OCR
+output depends slightly on the browser's image rasteriser (ADR 3). CI: `.github/workflows/ci.yml` (format,
+typecheck, unit, build, e2e x3, benchmark quick set) and `nightly.yml` (full benchmark + native reference).
+
+## 6. Performance envelope (measured)
+
+| Scenario                                      | Number                                                                      | Source      |
+| --------------------------------------------- | --------------------------------------------------------------------------- | ----------- |
+| Throughput, 8-core Apple Silicon, visible tab | ~0.7-1 s per page (1,244 pages in ~15-25 min)                               | M1 full run |
+| Hidden or minimised tab                       | roughly 6x slower                                                           | ADR 9       |
+| Peak memory, 116 MB / 1,244-page PDF          | Chromium 1.05 GB, Firefox 1.76 GB, WebKit 1.96 GB (assembly, whole browser) | ADR 8       |
+| Peak memory, 385 MB / 792-page PDF            | Chromium 1.64 GB, Firefox 2.03 GB, WebKit 3.34 GB                           | ADR 8       |
+| Saving page results to IndexedDB              | 0.24-1.1 ms per page (<0.2% of runtime)                                     | ADR 4       |
+| Output size                                   | about +24% vs. input (each page carries its own glyphless font)             | M1          |
+| Initial page load                             | ~8 KB JS + CSS; the ~900 KB pipeline loads on first file                    | M1          |
+
+## 7. Scaling: where each kind of growth goes
+
+### Bigger files (memory)
+
+- **Today:** the whole PDF is held by pdf-lib (editable copy) and pdf.js (render copy); results are kept
+  in memory until assembly. WebKit is the tightest (3.3 GB at 385 MB input).
+- **Next:** write the output as an **incremental update** - append new content streams, one shared font
+  and a new xref section to the original bytes - instead of re-serialising with pdf-lib (ADR 8). This
+  removes the editable copy and the full re-save. Lives in a new `packages/core/src/save/` module; the
+  `PageResult` contract does not change.
+- **Then:** stream page results to IndexedDB as they finish (ADR 4) so memory no longer grows with page count.
+
+### Long jobs (throughput and resilience)
+
+- **Resume:** a `PageStore` (memory and IndexedDB implementations) keyed by file SHA-256 + languages +
+  model hash + dpi + pipeline version; recognition skips stored pages. Never await
+  `navigator.storage.persist()` - Firefox may never settle it (ADR 4).
+- **Background tabs:** browsers throttle hidden pages; the UI warns. Moving rendering into a worker
+  (OffscreenCanvas) would reduce main-thread work but pdf.js's display layer depends on the DOM - spike first.
+- **Parallelism:** worker count is `cores - 1` capped at 8 (`defaultWorkerCount`). Memory per worker is
+  roughly 100-200 MB plus models x languages, so cap lower on low-memory devices before raising the cap.
+
+### More languages and scripts
+
+- Add hosted languages by editing `BUNDLED_LANGUAGES`; everything else already works through the CDN path.
+- Before claiming support for a script, add a benchmark category for it (needs a suitable Noto font and
+  public-domain text). Right-to-left and vertical text need their own categories.
+- Changing the model set or commit: `tools/langs/hash-models.ts` (ADR 11), then re-run the benchmark.
+
+### A second OCR engine
+
+- Today `engine/tesseract.ts` is a module, deliberately without an interface (ADR 1). When a second
+  engine lands, extract the interface from what both actually need - roughly
+  `start(models) -> workers`, `recognise(image, dpi) -> { text, layerPdf | words, confidence }` - and have
+  `pipeline.ts` depend on it.
+- An engine that returns word boxes instead of a PDF layer needs a text-layer writer (glyphless font,
+  one shared font object); that writer is also what the incremental-save work needs, so build it once.
+- The benchmark is the acceptance test: a new engine ships only if it beats the baseline per category.
+
+### New platforms (CLI, npm package)
+
+- `packages/core` is already DOM-free at import time and takes a canvas factory, so a Node CLI needs a
+  Node canvas implementation and pdf.js's Node build. Put it in `packages/cli`; publish `core` with real
+  build output (`exports` currently point at TypeScript source, which only works inside this workspace).
+
+### More contributors
+
+- Conventions: Prettier formatting, strict TypeScript, tests next to the code they protect, an ADR for any
+  decision someone could reasonably undo by accident.
+- Brand, colours and motion are single-sourced (`brand.json`, `tokens.css`) so UI changes stay consistent.
+- Keep `packages/core` free of UI concerns and of `document` at import time; keep `apps/web` free of
+  PDF/OCR logic. The dependency rule in section 2 is the main thing to protect.
+
+## 8. Invariants (do not break without an ADR)
+
+1. No code path may send a user's file, or anything derived from it, off the device.
+2. Visible page content and images are never modified.
+3. Every downloaded model is verified against the committed SHA-256 before use.
+4. Files under `/lib/` and `/assets/` are immutable at their URL.
+5. Benchmark scores are compared only within one pinned browser and Tesseract core build.
+6. Storage keys and caches are brand-neutral, so a rename never orphans user data.
+
+## 9. Decision index
+
+| ADR                                         | Decision                                                               |
+| ------------------------------------------- | ---------------------------------------------------------------------- |
+| [1](adr/0001-recognition-assembly-split.md) | Recognition and assembly are separate phases; no engine interface yet  |
+| [2](adr/0002-ocr-model.md)                  | tessdata_fast models, pinned by commit and hash                        |
+| [3](adr/0003-rendering-determinism.md)      | OCR output depends on the browser rasteriser; pin it for benchmarks    |
+| [4](adr/0004-resume-storage.md)             | IndexedDB for resume                                                   |
+| [5](adr/0005-cdn-models-csp.md)             | Path-scoped CSP for CDN models                                         |
+| [6](adr/0006-skew-correction.md)            | Deskew: deferred, to revisit with the benchmark                        |
+| [7](adr/0007-orientation-retry.md)          | Sideways pages: low-confidence retry                                   |
+| [8](adr/0008-large-file-memory.md)          | Memory on very large PDFs; incremental save planned                    |
+| [9](adr/0009-background-throttling.md)      | Hidden-tab throttling: warn the user                                   |
+| [10](adr/0010-page-segmentation-mode.md)    | Tesseract page segmentation mode 3                                     |
+| [11](adr/0011-language-models.md)           | Language models: hosted + pinned CDN, hash-checked; Tesseract.js patch |

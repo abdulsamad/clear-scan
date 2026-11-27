@@ -5,3 +5,6 @@ packages:
 # tesseract.js's postinstall only prints an Open Collective message; no build is needed.
 allowBuilds:
   tesseract.js: false
+
+patchedDependencies:
+  tesseract.js@7.0.0: patches/tesseract.js@7.0.0.patch

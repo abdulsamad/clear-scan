@@ -1,7 +1,10 @@
 // Generates corpus v1 once: `pnpm bench:generate`. Writes the PDFs to .cache/bench/corpus-v1/,
 // the ground truth to tools/bench/truth/ and the manifest (with SHA-256s) to tools/bench/.
+// Corpus categories are immutable once published; to add new ones without touching the rest:
+//   BENCH_ONLY=french,german pnpm bench:generate
+// which generates only those and merges them into the existing manifest.
 import { createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
@@ -19,8 +22,12 @@ test('generate corpus', async ({ page, browser }) => {
   mkdirSync(corpusDir, { recursive: true });
   mkdirSync(truthDir, { recursive: true });
   await page.goto('/bench/generate.html');
-  const categories = [];
-  for (const category of CATEGORIES) {
+  const only = process.env.BENCH_ONLY?.split(',').filter(Boolean);
+  const previous = existsSync(manifestPath)
+    ? (JSON.parse(readFileSync(manifestPath, 'utf8')) as { categories: { id: string }[] }).categories
+    : [];
+  const generated: Record<string, unknown>[] = [];
+  for (const category of CATEGORIES.filter((c) => !only || only.includes(c.id))) {
     const out = (await page.evaluate((id) => window.bench.generate?.(id as never), category.id)) as Generated;
     const pdf = Buffer.from(out.pdfBase64, 'base64');
     const file = `${category.id}.pdf`;
@@ -33,7 +40,7 @@ test('generate corpus', async ({ page, browser }) => {
     quick.setModificationDate(new Date(Date.UTC(2026, 0, 1)));
     for (const copied of await quick.copyPages(
       full,
-      Array.from({ length: PR_PAGES_PER_CATEGORY }, (_, i) => i),
+      Array.from({ length: Math.min(PR_PAGES_PER_CATEGORY, out.truth.length) }, (_, i) => i),
     )) {
       quick.addPage(copied);
     }
@@ -44,7 +51,7 @@ test('generate corpus', async ({ page, browser }) => {
       join(truthDir, `${category.id}.json`),
       `${JSON.stringify({ category: category.id, pages: out.truth, meta: out.meta }, null, 2)}\n`,
     );
-    categories.push({
+    generated.push({
       ...category,
       file,
       bytes: pdf.length,
@@ -55,6 +62,13 @@ test('generate corpus', async ({ page, browser }) => {
     });
     console.log(category.id, `${(pdf.length / 1e6).toFixed(1)} MB`);
   }
+  // Keep every previously published category; replace or append the ones generated now.
+  const byId = new Map(previous.map((c) => [c.id, c as Record<string, unknown>]));
+  for (const c of generated) byId.set(c.id as string, c);
+  const order = [...CATEGORIES.map((c) => c.id), ...previous.map((c) => c.id)];
+  const categories = [...byId.values()].sort(
+    (a, b) => order.indexOf(a.id as string) - order.indexOf(b.id as string),
+  );
   writeFileSync(
     manifestPath,
     `${JSON.stringify(
@@ -63,7 +77,7 @@ test('generate corpus', async ({ page, browser }) => {
         generatedWith: { browser: `chromium ${browser.version()}` },
         pagesPerCategory: PAGES_PER_CATEGORY,
         prPagesPerCategory: PR_PAGES_PER_CATEGORY,
-        textSources: 'tools/bench/text/paragraphs.json (Project Gutenberg, public domain)',
+        textSources: 'tools/bench/text/paragraphs*.json (Project Gutenberg, public domain)',
         fonts: 'tools/bench/fonts (Noto Serif / Noto Sans, SIL OFL 1.1)',
         categories,
       },

@@ -9,10 +9,10 @@ export const assets: OcrAssets = {
   tesseract: {
     workerUrl: absolute(`${__LIBS__.tesseract}worker.min.js`),
     coreUrl: absolute(__LIBS__.tesseractCore),
-    langUrl: absolute(__LIBS__.tessdata),
   },
   pdfjsWorkerUrl: absolute(`${__LIBS__.pdfjs}pdf.worker.min.mjs`),
   pdfjsDataUrl: absolute(__LIBS__.pdfjs),
+  modelsUrl: absolute(__LIBS__.tessdata),
 };
 
 export const createCanvas: CanvasFactory = (width, height) =>

@@ -75,6 +75,8 @@ OCR output depends slightly on how the browser draws scanned images (see
   Gutenberg, boilerplate removed) set in Noto Serif / Noto Sans (SIL OFL), rendered with a seeded random
   generator: noise, blur, JPEG compression, skew, small print, two columns and \`/Rotate\` pages. Defined in
   \`apps/web/bench/categories.ts\`.
+- **Languages** - French (Hugo), German (Kafka), Spanish (Cervantes) and Portuguese (Machado de Assis),
+  also from Project Gutenberg, each read with its own model.
 - **Real scans** - pages of *The Mummy*, Volume 1 (1827), public domain, from Wikimedia Commons, with
   transcriptions validated by two English Wikisource proofreaders (\`tools/bench/wikisource.ts\`).
 - Ground truth is in \`tools/bench/truth/\`. The PDFs (about 260 MB) are a GitHub release
@@ -115,7 +117,8 @@ pnpm bench:report           # regenerate this file
   [ADR 6](docs/adr/0006-skew-correction.md)).
 - **Pages scanned sideways** (content rotated without \`/Rotate\`) are not in corpus v1; detection is
   planned ([ADR 7](docs/adr/0007-orientation-retry.md)).
-- English only until multi-language support lands.
+- Languages: the corpus covers English, French, German, Spanish and Portuguese. Non-Latin scripts
+  (CJK, Arabic, Devanagari, ...) are supported by the app but not yet in the benchmark.
 `;
 
 writeFileSync(join(repoRoot, 'BENCHMARK.md'), md);

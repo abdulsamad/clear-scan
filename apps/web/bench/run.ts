@@ -43,9 +43,9 @@ async function textLayer(pdf: Uint8Array): Promise<string[]> {
   return pages;
 }
 
-async function run() {
+async function run(language = 'eng') {
   const bytes = new Uint8Array(await selectedFile().arrayBuffer());
-  const result = await ocrPdf(bytes, { assets: benchAssets, createCanvas });
+  const result = await ocrPdf(bytes, { assets: benchAssets, createCanvas, languages: [language] });
   return {
     seconds: result.seconds,
     ocr: result.pages.map((p) => p.text),

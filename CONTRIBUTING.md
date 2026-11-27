@@ -30,6 +30,9 @@ CI runs all of these on every pull request.
 
 ## How the code is organised
 
+Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the big picture, invariants and where each kind
+of change belongs.
+
 | Path                                    | What it is                                                                   |
 | --------------------------------------- | ---------------------------------------------------------------------------- |
 | `packages/core`                         | The OCR pipeline. No UI. `ocrPdf()` in `src/pipeline.ts` is the entry point. |
@@ -45,6 +48,15 @@ CI runs all of these on every pull request.
 The pipeline runs in two phases: **recognition** (parallel Tesseract workers turn each page into a
 plain text-only PDF layer) and **assembly** (strip the old invisible text, overlay the new layers, save).
 Page images and visible content are never modified - that guarantee is what the tests protect.
+
+## Languages and models
+
+- Hosted languages are listed in `BUNDLED_LANGUAGES` (`packages/core/src/langs/catalog.ts`); the build
+  downloads, verifies and gzips them. Every other language comes from the pinned jsDelivr folder.
+- To move to a new tessdata_fast commit, update `commit` in `packages/core/src/langs/manifest.json` and
+  run `node tools/langs/hash-models.ts` (downloads every model once and rewrites the hashes).
+- Tesseract.js carries a small patch (`patches/`, see `docs/adr/0011`). When upgrading it, check whether the
+  upstream fix landed and drop the patch if so.
 
 ## Ground rules
 

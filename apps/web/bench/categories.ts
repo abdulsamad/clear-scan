@@ -18,6 +18,10 @@ export interface Category {
   skew: number;
   /** Cycle /Rotate through 90, 180, 270 (content pre-rotated so pages display upright). */
   rotate: boolean;
+  /** Tesseract language of the text (and the model used to read it). */
+  language: string;
+  /** Page count, if different from PAGES_PER_CATEGORY. */
+  pages?: number;
 }
 
 export const CORPUS_VERSION = 1;
@@ -33,6 +37,7 @@ const base = {
   encoding: 0.85,
   skew: 0,
   rotate: false,
+  language: 'eng',
 } as const;
 
 export const CATEGORIES: Category[] = [
@@ -66,4 +71,37 @@ export const CATEGORIES: Category[] = [
     fontPt: 10,
   },
   { ...base, id: 'rotated', description: 'Pages stored with /Rotate 90/180/270', dpi: 200, rotate: true },
+  // Added in corpus v1.1 (additive: earlier categories and their files are unchanged).
+  {
+    ...base,
+    id: 'french',
+    description: 'French text (Hugo), 200 dpi scan',
+    dpi: 200,
+    language: 'fra',
+    pages: 12,
+  },
+  {
+    ...base,
+    id: 'german',
+    description: 'German text (Kafka), 200 dpi scan',
+    dpi: 200,
+    language: 'deu',
+    pages: 12,
+  },
+  {
+    ...base,
+    id: 'spanish',
+    description: 'Spanish text (Cervantes), 200 dpi scan',
+    dpi: 200,
+    language: 'spa',
+    pages: 12,
+  },
+  {
+    ...base,
+    id: 'portuguese',
+    description: 'Portuguese text (Machado de Assis), 200 dpi scan',
+    dpi: 200,
+    language: 'por',
+    pages: 12,
+  },
 ];

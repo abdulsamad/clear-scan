@@ -11,6 +11,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { Plugin } from 'vite';
 import manifest from '../../../packages/core/src/langs/manifest.json' with { type: 'json' };
+import { MODEL_CDN_URL } from '../../../packages/core/src/langs/models.ts';
 
 const repoRoot = join(import.meta.dirname, '../../..');
 const coreModules = join(repoRoot, 'packages/core/node_modules');
@@ -21,9 +22,14 @@ const pkgDir = (name: string) => realpathSync(join(coreModules, name));
 const version = (name: string): string =>
   JSON.parse(readFileSync(join(pkgDir(name), 'package.json'), 'utf8')).version;
 
+/** Short content hash, so a patched file (see patches/) never reuses a cached URL. */
+const contentHash = (file: string) =>
+  createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 8);
+
 /** Public URL prefixes, exposed to the app as `__LIBS__`. */
 export const libs = {
-  tesseract: `/lib/tesseract.js@${version('tesseract.js')}/`,
+  // tesseract.js is patched (patches/tesseract.js@*.patch), so its folder also carries a content hash.
+  tesseract: `/lib/tesseract.js@${version('tesseract.js')}-${contentHash(join(pkgDir('tesseract.js'), 'dist/worker.min.js'))}/`,
   tesseractCore: `/lib/tesseract.js-core@${version('tesseract.js-core')}/`,
   pdfjs: `/lib/pdfjs-dist@${version('pdfjs-dist')}/`,
   tessdata: `/lib/tessdata_fast@${manifest.commit.slice(0, 12)}/`,
@@ -36,7 +42,15 @@ function copyLibraries(): void {
   };
 
   const tesseract = pkgDir('tesseract.js');
-  copy(join(tesseract, 'dist/worker.min.js'), out(libs.tesseract, 'worker.min.js'));
+  // Apache-2.0 asks modified files to say so: this worker carries a one-line fix (see patches/).
+  const worker = out(libs.tesseract, 'worker.min.js');
+  if (!existsSync(worker)) {
+    mkdirSync(out(libs.tesseract), { recursive: true });
+    writeFileSync(
+      worker,
+      `/* Modified: tesseract.js 7.0.0 with a fix for language objects in initialize(); see patches/tesseract.js@7.0.0.patch in the ClearScan repository. */\n${readFileSync(join(tesseract, 'dist/worker.min.js'), 'utf8')}`,
+    );
+  }
   copy(join(tesseract, 'LICENSE.md'), out(libs.tesseract, 'LICENSE.md'));
 
   // LSTM-only builds; tesseract.js picks relaxed-SIMD, SIMD or plain at runtime.
@@ -77,7 +91,11 @@ async function fetchModels(): Promise<void> {
   mkdirSync(target, { recursive: true });
   // tessdata_fast is Apache-2.0, the same license text tesseract.js-core ships.
   cpSync(join(pkgDir('tesseract.js-core'), 'LICENSE'), join(target, 'LICENSE'));
-  for (const [lang, { sha256 }] of Object.entries(manifest.models)) {
+  // Only the bundled languages are hosted by the site; the rest are fetched from jsDelivr on demand.
+  const bundled = Object.entries(
+    manifest.models as Record<string, { sha256: string; bundled?: boolean }>,
+  ).filter(([, model]) => model.bundled);
+  for (const [lang, { sha256 }] of bundled) {
     const gz = join(target, `${lang}.traineddata.gz`);
     if (existsSync(gz)) continue;
     const cached = join(cacheDir, `${lang}.traineddata`);
@@ -96,11 +114,22 @@ async function fetchModels(): Promise<void> {
 }
 
 export function libsPlugin(): Plugin {
+  let outDir = '';
   return {
     name: 'clearscan-libs',
-    async configResolved() {
+    async configResolved(config) {
+      outDir = join(config.root, config.build.outDir);
       copyLibraries();
       await fetchModels();
+    },
+    // Fill the CDN path into the security headers so the CSP can never drift from the pinned commit.
+    closeBundle() {
+      const headers = join(outDir, '_headers');
+      if (!existsSync(headers)) return;
+      const text = readFileSync(headers, 'utf8');
+      if (!text.includes('%MODEL_CDN_URL%'))
+        throw new Error('_headers is missing the %MODEL_CDN_URL% placeholder');
+      writeFileSync(headers, text.replaceAll('%MODEL_CDN_URL%', MODEL_CDN_URL));
     },
   };
 }

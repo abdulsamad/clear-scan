@@ -22,6 +22,8 @@ const TOLERANCE = 0.1;
 
 interface ManifestCategory {
   id: string;
+  /** Tesseract language of the text; absent means English. */
+  language?: string;
   description: string;
   file: string;
   sha256: string;
@@ -53,13 +55,13 @@ const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
 };
 const sha256 = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
-function referenceText(png: Buffer, dpi: number, work: string): string {
+function referenceText(png: Buffer, dpi: number, work: string, language: string): string {
   const image = join(work, 'page.png');
   writeFileSync(image, png);
   const tessdata = join(repoRoot, '.cache/tessdata', modelManifest.commit);
   return execFileSync(
     'tesseract',
-    [image, 'stdout', '--tessdata-dir', tessdata, '-l', 'eng', '--oem', '1', '--dpi', String(dpi)],
+    [image, 'stdout', '--tessdata-dir', tessdata, '-l', language, '--oem', '1', '--dpi', String(dpi)],
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 },
   );
 }
@@ -68,7 +70,10 @@ async function runCategory(page: Page, category: ManifestCategory, truth: string
   const file = join(corpusDir, SET === 'pr' ? category.prFile : category.file);
   await page.goto('/bench/run.html');
   await page.setInputFiles('#file', file);
-  const out = (await page.evaluate(() => window.bench.run?.())) as {
+  const out = (await page.evaluate(
+    (lang) => window.bench.run?.(lang as never),
+    category.language ?? 'eng',
+  )) as {
     seconds: number;
     ocr: string[];
     layer: string[];
@@ -78,6 +83,7 @@ async function runCategory(page: Page, category: ManifestCategory, truth: string
   const ocr: PageScore[] = [];
   const layer: PageScore[] = [];
   const reference: PageScore[] = [];
+  const language = category.language ?? 'eng';
   for (const [i, reference_] of truth.entries()) {
     ocr.push(scorePage(out.ocr[i] ?? '', reference_));
     layer.push(scorePage(out.layer[i] ?? '', reference_));
@@ -87,7 +93,10 @@ async function runCategory(page: Page, category: ManifestCategory, truth: string
         dpi: number;
       };
       reference.push(
-        scorePage(referenceText(Buffer.from(rendered.pngBase64, 'base64'), rendered.dpi, work), reference_),
+        scorePage(
+          referenceText(Buffer.from(rendered.pngBase64, 'base64'), rendered.dpi, work, language),
+          reference_,
+        ),
       );
     }
   }

@@ -8,6 +8,8 @@ import {
   type TesseractWorker,
 } from './engine/tesseract';
 import { graftLayer } from './graft';
+import { DEFAULT_LANGUAGES } from './langs/catalog';
+import { loadModels } from './langs/models';
 import { type CanvasFactory, renderPage } from './render';
 
 export interface OcrAssets {
@@ -16,9 +18,12 @@ export interface OcrAssets {
   pdfjsWorkerUrl: string;
   /** Folder with pdf.js data: `wasm/` (JPEG 2000, JBIG2 decoders), `iccs/`, `standard_fonts/`, `cmaps/`. */
   pdfjsDataUrl: string;
+  /** Folder with the bundled `<code>.traineddata.gz` models (other languages come from jsDelivr). */
+  modelsUrl: string;
 }
 
-export type OcrStage = 'opening' | 'starting-engine' | 'recognizing' | 'assembling' | 'saving';
+export type OcrStage =
+  'opening' | 'loading-languages' | 'starting-engine' | 'recognizing' | 'assembling' | 'saving';
 
 export interface OcrProgress {
   stage: OcrStage;
@@ -34,6 +39,8 @@ export interface OcrOptions {
   signal?: AbortSignal;
   /** Parallel OCR workers. Defaults to CPU cores - 1, capped at 8. */
   workers?: number;
+  /** Tesseract language codes (see langs/catalog.ts). Defaults to English. */
+  languages?: readonly string[];
 }
 
 export interface PageResult {
@@ -113,8 +120,20 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
     total = source.numPages;
     throwIfAborted();
 
+    const languages = options.languages?.length ? options.languages : DEFAULT_LANGUAGES;
+    onProgress({ stage: 'loading-languages', done: 0, total: languages.length });
+    const models = await unlessAborted(
+      loadModels(languages, assets.modelsUrl, (_, done, count) =>
+        onProgress({ stage: 'loading-languages', done, total: count }),
+      ),
+    );
+
     onProgress({ stage: 'starting-engine', done: 0, total });
-    const starting = startWorkers(Math.min(options.workers ?? defaultWorkerCount(), total), assets.tesseract);
+    const starting = startWorkers(
+      Math.min(options.workers ?? defaultWorkerCount(), total),
+      assets.tesseract,
+      models,
+    );
     // If cancelled while workers start, still terminate them once they exist.
     starting.then(
       (started) => {
@@ -159,6 +178,8 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
 
   onProgress({ stage: 'saving', done: total, total });
   const pdf = await output.save({ useObjectStreams: false });
+  // Cancelled while saving: never hand back a result the user asked to discard.
+  throwIfAborted();
   const pages = results.map(({ text, confidence }) => ({ text, confidence }));
   return {
     pdf,

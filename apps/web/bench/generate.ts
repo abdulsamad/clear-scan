@@ -20,8 +20,20 @@ import {
 } from 'pdf-lib';
 import sansUrl from '../../../tools/bench/fonts/NotoSans-Regular.ttf?url';
 import serifUrl from '../../../tools/bench/fonts/NotoSerif-Regular.ttf?url';
-import corpusText from '../../../tools/bench/text/paragraphs.json';
+import eng from '../../../tools/bench/text/paragraphs.json';
+import deu from '../../../tools/bench/text/paragraphs.deu.json';
+import fra from '../../../tools/bench/text/paragraphs.fra.json';
+import por from '../../../tools/bench/text/paragraphs.por.json';
+import spa from '../../../tools/bench/text/paragraphs.spa.json';
 import { CATEGORIES, type Category, CORPUS_VERSION, PAGES_PER_CATEGORY } from './categories';
+
+const TEXT: Record<string, readonly string[]> = {
+  eng: eng.paragraphs,
+  fra: fra.paragraphs,
+  deu: deu.paragraphs,
+  spa: spa.paragraphs,
+  por: por.paragraphs,
+};
 
 const PAGE_PT = { width: 612, height: 792 };
 const MARGIN_PT = 72;
@@ -62,7 +74,8 @@ interface Line {
 
 /** Fill the text area with whole paragraphs (cut at the bottom), one or two columns. */
 function layout(ctx: CanvasRenderingContext2D, category: Category, family: string, firstParagraph: number) {
-  const paragraphs = corpusText.paragraphs;
+  const paragraphs = TEXT[category.language];
+  if (!paragraphs) throw new Error(`no text for language ${category.language}`);
   const lineHeight = category.fontPt * 1.35;
   const columnWidth =
     (PAGE_PT.width - 2 * MARGIN_PT - (category.columns - 1) * COLUMN_GAP_PT) / category.columns;
@@ -206,10 +219,10 @@ async function generate(categoryId: string) {
 
   const truth: string[] = [];
   const meta: { skew: number; rotate: number }[] = [];
-  for (let i = 0; i < PAGES_PER_CATEGORY; i++) {
+  for (let i = 0; i < (category.pages ?? PAGES_PER_CATEGORY); i++) {
     const random = rng((categoryIndex + 1) * 100_003 + i * 7919);
     const family = i % 2 === 0 ? 'BenchSerif' : 'BenchSans';
-    const firstParagraph = (categoryIndex * 97 + i * 13) % corpusText.paragraphs.length;
+    const firstParagraph = (categoryIndex * 97 + i * 13) % (TEXT[category.language]?.length ?? 1);
     const { lines, truth: pageTruth } = layout(measure, category, family, firstParagraph);
     const { canvas, skew } = renderImage(category, lines, family, random);
     const bytes = await encode(canvas, category.encoding);

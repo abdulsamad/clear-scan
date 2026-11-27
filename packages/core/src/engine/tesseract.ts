@@ -1,12 +1,11 @@
 import Tesseract from 'tesseract.js';
+import type { LoadedModel } from '../langs/models';
 
 export interface TesseractAssets {
   /** tesseract.js worker script (`worker.min.js`). */
   workerUrl: string;
   /** Folder holding the tesseract.js-core `*-lstm.wasm.js` builds; the best one for the CPU is picked. */
   coreUrl: string;
-  /** Folder holding `<lang>.traineddata.gz`. */
-  langUrl: string;
 }
 
 export interface Recognition {
@@ -19,27 +18,24 @@ export interface Recognition {
 
 export type TesseractWorker = Tesseract.Worker;
 
-/**
- * Cache key for the language model in IndexedDB. Includes the model family and version so
- * swapping the model can never serve a stale copy. Deliberately brand-neutral.
- */
-const MODEL_CACHE_KEY = 'tessdata_fast-4.1.0';
-
 export const defaultWorkerCount = (): number =>
   Math.max(1, Math.min((globalThis.navigator?.hardwareConcurrency ?? 4) - 1, 8));
 
+/**
+ * Start `count` workers with the given, already verified models (see langs/models.ts). Models are
+ * handed over as bytes, so Tesseract.js never downloads or caches anything itself.
+ */
 export function startWorkers(
   count: number,
   assets: TesseractAssets,
-  langs = 'eng',
+  models: readonly LoadedModel[],
 ): Promise<TesseractWorker[]> {
   return Promise.all(
     Array.from({ length: count }, async () => {
-      const worker = await Tesseract.createWorker(langs, Tesseract.OEM.LSTM_ONLY, {
+      const worker = await Tesseract.createWorker([...models], Tesseract.OEM.LSTM_ONLY, {
         workerPath: assets.workerUrl,
         corePath: assets.coreUrl,
-        langPath: assets.langUrl,
-        cachePath: MODEL_CACHE_KEY,
+        cacheMethod: 'none',
       });
       // Tesseract's library API defaults to PSM 6 (one uniform block of text); the `tesseract`
       // command line - and therefore ocrmypdf - uses PSM 3 (automatic layout analysis). Without

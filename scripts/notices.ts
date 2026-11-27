@@ -25,7 +25,7 @@ const pkg = (name: string, shipped: string): Row => {
 };
 
 const rows: Row[] = [
-  pkg('tesseract.js', 'Bundled JS + `worker.min.js`'),
+  pkg('tesseract.js', 'Bundled JS + `worker.min.js` (one-line fix, `patches/tesseract.js@7.0.0.patch`)'),
   pkg('tesseract.js-core', 'Tesseract OCR compiled to WebAssembly (LSTM-only builds)'),
   pkg('pdfjs-dist', 'Bundled JS, worker, cmaps, standard fonts, ICC profiles, wasm decoders'),
   pkg('pdf-lib', 'Bundled JS'),
@@ -34,7 +34,12 @@ const rows: Row[] = [
     version: `commit ${manifest.commit.slice(0, 12)}`,
     license: 'Apache-2.0',
     url: manifest.source,
-    shipped: `Language models: ${Object.keys(manifest.models).join(', ')}`,
+    shipped: `Language models: ${Object.entries(manifest.models as Record<string, { bundled?: boolean }>)
+      .filter(([, m]) => m.bundled)
+      .map(([code]) => code)
+      .join(', ')} hosted on the site; the other ${
+      Object.values(manifest.models as Record<string, { bundled?: boolean }>).filter((m) => !m.bundled).length
+    } are downloaded from jsDelivr on request`,
   },
 ];
 

@@ -13,8 +13,12 @@ Lower is better. Numbers below are from the full run on 2026-11-27.
 | `small-print`     | Small print: 8 pt text at 200 dpi                        | 40    | **1.71%**  | 8.04%   | 1.70%          | 1.72%                |
 | `two-column`      | Two-column layout (reading order)                        | 40    | **2.51%**  | 10.51%  | 2.51%          | 2.53%                |
 | `rotated`         | Pages stored with /Rotate 90/180/270                     | 40    | **2.05%**  | 8.51%   | 2.05%          | 2.03%                |
+| `french`          | French text (Hugo), 200 dpi scan                         | 12    | **1.64%**  | 7.63%   | 1.62%          | 1.66%                |
+| `german`          | German text (Kafka), 200 dpi scan                        | 12    | **1.25%**  | 7.36%   | 1.24%          | 1.26%                |
+| `spanish`         | Spanish text (Cervantes), 200 dpi scan                   | 12    | **1.54%**  | 6.35%   | 1.57%          | 1.59%                |
+| `portuguese`      | Portuguese text (Machado de Assis), 200 dpi scan         | 12    | **1.74%**  | 8.33%   | 1.73%          | 1.69%                |
 | `historical-1827` | Real 1827 book scan (Wikisource-validated transcription) | 15    | **0.85%**  | 3.88%   | 0.85%          | 0.83%                |
-| **All**           |                                                          | 335   | **4.81%**  | 13.38%  | 4.78%          | 4.45%                |
+| **All**           |                                                          | 383   | **4.43%**  | 12.71%  | 4.40%          | 4.11%                |
 
 - **OCR CER / WER** - character / word error rate of the text ClearScan recognised.
 - **Copy-paste CER** - error rate of the text a PDF viewer copies out of the output file. It checks
@@ -30,7 +34,7 @@ Lower is better. Numbers below are from the full run on 2026-11-27.
 | Browser    | chromium 159.0.8154.6 (Playwright's bundled build, headless)              |
 | OCR engine | tesseract.js-core simd-lstm (pinned; relaxed-SIMD builds can vary by CPU) |
 | Model      | tessdata_fast eng @ 874164186573                                          |
-| Corpus     | v1: 9 categories; synthetic categories have 40 pages each                 |
+| Corpus     | v1: 13 categories; synthetic categories have 40 pages each                |
 
 OCR output depends slightly on how the browser draws scanned images (see
 [ADR 3](docs/adr/0003-rendering-determinism.md)), so scores are only compared within one pinned browser.
@@ -41,6 +45,8 @@ OCR output depends slightly on how the browser draws scanned images (see
   Gutenberg, boilerplate removed) set in Noto Serif / Noto Sans (SIL OFL), rendered with a seeded random
   generator: noise, blur, JPEG compression, skew, small print, two columns and `/Rotate` pages. Defined in
   `apps/web/bench/categories.ts`.
+- **Languages** - French (Hugo), German (Kafka), Spanish (Cervantes) and Portuguese (Machado de Assis),
+  also from Project Gutenberg, each read with its own model.
 - **Real scans** - pages of _The Mummy_, Volume 1 (1827), public domain, from Wikimedia Commons, with
   transcriptions validated by two English Wikisource proofreaders (`tools/bench/wikisource.ts`).
 - Ground truth is in `tools/bench/truth/`. The PDFs (about 260 MB) are a GitHub release
@@ -81,4 +87,5 @@ pnpm bench:report           # regenerate this file
   [ADR 6](docs/adr/0006-skew-correction.md)).
 - **Pages scanned sideways** (content rotated without `/Rotate`) are not in corpus v1; detection is
   planned ([ADR 7](docs/adr/0007-orientation-retry.md)).
-- English only until multi-language support lands.
+- Languages: the corpus covers English, French, German, Spanish and Portuguese. Non-Latin scripts
+  (CJK, Arabic, Devanagari, ...) are supported by the app but not yet in the benchmark.

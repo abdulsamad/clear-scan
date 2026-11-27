@@ -3,6 +3,7 @@
 
 import { assets } from '../src/assets';
 import { startWorkers, type TesseractWorker } from '../../../packages/core/src/engine/tesseract';
+import { loadModels } from '../../../packages/core/src/langs/models';
 
 /** Plain sentences written for this project (no third-party text), used as OCR ground truth. */
 export const SENTENCES = [
@@ -124,7 +125,7 @@ export const toPng = (canvas: HTMLCanvasElement) =>
   );
 
 export async function engine(count = 1): Promise<TesseractWorker[]> {
-  return startWorkers(count, assets.tesseract);
+  return startWorkers(count, assets.tesseract, await loadModels(['eng'], assets.modelsUrl));
 }
 
 /** Character error rate: edit distance / length of the reference, after collapsing whitespace. */

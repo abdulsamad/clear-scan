@@ -162,6 +162,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  tesseract.js@7.0.0: c9387cce7f5cb8eaaf9cb1e33d91b984e8d2fbbb6180b7c3807a43c83b6d806d
+
 importers:
 
   .:
@@ -208,7 +211,7 @@ importers:
         version: 6.5.438
       tesseract.js:
         specifier: 7.0.0
-        version: 7.0.0
+        version: 7.0.0(patch_hash=c9387cce7f5cb8eaaf9cb1e33d91b984e8d2fbbb6180b7c3807a43c83b6d806d)
       tesseract.js-core:
         specifier: 7.0.0
         version: 7.0.0
@@ -1304,7 +1307,7 @@ snapshots:
 
   tesseract.js-core@7.0.0: {}
 
-  tesseract.js@7.0.0:
+  tesseract.js@7.0.0(patch_hash=c9387cce7f5cb8eaaf9cb1e33d91b984e8d2fbbb6180b7c3807a43c83b6d806d):
     dependencies:
       bmp-js: 0.1.0
       idb-keyval: 6.3.0

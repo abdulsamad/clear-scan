@@ -9,10 +9,14 @@ characters, broken copy-paste. ClearScan throws that layer away, re-reads every 
 and writes a fresh, accurate text layer back into the **same PDF**. The page images are never touched,
 so the document looks exactly like the original.
 
-- **Private by design** - files never leave your computer. There is no server; the page's
-  Content-Security-Policy blocks any connection to another origin, so a PDF can't be uploaded anywhere.
-- **Same quality as desktop OCR** - it does what `ocrmypdf --redo-ocr --oversample 300 -l eng` does,
-  with the same Tesseract engine and model.
+- **Private by design** - files never leave your computer. There is no server. The page's
+  Content-Security-Policy allows exactly one outside request: downloading a language model you picked
+  that the site doesn't host, from one pinned folder on jsDelivr, checked against a known SHA-256.
+  Nothing can send a PDF anywhere.
+- **Same quality as desktop OCR** - it does what `ocrmypdf --redo-ocr --oversample 300` does, with the
+  same Tesseract engine and models ([measured](BENCHMARK.md)).
+- **123 languages** - 25 widely used ones are hosted on the site; any other `tessdata_fast` language is
+  downloaded once on first use, fingerprint-checked and cached. Mix up to 4 per document.
 - **Big files** - tested on a 1,244-page, 116 MB scanned journal.
 - **Batch** - drop several PDFs at once; each gets a searchable PDF and a `.txt` with the text.
 - **Static site** - plain HTML/JS, no build step, no backend to maintain.
@@ -34,19 +38,21 @@ For each page:
 
 The pipeline lives in [`packages/core`](packages/core/src/pipeline.ts) (no UI, reusable); the website is
 [`apps/web`](apps/web). Recognition and assembly are separate phases, so results can be stored and resumed.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full design, invariants and scaling plan.
 
 ### Accuracy
 
-Measured on a public benchmark of 335 scanned pages with known correct text: 8 synthetic categories
-(noise, low resolution, skew, small print, columns, rotation) plus real pages of an 1827 book with
-human-validated transcriptions. Character error rate, lower is better:
+Measured on a public benchmark of 383 scanned pages with known correct text: synthetic categories
+(noise, low resolution, skew, small print, columns, rotation, French, German, Spanish, Portuguese) plus
+real pages of an 1827 book with human-validated transcriptions. Character error rate, lower is better:
 
-|                             | ClearScan | Native `tesseract` CLI, same images and model |
-| --------------------------- | --------- | --------------------------------------------- |
-| Typical 200 dpi office scan | 2.16%     | 2.15%                                         |
-| Real 1827 book scan         | 0.85%     | 0.83%                                         |
-| Two-column layout           | 2.51%     | 2.53%                                         |
-| All 335 pages               | 4.81%     | 4.45% (the gap is all skewed scans)           |
+|                                        | ClearScan                     | Native `tesseract` CLI, same images and models |
+| -------------------------------------- | ----------------------------- | ---------------------------------------------- |
+| Typical 200 dpi office scan            | 2.16%                         | 2.15%                                          |
+| Real 1827 book scan                    | 0.85%                         | 0.83%                                          |
+| Two-column layout                      | 2.51%                         | 2.53%                                          |
+| French / German / Spanish / Portuguese | 1.64% / 1.25% / 1.54% / 1.74% | 1.66% / 1.26% / 1.59% / 1.69%                  |
+| All 383 pages                          | 4.43%                         | 4.11% (the gap is all skewed scans)            |
 
 The text you copy out of the output PDF scores the same as the OCR itself, and pages stay
 pixel-identical to the input. Full results, method and how to reproduce: [BENCHMARK.md](BENCHMARK.md).
@@ -63,7 +69,8 @@ hidden or minimized tabs, and the page warns if that happened.
 
 ## Limitations
 
-- English only for now (more languages are on the roadmap).
+- Benchmarked so far in English, French, German, Spanish and Portuguese; other scripts work but aren't
+  measured yet.
 - Skewed scans are the weakest case (see [BENCHMARK.md](BENCHMARK.md)); automatic deskew is planned.
 - Password-protected / encrypted PDFs aren't supported.
 - Every page is OCR'd. On born-digital pages that already have real text, you'd get that text twice.

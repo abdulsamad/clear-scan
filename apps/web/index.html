@@ -98,6 +98,11 @@
           <strong>Drop PDFs here</strong>
           <span class="sub" id="drop-sub">or click to choose - several at once is fine</span>
         </label>
+        <div class="langs">
+          <span class="langs-label">Language</span>
+          <span class="langs-chosen" id="langs-chosen"></span>
+          <button type="button" class="link accent" id="langs-change" aria-haspopup="dialog">Change</button>
+        </div>
       </section>
 
       <div class="facts">
@@ -180,6 +185,30 @@
         MIT licensed - view source
       </a>
     </footer>
+
+    <dialog id="langs-dialog" class="sheet glass" aria-labelledby="langs-title">
+      <form method="dialog">
+        <div class="sheet-head">
+          <h2 id="langs-title">Document languages</h2>
+          <p>Pick every language that appears in your PDFs. Fewer is faster.</p>
+        </div>
+        <input
+          type="search"
+          id="langs-search"
+          class="search"
+          placeholder="Search languages"
+          aria-label="Search languages"
+          autocomplete="off"
+        />
+        <div class="langs-list" id="langs-list"></div>
+        <p class="langs-limit" id="langs-limit" hidden>Up to 4 languages at once.</p>
+        <p class="langs-note" id="langs-note" role="status" hidden></p>
+        <div class="sheet-foot">
+          <button type="submit" value="cancel" class="btn">Cancel</button>
+          <button type="submit" value="done" class="btn primary">Done</button>
+        </div>
+      </form>
+    </dialog>
 
     <template id="job-tpl">
       <li class="job glass">
