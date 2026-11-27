@@ -1,0 +1,42 @@
+name: Bug report
+description: Something went wrong while processing a PDF, or the page misbehaved.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please **don't attach confidential PDFs** - this is a public tracker.
+        If you can, share a page that reproduces the problem with private details removed.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you expect, and what did you get instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Drop a 40-page scanned PDF
+        2. Wait until page 12
+        3. ...
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS
+      placeholder: Chrome 142 on macOS 15
+    validations:
+      required: true
+  - type: input
+    id: pdf
+    attributes:
+      label: About the PDF
+      placeholder: 300 pages, 80 MB, scanned at 150 dpi, made by <scanner/app>
+  - type: textarea
+    id: console
+    attributes:
+      label: Console errors
+      description: Open the browser's developer tools (Console tab) and paste any red errors.
+      render: text

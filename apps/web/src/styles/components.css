@@ -1,0 +1,464 @@
+/* ---- Glass surface ---------------------------------------------------- */
+.glass {
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    var(--shadow),
+    inset 0 1px 0 var(--glass-highlight);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: blur(24px) saturate(180%);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass {
+    background: var(--glass-strong);
+  }
+}
+
+/* ---- Top bar ------------------------------------------------------------ */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 20px 0;
+}
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-decoration: none;
+}
+.wordmark .mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--on-accent);
+  background: linear-gradient(180deg, var(--accent-2), var(--accent));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3);
+}
+
+/* ---- Buttons & links ---------------------------------------------------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out);
+}
+.btn:active {
+  transform: scale(0.97);
+}
+.btn.glass {
+  background: var(--glass);
+}
+.btn.primary {
+  color: var(--on-accent);
+  border-color: transparent;
+  background: linear-gradient(180deg, var(--accent-2), var(--accent));
+  box-shadow:
+    0 4px 12px -4px color-mix(in srgb, var(--accent) 70%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.25);
+}
+@media (hover: hover) {
+  .btn:hover {
+    background: color-mix(in srgb, var(--ink) 10%, transparent);
+  }
+  .btn.primary:hover {
+    background: linear-gradient(180deg, var(--accent-2), var(--accent));
+    box-shadow:
+      0 6px 16px -4px color-mix(in srgb, var(--accent) 80%, transparent),
+      inset 0 1px 0 rgb(255 255 255 / 0.25);
+  }
+}
+@media (max-width: 480px) {
+  .btn .label-wide {
+    display: none;
+  }
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink-3);
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+@media (hover: hover) {
+  .link:hover {
+    color: var(--err);
+  }
+}
+
+/* ---- Hero --------------------------------------------------------------- */
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.eyebrow .dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+}
+
+/* ---- Drop zone ------------------------------------------------------------ */
+.panel {
+  border-radius: var(--radius-xl);
+  padding: 8px;
+}
+.drop {
+  position: relative;
+  display: grid;
+  place-items: center;
+  gap: 4px;
+  padding: 44px 20px;
+  text-align: center;
+  border-radius: calc(var(--radius-xl) - 8px);
+  border: 1.5px dashed color-mix(in srgb, var(--ink) 16%, transparent);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-base) var(--ease-out),
+    background-color var(--dur-base) var(--ease-out),
+    transform var(--dur-base) var(--ease-out);
+}
+.drop.over {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  transform: scale(0.99);
+}
+@media (hover: hover) {
+  .drop:hover {
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    background: color-mix(in srgb, var(--accent) 4%, transparent);
+  }
+}
+.drop:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.drop input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.drop-icon {
+  width: 52px;
+  height: 52px;
+  margin-bottom: 12px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  color: var(--on-accent);
+  background: linear-gradient(180deg, var(--accent-2), var(--accent));
+  box-shadow:
+    0 6px 16px -4px color-mix(in srgb, var(--accent) 60%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 0.3);
+  transition: transform var(--dur-enter) var(--ease-out);
+}
+.drop.over .drop-icon {
+  transform: translateY(-3px);
+}
+@media (hover: hover) {
+  .drop:hover .drop-icon {
+    transform: translateY(-2px);
+  }
+}
+.drop strong {
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.drop .sub {
+  color: var(--ink-3);
+  font-size: 14px;
+}
+
+/* ---- Facts ---------------------------------------------------------------- */
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 8px;
+}
+.fact {
+  padding: 14px;
+  border-radius: var(--radius-m);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+.fact b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.fact svg {
+  flex: none;
+  color: var(--accent);
+}
+@media (max-width: 560px) {
+  .facts {
+    grid-template-columns: 1fr;
+  }
+}
+
+.warn {
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-m);
+  font-size: 14px;
+  color: var(--warn-ink);
+  background: var(--warn-bg);
+  border: 1px solid color-mix(in srgb, var(--warn-ink) 25%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+
+/* ---- Jobs ----------------------------------------------------------------- */
+ul.jobs {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+  display: grid;
+  gap: 10px;
+}
+ul.jobs:empty {
+  display: none;
+}
+.job {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 14px;
+  align-items: start;
+  padding: 16px;
+  border-radius: var(--radius-l);
+  animation: enter var(--dur-enter) var(--ease-out) both;
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+    filter: blur(4px);
+  }
+}
+.job-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-s);
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  transition:
+    background-color var(--dur-base) var(--ease-out),
+    color var(--dur-base) var(--ease-out);
+}
+.job-icon .check,
+.job-icon .cross {
+  display: none;
+}
+.job.done .job-icon {
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+.job.done .job-icon .doc,
+.job.error .job-icon .doc {
+  display: none;
+}
+.job.done .job-icon .check {
+  display: block;
+  animation: pop var(--dur-enter) var(--ease-out);
+}
+.job.error .job-icon {
+  color: var(--err);
+  background: color-mix(in srgb, var(--err) 14%, transparent);
+}
+.job.error .job-icon .cross {
+  display: block;
+}
+@keyframes pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+.job-body {
+  min-width: 0;
+}
+.job-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.job-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.job-meta {
+  white-space: nowrap;
+  color: var(--ink-3);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.job-status {
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.job.done .job-status {
+  color: var(--ok);
+}
+.job.error .job-status {
+  color: var(--err);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.actions:empty {
+  display: none;
+}
+
+/* ---- Progress (native <progress>, fully custom styled) ----------------- */
+progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 6px;
+  margin-top: 12px;
+  border: 0 solid;
+  overflow: clip;
+  --progress-bar-radius: 1e5px;
+  border-radius: var(--progress-bar-radius);
+  background: var(--track);
+  container-type: inline-size;
+  --progress-bar-indeterminate-size: 30%;
+  --progress-bar-indeterminate-animation-duration: 1.4s;
+}
+progress::-webkit-progress-bar {
+  background: transparent;
+}
+progress::-webkit-progress-value {
+  border-radius: var(--progress-bar-radius);
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  transition: inline-size var(--dur-enter) var(--ease-out);
+  animation: var(--progress-bar-animation, revert-rule);
+}
+progress::-moz-progress-bar {
+  border-radius: var(--progress-bar-radius);
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  animation: var(--progress-bar-animation, revert-rule);
+}
+progress:indeterminate {
+  --progress-bar-animation: progress-bar-indeterminate var(--progress-bar-indeterminate-animation-duration)
+    infinite linear;
+}
+@keyframes progress-bar-indeterminate {
+  from {
+    inline-size: var(--progress-bar-indeterminate-size);
+    margin-right: auto;
+    translate: -100%;
+  }
+  to {
+    inline-size: var(--progress-bar-indeterminate-size);
+    margin-right: auto;
+    translate: 100cqi;
+  }
+}
+.job.done progress,
+.job.error progress,
+.job.cancelled progress {
+  display: none;
+}
+
+/* ---- Footer --------------------------------------------------------------- */
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-block: 8px 32px;
+}
+.credit {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px 8px 8px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.credit .avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--on-accent);
+  background: linear-gradient(135deg, var(--accent-2), var(--accent));
+}
+.credit b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ---- Reduced motion: keep state changes, drop movement ------------------- */
+@media (prefers-reduced-motion: reduce) {
+  progress {
+    --progress-bar-indeterminate-animation-duration: 10s;
+  }
+  .job,
+  .job.done .job-icon .check {
+    animation: none;
+  }
+  .drop,
+  .drop-icon,
+  .btn {
+    transition: none;
+  }
+}

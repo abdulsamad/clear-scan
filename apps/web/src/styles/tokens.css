@@ -1,0 +1,77 @@
+/* Design tokens: the only place colours, radii and motion values are defined. */
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces & ink */
+  --bg: #f3f4f8;
+  --ink: #111216;
+  --ink-2: #4b4d57;
+  --ink-3: #80828c;
+  --glass: rgb(255 255 255 / 0.55);
+  --glass-strong: rgb(255 255 255 / 0.72);
+  --glass-border: rgb(255 255 255 / 0.7);
+  --glass-highlight: rgb(255 255 255 / 0.25);
+  --hairline: rgb(17 18 22 / 0.08);
+  --shadow:
+    0 1px 1px rgb(17 18 22 / 0.03), 0 8px 24px -6px rgb(17 18 22 / 0.1),
+    0 24px 64px -24px rgb(17 18 22 / 0.12);
+  --track: rgb(17 18 22 / 0.08);
+
+  /* Brand & status */
+  --accent: #356ef6;
+  --accent-2: #5b8cff;
+  --on-accent: #ffffff;
+  --ok: #18864b;
+  --err: #c4342a;
+  --warn-bg: rgb(255 244 229 / 0.75);
+  --warn-ink: #8a4b00;
+
+  /* Backdrop colour field */
+  --blob-1: #9db8ff;
+  --blob-2: #f6b8d1;
+  --blob-3: #b8f0e0;
+
+  /* Shape */
+  --radius-xl: 24px;
+  --radius-l: 20px;
+  --radius-m: 16px;
+  --radius-s: 12px;
+  --radius-pill: 999px;
+
+  /* Motion: ease-out for things entering or responding, in-out for things moving on screen. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-press: 120ms;
+  --dur-fast: 160ms;
+  --dur-base: 240ms;
+  --dur-enter: 400ms;
+  --stagger: 40ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b0c10;
+    --ink: #f2f3f5;
+    --ink-2: #b4b6bf;
+    --ink-3: #7d808b;
+    --glass: rgb(28 30 38 / 0.5);
+    --glass-strong: rgb(34 36 46 / 0.66);
+    --glass-border: rgb(255 255 255 / 0.09);
+    --glass-highlight: rgb(255 255 255 / 0.06);
+    --hairline: rgb(255 255 255 / 0.08);
+    --shadow:
+      0 1px 1px rgb(0 0 0 / 0.2), 0 8px 24px -6px rgb(0 0 0 / 0.45), 0 24px 64px -24px rgb(0 0 0 / 0.6);
+    --track: rgb(255 255 255 / 0.1);
+    --accent: #5b8cff;
+    --accent-2: #7ea4ff;
+    --on-accent: #07122e;
+    --ok: #4fd18b;
+    --err: #ff7b72;
+    --warn-bg: rgb(64 42 10 / 0.6);
+    --warn-ink: #ffc66d;
+    --blob-1: #2a49b8;
+    --blob-2: #6e2557;
+    --blob-3: #155b50;
+  }
+}

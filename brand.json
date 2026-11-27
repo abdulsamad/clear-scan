@@ -1,0 +1,9 @@
+{
+  "name": "ClearScan",
+  "tagline": "Make scans searchable.",
+  "description": "Make scanned PDFs searchable and copy-pasteable. Runs entirely in your browser - files never leave your computer.",
+  "author": "Abdul Samad",
+  "authorInitials": "AS",
+  "repoUrl": "https://github.com/abdulsamad/clear-scan",
+  "siteUrl": "https://clearscan-ocr.pages.dev"
+}

@@ -1,0 +1,16 @@
+# Cloudflare Pages response headers.
+#
+# CSP: the page may only load and connect to its own origin, so a PDF can never be sent anywhere.
+#   'wasm-unsafe-eval' - Tesseract and pdf.js decoders are WebAssembly
+#   blob: workers      - Tesseract.js starts its workers from blob URLs
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# Content-hashed build output and version-pinned libraries never change at a given URL.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/lib/*
+  Cache-Control: public, max-age=31536000, immutable

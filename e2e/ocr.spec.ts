@@ -1,0 +1,107 @@
+import { readFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { expect, type Page, test } from '@playwright/test';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import brand from '../brand.json' with { type: 'json' };
+import { type FixturePage, makeScannedPdf, OLD_FORM_TEXT, OLD_PAGE_TEXT } from './fixtures';
+
+const STANDARD_FONTS = `${dirname(fileURLToPath(import.meta.resolve('pdfjs-dist/package.json')))}/standard_fonts/`;
+
+const PAGES: FixturePage[] = [
+  { lines: ['The quick brown fox jumps over the lazy dog.', 'Registration Number 4815162342'] },
+  { lines: ['Pack my box with five dozen liquor jugs.', 'Applicant Email hello@example.com'], rotate: 90 },
+];
+
+/** Text of each page of a PDF, as a PDF viewer's copy/paste would see it. */
+async function pageTexts(pdf: Uint8Array): Promise<string[]> {
+  // pdf.js takes ownership of the buffer it is given, so pass a copy.
+  const task = getDocument({ data: pdf.slice(), standardFontDataUrl: STANDARD_FONTS });
+  const doc = await task.promise;
+  const texts: string[] = [];
+  for (let n = 1; n <= doc.numPages; n++) {
+    const content = await (await doc.getPage(n)).getTextContent();
+    // pdf.js returns words and the spaces between them as separate items; collapse to single spaces.
+    texts.push(
+      content.items
+        .map((item) => ('str' in item ? item.str : ''))
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    );
+  }
+  await task.destroy();
+  return texts;
+}
+
+async function download(page: Page, name: RegExp): Promise<Uint8Array> {
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('link', { name }).click()]);
+  return new Uint8Array(await readFile(await file.path()));
+}
+
+test('page shows the brand and links to the source', async ({ page }) => {
+  await page.goto('/');
+  await expect(page).toHaveTitle(brand.name);
+  const sourceLinks = page.locator(`a[href="${brand.repoUrl}"]`);
+  await expect(sourceLinks).toHaveCount(2);
+  await expect(page.locator('footer')).toContainText(`Created by ${brand.author}`);
+  await expect(page.locator('body')).not.toContainText('%BRAND_');
+});
+
+test('rejects files that are not PDFs', async ({ page }) => {
+  await page.goto('/');
+  await page.setInputFiles('#file', {
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('hello'),
+  });
+  await expect(page.locator('.job.error')).toContainText('Not a PDF file.');
+});
+
+test('replaces the bad text layer with fresh OCR, including rotated pages', async ({ page }) => {
+  await page.goto('/');
+  const input = await makeScannedPdf(page, PAGES);
+  const before = await pageTexts(input);
+  expect(before.join(' ')).toContain(OLD_PAGE_TEXT);
+  expect(before.join(' ')).toContain(OLD_FORM_TEXT);
+
+  await page.setInputFiles('#file', {
+    name: 'scan.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from(input),
+  });
+  await expect(page.locator('.job.done')).toContainText('Done - 2 pages', { timeout: 120_000 });
+
+  const output = await download(page, /searchable pdf/i);
+  const after = await pageTexts(output);
+  expect(after).toHaveLength(2);
+  const all = after.join(' ');
+  expect(all).not.toContain(OLD_PAGE_TEXT);
+  expect(all).not.toContain(OLD_FORM_TEXT);
+  expect(after[0]).toContain('quick brown fox');
+  expect(after[0]).toContain('4815162342');
+  expect(after[1]).toContain('five dozen liquor jugs');
+  expect(after[1]).toContain('hello@example.com');
+
+  const sidecar = new TextDecoder().decode(await download(page, /text file/i));
+  expect(sidecar.split('\f')).toHaveLength(2);
+  expect(sidecar).toContain('lazy dog');
+});
+
+test('cancel stops a running job', async ({ page }) => {
+  await page.goto('/');
+  const input = await makeScannedPdf(
+    page,
+    Array.from({ length: 6 }, () => PAGES[0] as FixturePage),
+  );
+  await page.setInputFiles('#file', {
+    name: 'long.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from(input),
+  });
+  await expect(page.locator('.job-status')).toContainText(/Page \d+ of 6|Starting OCR engine/, {
+    timeout: 60_000,
+  });
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('.job.cancelled')).toContainText('Cancelled');
+});

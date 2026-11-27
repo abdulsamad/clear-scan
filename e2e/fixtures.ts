@@ -1,0 +1,98 @@
+// Builds synthetic "scanned" PDFs for tests: text is rasterised to an image (so it must be OCR'd),
+// and each page carries a deliberately wrong invisible text layer - like a bad OCR from a scanner -
+// both directly in the page and inside a Form XObject.
+
+import type { Page } from '@playwright/test';
+import {
+  beginText,
+  degrees,
+  endText,
+  moveText,
+  PDFDocument,
+  type PDFFont,
+  type PDFPage,
+  popGraphicsState,
+  pushGraphicsState,
+  StandardFonts,
+  setFontAndSize,
+  setTextRenderingMode,
+  showText,
+  TextRenderingMode,
+} from 'pdf-lib';
+
+export interface FixturePage {
+  lines: string[];
+  /** /Rotate value; the image is drawn so the page still displays upright. */
+  rotate?: 0 | 90 | 180 | 270;
+}
+
+/** Wrong text the old, bad OCR layer contains. It must be gone from the output. */
+export const OLD_PAGE_TEXT = 'Qzx0ldGarbagePageLayer';
+export const OLD_FORM_TEXT = 'Qzx0ldGarbageFormLayer';
+
+const PAGE = { width: 612, height: 792 };
+
+/** Rasterise lines of text in the browser and return PNG bytes (200 dpi, black on white). */
+async function renderTextImage(page: Page, lines: string[]): Promise<Uint8Array> {
+  const base64 = await page.evaluate(async (textLines) => {
+    const scale = 200 / 72;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(612 * scale);
+    canvas.height = Math.round(792 * scale);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('no 2d context');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#000';
+    ctx.font = `${Math.round(16 * scale)}px Georgia, "Times New Roman", serif`;
+    for (const [i, line] of textLines.entries()) ctx.fillText(line, 72 * scale, (100 + i * 32) * scale);
+    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b as Blob), 'image/png'));
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = '';
+    for (const b of bytes) binary += String.fromCharCode(b);
+    return btoa(binary);
+  }, lines);
+  return Uint8Array.from(Buffer.from(base64, 'base64'));
+}
+
+function drawInvisibleText(page: PDFPage, font: PDFFont, text: string, y: number): void {
+  const key = page.node.newFontDictionary(font.name, font.ref);
+  page.pushOperators(
+    pushGraphicsState(),
+    beginText(),
+    setFontAndSize(key, 14),
+    setTextRenderingMode(TextRenderingMode.Invisible),
+    moveText(72, y),
+    showText(font.encodeText(text)),
+    endText(),
+    popGraphicsState(),
+  );
+}
+
+export async function makeScannedPdf(browserPage: Page, pages: FixturePage[]): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+
+  // A one-page PDF whose only content is invisible text; drawing it embeds it as a Form XObject.
+  const formSource = await PDFDocument.create();
+  const formFont = await formSource.embedFont(StandardFonts.Helvetica);
+  drawInvisibleText(formSource.addPage([PAGE.width, PAGE.height]), formFont, OLD_FORM_TEXT, 300);
+  const [form] = await doc.embedPdf(await formSource.save());
+  if (!form) throw new Error('form fixture failed');
+
+  for (const spec of pages) {
+    const rotate = spec.rotate ?? 0;
+    const quarter = rotate % 180 !== 0;
+    const page = doc.addPage(quarter ? [PAGE.height, PAGE.width] : [PAGE.width, PAGE.height]);
+    page.setRotation(degrees(rotate));
+    const image = await doc.embedPng(await renderTextImage(browserPage, spec.lines));
+    // Pre-rotate the content counter-clockwise so the viewer's clockwise /Rotate shows it upright.
+    const W = page.getWidth();
+    const H = page.getHeight();
+    const origin = { 0: [0, 0], 90: [W, 0], 180: [W, H], 270: [0, H] }[rotate] as [number, number];
+    page.drawImage(image, { x: origin[0], y: origin[1], ...PAGE, rotate: degrees(rotate) });
+    page.drawPage(form, { x: 0, y: 0 });
+    drawInvisibleText(page, font, OLD_PAGE_TEXT, 200);
+  }
+  return doc.save();
+}

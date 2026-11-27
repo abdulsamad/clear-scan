@@ -1,0 +1,6 @@
+dist/
+.cache/
+apps/web/public/lib/
+pnpm-lock.yaml
+test-results/
+playwright-report/

@@ -1,0 +1,7 @@
+packages:
+  - packages/*
+  - apps/*
+
+# tesseract.js's postinstall only prints an Open Collective message; no build is needed.
+allowBuilds:
+  tesseract.js: false
