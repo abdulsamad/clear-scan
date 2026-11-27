@@ -6,6 +6,7 @@ import { PDFDocument } from 'pdf-lib';
 import * as pdfjs from 'pdfjs-dist';
 import { assets, createCanvas } from '../src/assets';
 import { recognize } from '../../../packages/core/src/engine/tesseract';
+import { removeUnreachableObjects, shareIdenticalFonts } from '../../../packages/core/src/compact';
 import { graftLayer } from '../../../packages/core/src/graft';
 import { renderPage } from '../../../packages/core/src/render';
 import { engine } from './shared';
@@ -45,9 +46,13 @@ window.spike = {
     await worker.terminate();
     mark('oneLayerReady');
 
-    const seen = new Set<string>();
-    for (let i = 0; i < output.getPageCount(); i++) await graftLayer(output, i, layerPdf, seen);
+    const forms = new Map();
+    const layers = [];
+    for (let i = 0; i < output.getPageCount(); i++) layers.push(await graftLayer(output, i, layerPdf, forms));
     mark('grafted');
+    shareIdenticalFonts(output, layers);
+    removeUnreachableObjects(output);
+    mark('compacted');
     const heapBeforeSave = heapMb();
     const saved = await output.save({ useObjectStreams: false });
     mark('saved');

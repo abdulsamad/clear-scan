@@ -101,8 +101,9 @@ test('cancel stops a running job', async ({ page }) => {
     buffer: Buffer.from(input),
   });
   // Let it get into recognition, so cancelling has to stop running workers.
-  await expect(page.locator('.job-status')).toContainText(/Page \d+ of 40/, { timeout: 60_000 });
-  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('.job-status')).toContainText(/Page [1-9] of 40/, { timeout: 60_000 });
+  // Click while recognition is early on; fail fast (not after the test timeout) if it was missed.
+  await page.getByRole('button', { name: 'Cancel' }).click({ timeout: 5_000 });
   await expect(page.locator('.job.cancelled')).toContainText('Cancelled', { timeout: 10_000 });
   await expect(page.getByRole('link', { name: /searchable pdf/i })).toHaveCount(0);
 });

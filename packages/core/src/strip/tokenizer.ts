@@ -26,19 +26,39 @@ const INVISIBLE = 3;
 /** ' and " also advance to the next line; keep that effect so later text keeps its position. */
 const NEXT_LINE = new Uint8Array([32, 84, 42, 32]); // " T* "
 
+export interface StripResult {
+  /** The cleaned stream, or `null` when nothing changed. */
+  bytes: Uint8Array | null;
+  /** Whether any text (a text object, a font selection or a text-showing operator) is left. */
+  textRemains: boolean;
+}
+
+interface Range {
+  start: number;
+  end: number;
+  replacement?: Uint8Array;
+}
+
 /**
- * Returns the content stream with invisible text removed, or `null` when nothing changed.
- * `initialRenderMode` is the text render mode in effect when the stream starts (0 for pages).
+ * Removes invisible text from a content stream. `initialRenderMode` is the text render mode in
+ * effect when the stream starts (0 for pages).
+ *
+ * Text-showing operators drawn in render mode 3 are dropped with their operands. If that leaves no
+ * text-showing operator at all, the now-empty text objects (BT ... ET, with their font and position
+ * settings) are dropped too - safe only then, because text state set in one text object carries
+ * over to later ones.
  */
-export function stripInvisibleTextOps(bytes: Uint8Array, initialRenderMode = 0): Uint8Array | null {
+export function stripInvisibleText(bytes: Uint8Array, initialRenderMode = 0): StripResult {
   const n = bytes.length;
-  const pieces: Uint8Array[] = [];
-  let keepFrom = 0;
+  const removed: Range[] = [];
+  const textObjects: Range[] = [];
+  const fontSelections: number[] = [];
+  let keptShows = 0;
+  let textObjectStart = -1;
   let operandsStart = -1; // first byte of the current operator's operands
   let lastNumber = 0;
   let renderMode = initialRenderMode;
   const renderModeStack: number[] = [];
-  let changed = false;
   let i = 0;
 
   const operand = (pos: number) => {
@@ -126,23 +146,61 @@ export function stripInvisibleTextOps(bytes: Uint8Array, initialRenderMode = 0):
     if (token === 'q') renderModeStack.push(renderMode);
     else if (token === 'Q') renderMode = renderModeStack.pop() ?? initialRenderMode;
     else if (token === 'Tr') renderMode = lastNumber;
-    else if (token === 'BI') {
+    else if (token === 'Tf') fontSelections.push(opStart);
+    else if (token === 'BT') textObjectStart = opStart;
+    else if (token === 'ET' && textObjectStart >= 0) {
+      textObjects.push({ start: textObjectStart, end: i });
+      textObjectStart = -1;
+    } else if (token === 'BI') {
       // Inline image: binary data runs from "ID" to "EI" and must not be tokenised.
       const id = findOperator(bytes, i, 73, 68); // "ID"
       if (id < 0) break;
       const ei = findEndOfInlineImage(bytes, id + 3);
       i = ei < 0 ? n : ei + 2;
-    } else if (TEXT_SHOW.has(token) && renderMode === INVISIBLE) {
-      pieces.push(bytes.subarray(keepFrom, opStart));
-      if (token === "'" || token === '"') pieces.push(NEXT_LINE);
-      keepFrom = i;
-      changed = true;
+    } else if (TEXT_SHOW.has(token)) {
+      if (renderMode === INVISIBLE) {
+        // ' and " also move to the next line; keep that so later text stays in place.
+        removed.push({
+          start: opStart,
+          end: i,
+          ...(token === "'" || token === '"' ? { replacement: NEXT_LINE } : {}),
+        });
+      } else {
+        keptShows++;
+      }
     }
   }
 
-  if (!changed) return null;
+  const dropTextObjects = keptShows === 0 && textObjects.length > 0;
+  const ranges = dropTextObjects
+    ? [
+        ...textObjects,
+        ...removed.filter((r) => !textObjects.some((t) => r.start >= t.start && r.end <= t.end)),
+      ]
+    : removed;
+  const inRange = (pos: number) => ranges.some((r) => pos >= r.start && pos < r.end);
+  const textRemains =
+    keptShows > 0 ||
+    (!dropTextObjects && textObjects.length > 0) ||
+    fontSelections.some((pos) => !inRange(pos));
+  if (!ranges.length) return { bytes: null, textRemains };
+
+  ranges.sort((a, b) => a.start - b.start);
+  const pieces: Uint8Array[] = [];
+  let keepFrom = 0;
+  for (const range of ranges) {
+    if (range.start < keepFrom) continue; // nested in a range already removed
+    pieces.push(bytes.subarray(keepFrom, range.start));
+    if (range.replacement) pieces.push(range.replacement);
+    keepFrom = range.end;
+  }
   pieces.push(bytes.subarray(keepFrom));
-  return concat(pieces);
+  return { bytes: concat(pieces), textRemains };
+}
+
+/** Convenience wrapper: the cleaned stream, or `null` when nothing changed. */
+export function stripInvisibleTextOps(bytes: Uint8Array, initialRenderMode = 0): Uint8Array | null {
+  return stripInvisibleText(bytes, initialRenderMode).bytes;
 }
 
 function findOperator(b: Uint8Array, from: number, c0: number, c1: number): number {

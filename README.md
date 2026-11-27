@@ -19,6 +19,9 @@ so the document looks exactly like the original.
   downloaded once on first use, fingerprint-checked and cached. Mix up to 4 per document.
 - **Big files** - tested on a 1,244-page, 116 MB scanned journal.
 - **Batch** - drop several PDFs at once; each gets a searchable PDF and a `.txt` with the text.
+- **Lean output** - files usually come out smaller than they went in (a 116 MB journal became 107.5 MB),
+  and pages that already have real text are kept exactly as they are.
+- **Tells you where to look** - average OCR confidence per file, and which pages read with low confidence.
 - **Static site** - plain HTML/JS, no build step, no backend to maintain.
 
 ## How it works
@@ -73,8 +76,6 @@ hidden or minimized tabs, and the page warns if that happened.
   measured yet.
 - Skewed scans are the weakest case (see [BENCHMARK.md](BENCHMARK.md)); automatic deskew is planned.
 - Password-protected / encrypted PDFs aren't supported.
-- Every page is OCR'd. On born-digital pages that already have real text, you'd get that text twice.
-- The output can be somewhat larger than the input (each page carries its own small glyph-less font).
 - Phones will struggle with large files; use a laptop or desktop.
 
 ## Run locally

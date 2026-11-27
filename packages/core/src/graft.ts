@@ -1,5 +1,5 @@
-import { degrees, type PDFDocument } from 'pdf-lib';
-import { stripInvisibleText } from './strip/page';
+import { degrees, type PDFDocument, type PDFRef } from 'pdf-lib';
+import { cleanPage, type FormMemo } from './strip/page';
 
 export interface Box {
   x: number;
@@ -31,17 +31,22 @@ export function layerPlacement(cropBox: Box, pageRotation: number): Placement {
   }
 }
 
-/** Replace a page's old hidden text with a new text-only layer (a one-page PDF from Tesseract). */
+/**
+ * Replace a page's old hidden text with a new text-only layer (a one-page PDF from Tesseract).
+ * Returns the layer's Form XObject, so identical fonts across layers can be shared afterwards.
+ */
 export async function graftLayer(
   doc: PDFDocument,
   pageIndex: number,
   layerPdf: Uint8Array,
-  seenForms: Set<string>,
-): Promise<void> {
+  forms: FormMemo,
+): Promise<PDFRef> {
   const page = doc.getPage(pageIndex);
-  stripInvisibleText(doc, page.node, seenForms);
+  cleanPage(doc, page.node, forms);
   const [layer] = await doc.embedPdf(layerPdf);
   if (!layer) throw new Error(`Text layer for page ${pageIndex + 1} is empty`);
+  await layer.embed();
   const { rotate, ...box } = layerPlacement(page.getCropBox(), page.getRotation().angle);
   page.drawPage(layer, { ...box, rotate: degrees(rotate) });
+  return layer.ref;
 }

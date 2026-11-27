@@ -41,6 +41,8 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/engine/tesseract.ts  everything Tesseract-specific (workers, PSM, recognise)
   src/strip/            content-stream tokenizer that removes invisible text
   src/graft.ts          places a text layer on a page (crop box, /Rotate)
+  src/classify.ts       decides whether a page needs OCR (visible text vs. image coverage)
+  src/compact.ts        shares identical fonts, removes unreachable objects before saving
   src/langs/            language catalog, model manifest (SHA-256s), verified loader
 apps/web/             the website (Vite, plain TypeScript, no framework)
   src/main.ts           queue, job cards, progress, downloads
@@ -80,6 +82,7 @@ sequenceDiagram
   P->>P: loadModels: fetch -> gunzip -> SHA-256 check -> cache
   P->>W: start N workers with model bytes (PSM 3)
   loop each worker pulls the next page
+    P->>J: operator list - real text already? then keep page as is
     P->>J: render page at 300 dpi
     J-->>P: pixels
     P->>W: recognise (RGB image, dpi)
@@ -89,6 +92,7 @@ sequenceDiagram
   loop every page
     P->>P: strip old invisible text, overlay layer
   end
+  P->>P: share identical fonts, remove unreachable objects
   P->>P: save, check not cancelled
   P-->>UI: PDF bytes, text, per-page confidence
 ```
@@ -103,6 +107,11 @@ Key details:
 - **Stripping** (`strip/tokenizer.ts`) is a small PDF content-stream tokenizer: it drops `Tj`, `TJ`, `'`
   and `"` (with their operands) while text render mode is 3, tracking `q`/`Q`, strings, hex strings,
   dictionaries and inline images. It also cleans Form XObjects once each.
+- **Classification** (`classify.ts`) reads pdf.js's operator list (cached, reused by rendering): a page
+  with at least 50 visible glyphs and under 50% image coverage already has real text and is kept untouched
+  unless `forceOcr` is set (ADR 12).
+- **Compaction** (`compact.ts`): empty text objects and dead fonts are removed while stripping; before
+  saving, all text layers share one glyph-less font and unreachable objects are deleted (ADR 12).
 - **Placement** (`graft.ts`) maps the layer, recognised in displayed orientation, back to unrotated user
   space for `/Rotate` 0/90/180/270 and offset crop boxes.
 - **Cancellation**: terminating a Tesseract worker leaves its job unresolved, so every wait races
@@ -137,15 +146,15 @@ typecheck, unit, build, e2e x3, benchmark quick set) and `nightly.yml` (full ben
 
 ## 6. Performance envelope (measured)
 
-| Scenario                                      | Number                                                                      | Source      |
-| --------------------------------------------- | --------------------------------------------------------------------------- | ----------- |
-| Throughput, 8-core Apple Silicon, visible tab | ~0.7-1 s per page (1,244 pages in ~15-25 min)                               | M1 full run |
-| Hidden or minimised tab                       | roughly 6x slower                                                           | ADR 9       |
-| Peak memory, 116 MB / 1,244-page PDF          | Chromium 1.05 GB, Firefox 1.76 GB, WebKit 1.96 GB (assembly, whole browser) | ADR 8       |
-| Peak memory, 385 MB / 792-page PDF            | Chromium 1.64 GB, Firefox 2.03 GB, WebKit 3.34 GB                           | ADR 8       |
-| Saving page results to IndexedDB              | 0.24-1.1 ms per page (<0.2% of runtime)                                     | ADR 4       |
-| Output size                                   | about +24% vs. input (each page carries its own glyphless font)             | M1          |
-| Initial page load                             | ~8 KB JS + CSS; the ~900 KB pipeline loads on first file                    | M1          |
+| Scenario                                      | Number                                                                                    | Source      |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------- | ----------- |
+| Throughput, 8-core Apple Silicon, visible tab | ~0.7-1 s per page (1,244 pages in ~15-25 min)                                             | M1 full run |
+| Hidden or minimised tab                       | roughly 6x slower                                                                         | ADR 9       |
+| Peak memory, 116 MB / 1,244-page PDF          | Chromium 1.05 GB, Firefox 1.76 GB, WebKit 1.96 GB (assembly, whole browser)               | ADR 8       |
+| Peak memory, 385 MB / 792-page PDF            | Chromium 1.64 GB, Firefox 2.03 GB, WebKit 3.34 GB                                         | ADR 8       |
+| Saving page results to IndexedDB              | 0.24-1.1 ms per page (<0.2% of runtime)                                                   | ADR 4       |
+| Output size                                   | usually smaller than the input: 116.1 MB journal -> 107.5 MB (was 142.4 MB before ADR 12) | ADR 12      |
+| Initial page load                             | ~8 KB JS + CSS; the ~900 KB pipeline loads on first file                                  | M1          |
 
 ## 7. Scaling: where each kind of growth goes
 
@@ -208,6 +217,7 @@ typecheck, unit, build, e2e x3, benchmark quick set) and `nightly.yml` (full ben
 4. Files under `/lib/` and `/assets/` are immutable at their URL.
 5. Benchmark scores are compared only within one pinned browser and Tesseract core build.
 6. Storage keys and caches are brand-neutral, so a rename never orphans user data.
+7. Pages that already have real text are left untouched unless the user forces OCR.
 
 ## 9. Decision index
 
@@ -224,3 +234,4 @@ typecheck, unit, build, e2e x3, benchmark quick set) and `nightly.yml` (full ben
 | [9](adr/0009-background-throttling.md)      | Hidden-tab throttling: warn the user                                   |
 | [10](adr/0010-page-segmentation-mode.md)    | Tesseract page segmentation mode 3                                     |
 | [11](adr/0011-language-models.md)           | Language models: hosted + pinned CDN, hash-checked; Tesseract.js patch |
+| [12](adr/0012-output-quality.md)            | Smaller output, digital pages kept as is, confidence surfaced          |

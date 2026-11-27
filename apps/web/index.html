@@ -103,6 +103,10 @@
           <span class="langs-chosen" id="langs-chosen"></span>
           <button type="button" class="link accent" id="langs-change" aria-haspopup="dialog">Change</button>
         </div>
+        <label class="option">
+          <input type="checkbox" id="force-ocr" />
+          Re-read pages that already have real text
+        </label>
       </section>
 
       <div class="facts">
@@ -263,6 +267,7 @@
             <span class="job-meta"></span>
           </div>
           <div class="job-status" role="status">Waiting</div>
+          <div class="job-detail" hidden></div>
           <progress max="1"></progress>
           <div class="actions"><button class="link cancel" type="button">Cancel</button></div>
         </div>

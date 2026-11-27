@@ -38,6 +38,8 @@ of change belongs.
 | `packages/core`                         | The OCR pipeline. No UI. `ocrPdf()` in `src/pipeline.ts` is the entry point. |
 | `packages/core/src/strip/`              | Removes the old invisible text from PDF content streams.                     |
 | `packages/core/src/graft.ts`            | Places the new text layer on each page (handles rotation and crop boxes).    |
+| `packages/core/src/classify.ts`         | Decides whether a page needs OCR or already has real text.                   |
+| `packages/core/src/compact.ts`          | Output size clean-up: shared fonts, unreachable objects removed.             |
 | `packages/core/src/engine/tesseract.ts` | Everything Tesseract-specific.                                               |
 | `apps/web`                              | The website: `index.html`, `src/main.ts`, styles.                            |
 | `apps/web/vite/libs.ts`                 | Copies workers, WebAssembly and models into versioned `/lib/` folders.       |

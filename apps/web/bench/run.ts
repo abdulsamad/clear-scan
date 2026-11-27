@@ -49,7 +49,7 @@ async function run(language = 'eng') {
   return {
     seconds: result.seconds,
     ocr: result.pages.map((p) => p.text),
-    confidence: result.pages.map((p) => Math.round(p.confidence)),
+    confidence: result.pages.map((p) => (p.confidence === null ? null : Math.round(p.confidence))),
     layer: await textLayer(result.pdf),
   };
 }

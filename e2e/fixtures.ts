@@ -96,3 +96,12 @@ export async function makeScannedPdf(browserPage: Page, pages: FixturePage[]): P
   }
   return doc.save();
 }
+
+/** Append a born-digital page: real, visible text drawn with a font (nothing to OCR). */
+export async function addDigitalPage(pdf: Uint8Array, lines: string[]): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(pdf);
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const page = doc.addPage([PAGE.width, PAGE.height]);
+  for (const [i, line] of lines.entries()) page.drawText(line, { x: 72, y: 700 - i * 22, size: 14, font });
+  return doc.save();
+}

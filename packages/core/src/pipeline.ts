@@ -7,7 +7,10 @@ import {
   type TesseractAssets,
   type TesseractWorker,
 } from './engine/tesseract';
+import { analysePage, existingText, hasRealText } from './classify';
+import { removeUnreachableObjects, shareIdenticalFonts } from './compact';
 import { graftLayer } from './graft';
+import type { FormMemo } from './strip/page';
 import { DEFAULT_LANGUAGES } from './langs/catalog';
 import { loadModels } from './langs/models';
 import { type CanvasFactory, renderPage } from './render';
@@ -41,13 +44,17 @@ export interface OcrOptions {
   workers?: number;
   /** Tesseract language codes (see langs/catalog.ts). Defaults to English. */
   languages?: readonly string[];
+  /** OCR every page, even ones that already have real (visible) text. Off by default. */
+  forceOcr?: boolean;
 }
 
 export interface PageResult {
   index: number;
   text: string;
-  layerPdf: Uint8Array;
-  confidence: number;
+  /** Tesseract's text-only layer; `null` when the page already had real text and was kept as is. */
+  layerPdf: Uint8Array | null;
+  /** Mean word confidence 0-100; `null` for pages that were not OCR'd. */
+  confidence: number | null;
 }
 
 export interface OcrResult {
@@ -55,8 +62,11 @@ export interface OcrResult {
   pdf: Uint8Array;
   /** All page texts, separated by form feeds (like `ocrmypdf --sidecar`). */
   text: string;
-  pages: { text: string; confidence: number }[];
+  pages: { text: string; confidence: number | null; ocr: boolean }[];
+  /** OCR'd pages on which no text was found. */
   emptyPages: number;
+  /** Pages that already had real text and were left exactly as they were. */
+  keptPages: number;
   seconds: number;
 }
 
@@ -151,6 +161,17 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
       while (next < total) {
         throwIfAborted();
         const index = next++;
+        if (!options.forceOcr) {
+          const page = await unlessAborted(source.getPage(index + 1));
+          if (hasRealText(await unlessAborted(analysePage(page)))) {
+            // Born-digital page: its text is already real. Keep the page exactly as it is.
+            const text = await unlessAborted(existingText(page));
+            results[index] = { index, text, layerPdf: null, confidence: null };
+            done++;
+            onProgress({ stage: 'recognizing', done, total });
+            continue;
+          }
+        }
         const { image, dpi } = await unlessAborted(renderPage(source, index + 1, createCanvas));
         const recognition = await unlessAborted(recognize(worker, image, dpi));
         results[index] = { index, ...recognition };
@@ -169,23 +190,33 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
   }
 
   // Phase 2: assembly.
-  const seenForms = new Set<string>();
+  const forms: FormMemo = new Map();
+  const layers = [];
   for (const [i, page] of results.entries()) {
     throwIfAborted();
-    await graftLayer(output, page.index, page.layerPdf, seenForms);
+    if (page.layerPdf) layers.push(await graftLayer(output, page.index, page.layerPdf, forms));
     onProgress({ stage: 'assembling', done: i + 1, total });
   }
 
   onProgress({ stage: 'saving', done: total, total });
+  // Size clean-up: one shared copy of the text-layer font, and no orphaned objects (old content
+  // streams and fonts that stripping left unreferenced).
+  shareIdenticalFonts(output, layers);
+  removeUnreachableObjects(output);
   const pdf = await output.save({ useObjectStreams: false });
   // Cancelled while saving: never hand back a result the user asked to discard.
   throwIfAborted();
-  const pages = results.map(({ text, confidence }) => ({ text, confidence }));
+  const pages = results.map(({ text, confidence, layerPdf }) => ({
+    text,
+    confidence,
+    ocr: layerPdf !== null,
+  }));
   return {
     pdf,
     text: pages.map((p) => p.text).join('\f'),
     pages,
-    emptyPages: pages.filter((p) => !p.text.trim()).length,
+    emptyPages: pages.filter((p) => p.ocr && !p.text.trim()).length,
+    keptPages: pages.filter((p) => !p.ocr).length,
     seconds: (performance.now() - started) / 1000,
   };
 }

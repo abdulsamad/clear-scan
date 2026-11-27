@@ -12,6 +12,7 @@ interface Job {
   el: HTMLElement;
   controller: AbortController;
   status: HTMLElement;
+  detail: HTMLElement;
   bar: HTMLProgressElement;
   actions: HTMLElement;
   cancelButton: HTMLButtonElement;
@@ -28,6 +29,21 @@ const jobTemplate = byId<HTMLTemplateElement>('job-tpl');
 const hiddenWarning = byId('hidden-warn');
 const fileInput = byId<HTMLInputElement>('file');
 const dropZone = byId('drop');
+const forceOcr = byId<HTMLInputElement>('force-ocr');
+
+// Remember the "re-read pages with text" choice per browser.
+try {
+  forceOcr.checked = localStorage.getItem('ocr-force') === '1';
+} catch {
+  // storage unavailable: default off
+}
+forceOcr.addEventListener('change', () => {
+  try {
+    localStorage.setItem('ocr-force', forceOcr.checked ? '1' : '0');
+  } catch {
+    // not persisted; still applies to this visit
+  }
+});
 
 const queue: Job[] = [];
 let running = false;
@@ -84,6 +100,7 @@ function createJob(file: File): Job {
     el,
     controller: new AbortController(),
     status: q('.job-status'),
+    detail: q('.job-detail'),
     bar: q('progress'),
     actions: q('.actions'),
     cancelButton: q('.cancel'),
@@ -174,6 +191,7 @@ async function runJob(job: Job): Promise<void> {
       onProgress,
       signal: job.controller.signal,
       languages: selectedLanguages(),
+      forceOcr: forceOcr.checked,
     });
     finish(job, result, performance.now() - startedAt);
   } catch (error) {
@@ -190,11 +208,13 @@ async function runJob(job: Job): Promise<void> {
 function finish(job: Job, result: OcrResult, elapsedMs: number): void {
   const stem = job.file.name.replace(/\.pdf$/i, '');
   const pages = result.pages.length;
+  const ocrPages = pages - result.keptPages;
   let note = `Done - ${plural(pages, 'page')} in ${formatDuration(elapsedMs)}`;
-  if (result.emptyPages === pages)
+  if (ocrPages && result.emptyPages === ocrPages)
     note += '. No text was found on any page - check the PDF is a scan of text.';
   else if (result.emptyPages) note += ` (${plural(result.emptyPages, 'blank page')})`;
   setState(job, 'done', note);
+  showQuality(job, result);
 
   const pdfLink = downloadLink(
     new Blob([result.pdf as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }),
@@ -208,6 +228,31 @@ function finish(job: Job, result: OcrResult, elapsedMs: number): void {
     'Text file',
   );
   job.actions.append(pdfLink, textLink);
+}
+
+/** Pages below this mean word confidence are worth a manual check. */
+const LOW_CONFIDENCE = 60;
+
+function showQuality(job: Job, result: OcrResult): void {
+  const read = result.pages
+    .map((page, i) => ({ ...page, number: i + 1 }))
+    .filter((p) => p.ocr && p.confidence !== null && p.text.trim());
+  const parts: string[] = [];
+  if (result.keptPages) parts.push(`${plural(result.keptPages, 'page')} already had real text, kept as is`);
+  if (read.length) {
+    const average = read.reduce((sum, p) => sum + (p.confidence ?? 0), 0) / read.length;
+    parts.push(`average confidence ${Math.round(average)}%`);
+    const low = read.filter((p) => (p.confidence ?? 0) < LOW_CONFIDENCE).map((p) => p.number);
+    if (low.length) {
+      const shown = low.slice(0, 5).join(', ');
+      const more = low.length > 5 ? ` and ${low.length - 5} more` : '';
+      parts.push(`worth checking: page${low.length === 1 ? '' : 's'} ${shown}${more} (low confidence)`);
+    }
+  }
+  if (!parts.length) return;
+  const text = parts.join(' - ');
+  job.detail.textContent = text.charAt(0).toUpperCase() + text.slice(1);
+  job.detail.hidden = false;
 }
 
 function downloadLink(blob: Blob, filename: string, label: string): HTMLAnchorElement {
