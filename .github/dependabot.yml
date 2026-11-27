@@ -4,10 +4,20 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Only propose releases that have been out for two weeks (project rule: let new versions settle).
+    cooldown:
+      default-days: 14
     groups:
       dev-tooling:
         dependency-type: development
+    ignore:
+      # @types/node tracks the oldest supported Node (engines: >=22); newer majors describe APIs
+      # that Node 22 and 24 don't have.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
