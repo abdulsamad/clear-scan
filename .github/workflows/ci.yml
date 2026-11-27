@@ -27,7 +27,7 @@ jobs:
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm test
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: .cache/tessdata
           key: tessdata-${{ hashFiles('packages/core/src/langs/manifest.json') }}
@@ -80,7 +80,7 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             .cache/tessdata
