@@ -34,7 +34,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - run: pnpm bench:full
       - run: pnpm bench:report
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: benchmark-full

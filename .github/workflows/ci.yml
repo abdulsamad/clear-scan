@@ -33,7 +33,7 @@ jobs:
           key: tessdata-${{ hashFiles('packages/core/src/langs/manifest.json') }}
       - run: pnpm build
       - run: node scripts/check-dist.ts
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: apps/web/dist
@@ -61,7 +61,7 @@ jobs:
           path: apps/web/dist
       - run: pnpm exec playwright install --with-deps ${{ matrix.browser }}
       - run: pnpm exec playwright test --project=${{ matrix.browser }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report-${{ matrix.browser }}
@@ -91,7 +91,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - run: pnpm bench
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: benchmark-pr
