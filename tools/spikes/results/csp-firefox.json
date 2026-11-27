@@ -1,0 +1,19 @@
+{
+  "allowedWithIntegrity": {
+    "ok": true,
+    "bytes": 1130365
+  },
+  "allowedWrongIntegrity": {
+    "ok": false,
+    "error": "TypeError: NetworkError when attempting to fetch resource."
+  },
+  "sameHostOtherPath": {
+    "ok": false,
+    "error": "TypeError: NetworkError when attempting to fetch resource."
+  },
+  "otherHost": {
+    "ok": false,
+    "error": "TypeError: NetworkError when attempting to fetch resource."
+  },
+  "violations": ["https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/package.json", "https://example.com/"]
+}

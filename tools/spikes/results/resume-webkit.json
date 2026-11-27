@@ -1,0 +1,11 @@
+{
+  "pages": 1244,
+  "persisted": false,
+  "writeTotalMs": 317,
+  "writeAvgMs": 0.25,
+  "writeP95Ms": 1,
+  "readAllMs": 64,
+  "readBackOk": true,
+  "usageMb": 53.7,
+  "quotaMb": 1049
+}

@@ -1,0 +1,18 @@
+{
+  "pages": 792,
+  "inputMb": 384.9,
+  "outputMb": 407.4,
+  "layerKb": 7,
+  "heapBeforeSaveMb": 0,
+  "heapAfterSaveMb": 0,
+  "marksMs": {
+    "read": 252,
+    "pdfLibLoaded": 641,
+    "pdfjsLoaded": 842,
+    "oneLayerReady": 4046,
+    "grafted": 11345,
+    "saved": 15463
+  },
+  "browserPeakRssMb": 2028,
+  "seconds": 16
+}

@@ -1,0 +1,107 @@
+[
+  {
+    "skewDeg": 0,
+    "seed": 1,
+    "cerPlain": 0.0098,
+    "cerAuto": 0.0098,
+    "detectedDeg": 0
+  },
+  {
+    "skewDeg": 0,
+    "seed": 2,
+    "cerPlain": 0.0044,
+    "cerAuto": 0.0044,
+    "detectedDeg": 0
+  },
+  {
+    "skewDeg": 0,
+    "seed": 3,
+    "cerPlain": 0.0022,
+    "cerAuto": 0.0022,
+    "detectedDeg": 0
+  },
+  {
+    "skewDeg": 1,
+    "seed": 1,
+    "cerPlain": 0.0044,
+    "cerAuto": 0.0087,
+    "detectedDeg": -1
+  },
+  {
+    "skewDeg": 1,
+    "seed": 2,
+    "cerPlain": 0.0109,
+    "cerAuto": 0.0087,
+    "detectedDeg": -0.98
+  },
+  {
+    "skewDeg": 1,
+    "seed": 3,
+    "cerPlain": 0.0044,
+    "cerAuto": 0.0044,
+    "detectedDeg": -1
+  },
+  {
+    "skewDeg": 2,
+    "seed": 1,
+    "cerPlain": 0.0076,
+    "cerAuto": 0.0044,
+    "detectedDeg": -2.01
+  },
+  {
+    "skewDeg": 2,
+    "seed": 2,
+    "cerPlain": 0.0109,
+    "cerAuto": 0.0087,
+    "detectedDeg": -1.99
+  },
+  {
+    "skewDeg": 2,
+    "seed": 3,
+    "cerPlain": 0.0055,
+    "cerAuto": 0.0022,
+    "detectedDeg": -2
+  },
+  {
+    "skewDeg": 3,
+    "seed": 1,
+    "cerPlain": 0.0087,
+    "cerAuto": 0.0066,
+    "detectedDeg": -3
+  },
+  {
+    "skewDeg": 3,
+    "seed": 2,
+    "cerPlain": 0.012,
+    "cerAuto": 0.0044,
+    "detectedDeg": -3
+  },
+  {
+    "skewDeg": 3,
+    "seed": 3,
+    "cerPlain": 0.012,
+    "cerAuto": 0.0109,
+    "detectedDeg": -3
+  },
+  {
+    "skewDeg": 5,
+    "seed": 1,
+    "cerPlain": 0.0229,
+    "cerAuto": 0.0044,
+    "detectedDeg": -5.02
+  },
+  {
+    "skewDeg": 5,
+    "seed": 2,
+    "cerPlain": 0.0251,
+    "cerAuto": 0.0065,
+    "detectedDeg": -5.04
+  },
+  {
+    "skewDeg": 5,
+    "seed": 3,
+    "cerPlain": 0.0284,
+    "cerAuto": 0.0044,
+    "detectedDeg": -4.99
+  }
+]

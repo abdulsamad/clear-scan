@@ -1,0 +1,19 @@
+{
+  "allowedWithIntegrity": {
+    "ok": true,
+    "bytes": 1130365
+  },
+  "allowedWrongIntegrity": {
+    "ok": false,
+    "error": "TypeError: Failed to fetch"
+  },
+  "sameHostOtherPath": {
+    "ok": false,
+    "error": "TypeError: Failed to fetch"
+  },
+  "otherHost": {
+    "ok": false,
+    "error": "TypeError: Failed to fetch"
+  },
+  "violations": ["https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/package.json", "https://example.com/"]
+}

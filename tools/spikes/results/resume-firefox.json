@@ -1,0 +1,11 @@
+{
+  "pages": 1244,
+  "persisted": "no answer (prompt pending)",
+  "writeTotalMs": 1349,
+  "writeAvgMs": 1.08,
+  "writeP95Ms": 1,
+  "readAllMs": 151,
+  "readBackOk": true,
+  "usageMb": 55.7,
+  "quotaMb": 10737
+}

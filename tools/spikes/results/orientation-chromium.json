@@ -1,0 +1,446 @@
+{
+  "synthetic": [
+    {
+      "seed": 1,
+      "rotation": 0,
+      "firstPassConf": 93,
+      "confidences": [95, 25, 38, 41],
+      "detected": 0,
+      "correct": true,
+      "firstMs": 1187,
+      "detectAllFourMs": 3537
+    },
+    {
+      "seed": 1,
+      "rotation": 90,
+      "firstPassConf": 40,
+      "confidences": [35, 37, 40, 94],
+      "detected": 270,
+      "correct": true,
+      "firstMs": 1449,
+      "detectAllFourMs": 3928
+    },
+    {
+      "seed": 1,
+      "rotation": 180,
+      "firstPassConf": 33,
+      "confidences": [37, 42, 95, 23],
+      "detected": 180,
+      "correct": true,
+      "firstMs": 904,
+      "detectAllFourMs": 3632
+    },
+    {
+      "seed": 1,
+      "rotation": 270,
+      "firstPassConf": 38,
+      "confidences": [38, 94, 41, 37],
+      "detected": 90,
+      "correct": true,
+      "firstMs": 1807,
+      "detectAllFourMs": 3581
+    },
+    {
+      "seed": 2,
+      "rotation": 0,
+      "firstPassConf": 94,
+      "confidences": [95, 36, 38, 32],
+      "detected": 0,
+      "correct": true,
+      "firstMs": 827,
+      "detectAllFourMs": 3513
+    },
+    {
+      "seed": 2,
+      "rotation": 90,
+      "firstPassConf": 39,
+      "confidences": [27, 37, 43, 94],
+      "detected": 270,
+      "correct": true,
+      "firstMs": 1706,
+      "detectAllFourMs": 3374
+    },
+    {
+      "seed": 2,
+      "rotation": 180,
+      "firstPassConf": 34,
+      "confidences": [39, 38, 95, 41],
+      "detected": 180,
+      "correct": true,
+      "firstMs": 835,
+      "detectAllFourMs": 3594
+    },
+    {
+      "seed": 2,
+      "rotation": 270,
+      "firstPassConf": 40,
+      "confidences": [37, 95, 30, 37],
+      "detected": 90,
+      "correct": true,
+      "firstMs": 1452,
+      "detectAllFourMs": 3193
+    },
+    {
+      "seed": 3,
+      "rotation": 0,
+      "firstPassConf": 95,
+      "confidences": [95, 39, 37, 37],
+      "detected": 0,
+      "correct": true,
+      "firstMs": 827,
+      "detectAllFourMs": 3284
+    },
+    {
+      "seed": 3,
+      "rotation": 90,
+      "firstPassConf": 41,
+      "confidences": [39, 36, 36, 94],
+      "detected": 270,
+      "correct": true,
+      "firstMs": 1748,
+      "detectAllFourMs": 3466
+    },
+    {
+      "seed": 3,
+      "rotation": 180,
+      "firstPassConf": 34,
+      "confidences": [36, 41, 95, 34],
+      "detected": 180,
+      "correct": true,
+      "firstMs": 1026,
+      "detectAllFourMs": 3360
+    },
+    {
+      "seed": 3,
+      "rotation": 270,
+      "firstPassConf": 40,
+      "confidences": [41, 94, 35, 36],
+      "detected": 90,
+      "correct": true,
+      "firstMs": 1536,
+      "detectAllFourMs": 3251
+    },
+    {
+      "seed": 4,
+      "rotation": 0,
+      "firstPassConf": 95,
+      "confidences": [95, 30, 37, 44],
+      "detected": 0,
+      "correct": true,
+      "firstMs": 818,
+      "detectAllFourMs": 3720
+    },
+    {
+      "seed": 4,
+      "rotation": 90,
+      "firstPassConf": 41,
+      "confidences": [40, 36, 42, 94],
+      "detected": 270,
+      "correct": true,
+      "firstMs": 1635,
+      "detectAllFourMs": 3906
+    },
+    {
+      "seed": 4,
+      "rotation": 180,
+      "firstPassConf": 36,
+      "confidences": [38, 41, 95, 33],
+      "detected": 180,
+      "correct": true,
+      "firstMs": 872,
+      "detectAllFourMs": 3912
+    },
+    {
+      "seed": 4,
+      "rotation": 270,
+      "firstPassConf": 33,
+      "confidences": [43, 95, 32, 38],
+      "detected": 90,
+      "correct": true,
+      "firstMs": 1558,
+      "detectAllFourMs": 3561
+    },
+    {
+      "seed": 5,
+      "rotation": 0,
+      "firstPassConf": 95,
+      "confidences": [95, 26, 36, 43],
+      "detected": 0,
+      "correct": true,
+      "firstMs": 850,
+      "detectAllFourMs": 3483
+    },
+    {
+      "seed": 5,
+      "rotation": 90,
+      "firstPassConf": 41,
+      "confidences": [40, 36, 26, 94],
+      "detected": 270,
+      "correct": true,
+      "firstMs": 1565,
+      "detectAllFourMs": 3112
+    },
+    {
+      "seed": 5,
+      "rotation": 180,
+      "firstPassConf": 38,
+      "confidences": [36, 24, 95, 42],
+      "detected": 180,
+      "correct": true,
+      "firstMs": 833,
+      "detectAllFourMs": 3549
+    },
+    {
+      "seed": 5,
+      "rotation": 270,
+      "firstPassConf": 40,
+      "confidences": [41, 95, 31, 36],
+      "detected": 90,
+      "correct": true,
+      "firstMs": 1946,
+      "detectAllFourMs": 3610
+    },
+    {
+      "seed": 6,
+      "rotation": 0,
+      "firstPassConf": 95,
+      "confidences": [95, 40, 38, 43],
+      "detected": 0,
+      "correct": true,
+      "firstMs": 833,
+      "detectAllFourMs": 3488
+    },
+    {
+      "seed": 6,
+      "rotation": 90,
+      "firstPassConf": 37,
+      "confidences": [30, 38, 41, 95],
+      "detected": 270,
+      "correct": true,
+      "firstMs": 1188,
+      "detectAllFourMs": 3273
+    },
+    {
+      "seed": 6,
+      "rotation": 180,
+      "firstPassConf": 34,
+      "confidences": [38, 26, 95, 26],
+      "detected": 180,
+      "correct": true,
+      "firstMs": 931,
+      "detectAllFourMs": 2895
+    },
+    {
+      "seed": 6,
+      "rotation": 270,
+      "firstPassConf": 35,
+      "confidences": [39, 95, 35, 37],
+      "detected": 90,
+      "correct": true,
+      "firstMs": 1262,
+      "detectAllFourMs": 3454
+    }
+  ],
+  "real": [
+    {
+      "page": 1,
+      "conf": 60,
+      "words": 27
+    },
+    {
+      "page": 32,
+      "conf": 93,
+      "words": 642
+    },
+    {
+      "page": 63,
+      "conf": 91,
+      "words": 377
+    },
+    {
+      "page": 94,
+      "conf": 91,
+      "words": 464
+    },
+    {
+      "page": 125,
+      "conf": 89,
+      "words": 384
+    },
+    {
+      "page": 156,
+      "conf": 87,
+      "words": 437
+    },
+    {
+      "page": 187,
+      "conf": 90,
+      "words": 462
+    },
+    {
+      "page": 218,
+      "conf": 89,
+      "words": 342
+    },
+    {
+      "page": 249,
+      "conf": 91,
+      "words": 829
+    },
+    {
+      "page": 280,
+      "conf": 91,
+      "words": 619
+    },
+    {
+      "page": 311,
+      "conf": 91,
+      "words": 631
+    },
+    {
+      "page": 342,
+      "conf": 90,
+      "words": 526
+    },
+    {
+      "page": 373,
+      "conf": 88,
+      "words": 418
+    },
+    {
+      "page": 404,
+      "conf": 91,
+      "words": 775
+    },
+    {
+      "page": 435,
+      "conf": 83,
+      "words": 313
+    },
+    {
+      "page": 466,
+      "conf": 90,
+      "words": 693
+    },
+    {
+      "page": 497,
+      "conf": 89,
+      "words": 539
+    },
+    {
+      "page": 528,
+      "conf": 87,
+      "words": 432
+    },
+    {
+      "page": 559,
+      "conf": 84,
+      "words": 272
+    },
+    {
+      "page": 590,
+      "conf": 86,
+      "words": 356
+    },
+    {
+      "page": 621,
+      "conf": 85,
+      "words": 431
+    },
+    {
+      "page": 652,
+      "conf": 83,
+      "words": 398
+    },
+    {
+      "page": 683,
+      "conf": 89,
+      "words": 584
+    },
+    {
+      "page": 714,
+      "conf": 87,
+      "words": 392
+    },
+    {
+      "page": 745,
+      "conf": 88,
+      "words": 411
+    },
+    {
+      "page": 776,
+      "conf": 89,
+      "words": 363
+    },
+    {
+      "page": 807,
+      "conf": 89,
+      "words": 357
+    },
+    {
+      "page": 838,
+      "conf": 92,
+      "words": 597
+    },
+    {
+      "page": 869,
+      "conf": 92,
+      "words": 606
+    },
+    {
+      "page": 900,
+      "conf": 92,
+      "words": 751
+    },
+    {
+      "page": 931,
+      "conf": 87,
+      "words": 375
+    },
+    {
+      "page": 962,
+      "conf": 88,
+      "words": 334
+    },
+    {
+      "page": 993,
+      "conf": 91,
+      "words": 571
+    },
+    {
+      "page": 1024,
+      "conf": 91,
+      "words": 403
+    },
+    {
+      "page": 1055,
+      "conf": 90,
+      "words": 452
+    },
+    {
+      "page": 1086,
+      "conf": 91,
+      "words": 413
+    },
+    {
+      "page": 1117,
+      "conf": 89,
+      "words": 485
+    },
+    {
+      "page": 1148,
+      "conf": 89,
+      "words": 326
+    },
+    {
+      "page": 1179,
+      "conf": 80,
+      "words": 705
+    },
+    {
+      "page": 1210,
+      "conf": 90,
+      "words": 773
+    }
+  ]
+}
