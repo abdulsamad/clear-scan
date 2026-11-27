@@ -7,3 +7,4 @@ apps/web/public/lib/
 test-results/
 playwright-report/
 *.log
+tools/bench/results/

@@ -1,0 +1,199 @@
+{
+  "set": "full",
+  "corpusVersion": 1,
+  "browser": "chromium 159.0.8154.6",
+  "tesseractCore": "tesseract.js-core simd-lstm",
+  "model": "tessdata_fast eng @ 874164186573",
+  "referenceTesseract": "tesseract 5.5.4",
+  "date": "2026-11-27",
+  "categories": {
+    "clean": {
+      "description": "Clean 300 dpi, lossless",
+      "ocr": {
+        "cer": 0.04,
+        "wer": 0.32,
+        "pages": 40
+      },
+      "layer": {
+        "cer": 0.04,
+        "wer": 0.32,
+        "pages": 40
+      },
+      "reference": {
+        "cer": 0.04,
+        "wer": 0.32,
+        "pages": 40
+      },
+      "pagesPerMinute": 66
+    },
+    "scan-200": {
+      "description": "Typical office scan: 200 dpi JPEG, light noise",
+      "ocr": {
+        "cer": 2.16,
+        "wer": 8.92,
+        "pages": 40
+      },
+      "layer": {
+        "cer": 2.14,
+        "wer": 9.06,
+        "pages": 40
+      },
+      "reference": {
+        "cer": 2.15,
+        "wer": 8.82,
+        "pages": 40
+      },
+      "pagesPerMinute": 74
+    },
+    "lowres-150": {
+      "description": "Low resolution: 150 dpi, slight blur, JPEG q75",
+      "ocr": {
+        "cer": 4.16,
+        "wer": 15.63,
+        "pages": 40
+      },
+      "layer": {
+        "cer": 4.11,
+        "wer": 15.64,
+        "pages": 40
+      },
+      "reference": {
+        "cer": 4.13,
+        "wer": 15.57,
+        "pages": 40
+      },
+      "pagesPerMinute": 73
+    },
+    "noisy": {
+      "description": "Heavy noise: 2% salt-and-pepper, blur",
+      "ocr": {
+        "cer": 11.53,
+        "wer": 37.8,
+        "pages": 40
+      },
+      "layer": {
+        "cer": 11.38,
+        "wer": 37.82,
+        "pages": 40
+      },
+      "reference": {
+        "cer": 11.53,
+        "wer": 37.95,
+        "pages": 40
+      },
+      "pagesPerMinute": 54
+    },
+    "skewed": {
+      "description": "Crooked scan: up to 3 degrees of skew",
+      "ocr": {
+        "cer": 17.21,
+        "wer": 22.32,
+        "pages": 40
+      },
+      "layer": {
+        "cer": 17.21,
+        "wer": 22.32,
+        "pages": 40
+      },
+      "reference": {
+        "cer": 13.98,
+        "wer": 19.35,
+        "pages": 40
+      },
+      "pagesPerMinute": 80
+    },
+    "small-print": {
+      "description": "Small print: 8 pt text at 200 dpi",
+      "ocr": {
+        "cer": 1.71,
+        "wer": 8.04,
+        "pages": 40
+      },
+      "layer": {
+        "cer": 1.7,
+        "wer": 8.13,
+        "pages": 40
+      },
+      "reference": {
+        "cer": 1.72,
+        "wer": 8.16,
+        "pages": 40
+      },
+      "pagesPerMinute": 45
+    },
+    "two-column": {
+      "description": "Two-column layout (reading order)",
+      "ocr": {
+        "cer": 2.51,
+        "wer": 10.51,
+        "pages": 40
+      },
+      "layer": {
+        "cer": 2.51,
+        "wer": 10.65,
+        "pages": 40
+      },
+      "reference": {
+        "cer": 2.53,
+        "wer": 10.61,
+        "pages": 40
+      },
+      "pagesPerMinute": 61
+    },
+    "rotated": {
+      "description": "Pages stored with /Rotate 90/180/270",
+      "ocr": {
+        "cer": 2.05,
+        "wer": 8.51,
+        "pages": 40
+      },
+      "layer": {
+        "cer": 2.05,
+        "wer": 8.5,
+        "pages": 40
+      },
+      "reference": {
+        "cer": 2.03,
+        "wer": 8.41,
+        "pages": 40
+      },
+      "pagesPerMinute": 75
+    },
+    "historical-1827": {
+      "description": "Real 1827 book scan (Wikisource-validated transcription)",
+      "ocr": {
+        "cer": 0.85,
+        "wer": 3.88,
+        "pages": 15
+      },
+      "layer": {
+        "cer": 0.85,
+        "wer": 3.88,
+        "pages": 15
+      },
+      "reference": {
+        "cer": 0.83,
+        "wer": 3.81,
+        "pages": 15
+      },
+      "pagesPerMinute": 154
+    }
+  },
+  "overall": {
+    "ocr": {
+      "cer": 4.81,
+      "wer": 13.38,
+      "pages": 335
+    },
+    "layer": {
+      "cer": 4.78,
+      "wer": 13.44,
+      "pages": 335
+    },
+    "reference": {
+      "cer": 4.45,
+      "wer": 13.07,
+      "pages": 335
+    }
+  }
+}

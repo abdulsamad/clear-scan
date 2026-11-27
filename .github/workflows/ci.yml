@@ -67,3 +67,33 @@ jobs:
           name: playwright-report-${{ matrix.browser }}
           path: test-results
           retention-days: 7
+
+  benchmark:
+    name: Accuracy benchmark (quick set)
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .cache/tessdata
+            .cache/bench/corpus-v1
+          key: bench-${{ hashFiles('packages/core/src/langs/manifest.json', 'tools/bench/corpus-v1.json') }}
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm bench:fetch
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: pnpm bench
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark-pr
+          path: tools/bench/results
+          retention-days: 30

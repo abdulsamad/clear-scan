@@ -1,0 +1,84 @@
+# Accuracy benchmark
+
+ClearScan is measured on a fixed, public corpus of scanned pages with known correct text.
+Lower is better. Numbers below are from the full run on 2026-11-27.
+
+| Category          | What it tests                                            | Pages | OCR CER    | OCR WER | Copy-paste CER | Native Tesseract CER |
+| ----------------- | -------------------------------------------------------- | ----- | ---------- | ------- | -------------- | -------------------- |
+| `clean`           | Clean 300 dpi, lossless                                  | 40    | **0.04%**  | 0.32%   | 0.04%          | 0.04%                |
+| `scan-200`        | Typical office scan: 200 dpi JPEG, light noise           | 40    | **2.16%**  | 8.92%   | 2.14%          | 2.15%                |
+| `lowres-150`      | Low resolution: 150 dpi, slight blur, JPEG q75           | 40    | **4.16%**  | 15.63%  | 4.11%          | 4.13%                |
+| `noisy`           | Heavy noise: 2% salt-and-pepper, blur                    | 40    | **11.53%** | 37.80%  | 11.38%         | 11.53%               |
+| `skewed`          | Crooked scan: up to 3 degrees of skew                    | 40    | **17.21%** | 22.32%  | 17.21%         | 13.98%               |
+| `small-print`     | Small print: 8 pt text at 200 dpi                        | 40    | **1.71%**  | 8.04%   | 1.70%          | 1.72%                |
+| `two-column`      | Two-column layout (reading order)                        | 40    | **2.51%**  | 10.51%  | 2.51%          | 2.53%                |
+| `rotated`         | Pages stored with /Rotate 90/180/270                     | 40    | **2.05%**  | 8.51%   | 2.05%          | 2.03%                |
+| `historical-1827` | Real 1827 book scan (Wikisource-validated transcription) | 15    | **0.85%**  | 3.88%   | 0.85%          | 0.83%                |
+| **All**           |                                                          | 335   | **4.81%**  | 13.38%  | 4.78%          | 4.45%                |
+
+- **OCR CER / WER** - character / word error rate of the text ClearScan recognised.
+- **Copy-paste CER** - error rate of the text a PDF viewer copies out of the output file. It checks
+  that the old invisible text was removed and the new layer was placed correctly. Every synthetic page
+  carries a deliberately wrong old text layer, as real scans often do.
+- **Native Tesseract CER** - the `tesseract` command-line tool (tesseract 5.5.4) on the
+  exact same page images with the same model, for comparison.
+
+## Setup
+
+|            |                                                                           |
+| ---------- | ------------------------------------------------------------------------- |
+| Browser    | chromium 159.0.8154.6 (Playwright's bundled build, headless)              |
+| OCR engine | tesseract.js-core simd-lstm (pinned; relaxed-SIMD builds can vary by CPU) |
+| Model      | tessdata_fast eng @ 874164186573                                          |
+| Corpus     | v1: 9 categories; synthetic categories have 40 pages each                 |
+
+OCR output depends slightly on how the browser draws scanned images (see
+[ADR 3](docs/adr/0003-rendering-determinism.md)), so scores are only compared within one pinned browser.
+
+## Corpus
+
+- **Synthetic pages** - text from public-domain novels (_Pride and Prejudice_, _Frankenstein_; Project
+  Gutenberg, boilerplate removed) set in Noto Serif / Noto Sans (SIL OFL), rendered with a seeded random
+  generator: noise, blur, JPEG compression, skew, small print, two columns and `/Rotate` pages. Defined in
+  `apps/web/bench/categories.ts`.
+- **Real scans** - pages of _The Mummy_, Volume 1 (1827), public domain, from Wikimedia Commons, with
+  transcriptions validated by two English Wikisource proofreaders (`tools/bench/wikisource.ts`).
+- Ground truth is in `tools/bench/truth/`. The PDFs (about 260 MB) are a GitHub release
+  (`bench-corpus-v1`), downloaded and checked against the SHA-256s in
+  `tools/bench/corpus-v1.json`.
+
+## Scoring rules
+
+Both the output and the ground truth are normalised before comparison, so the score measures reading
+errors rather than typography:
+
+1. Unicode NFKC (expands ligatures such as "fi").
+2. Curly quotes become straight quotes; all dash variants become "-"; an ellipsis becomes "...".
+3. A hyphen at a line end followed by a lowercase letter is joined ("exam-\nple" becomes "example").
+4. Whitespace before `. , ; : ? !` is removed (old typesetting spaced these).
+5. All whitespace collapses to single spaces. Case is kept.
+
+Rates are micro-averaged: total edits divided by total reference length across all pages of a category.
+
+## Regression gate
+
+Every pull request runs the quick set (the first 4 pages of each category) and fails if any category's
+OCR or copy-paste CER rises by more than 0.1 percentage points over `tools/bench/baseline-pr.json`.
+To accept an intended change, re-run with `BENCH_UPDATE_BASELINE=1` and commit the new baseline.
+
+## Run it yourself
+
+```bash
+pnpm bench:fetch            # quick set (node tools/bench/fetch.ts --full for everything)
+pnpm bench                  # quick set, gated
+pnpm bench:full             # all pages + native Tesseract column (needs `tesseract` on PATH)
+pnpm bench:report           # regenerate this file
+```
+
+## Known gaps
+
+- **Skewed scans** are the weakest category. Automatic deskew is planned (see
+  [ADR 6](docs/adr/0006-skew-correction.md)).
+- **Pages scanned sideways** (content rotated without `/Rotate`) are not in corpus v1; detection is
+  planned ([ADR 7](docs/adr/0007-orientation-retry.md)).
+- English only until multi-language support lands.

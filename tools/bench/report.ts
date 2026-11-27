@@ -1,0 +1,122 @@
+// Writes BENCHMARK.md from the latest full benchmark run: `pnpm bench:full && pnpm bench:report`.
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import brand from '../../brand.json' with { type: 'json' };
+import { manifestPath, repoRoot, resultsDir } from './paths.ts';
+
+interface Rates {
+  cer: number;
+  wer: number;
+  pages: number;
+}
+interface Results {
+  date: string;
+  browser: string;
+  tesseractCore: string;
+  model: string;
+  referenceTesseract?: string;
+  categories: Record<
+    string,
+    { description: string; ocr: Rates; layer: Rates; reference?: Rates; pagesPerMinute: number }
+  >;
+  overall: { ocr: Rates; layer: Rates; reference?: Rates };
+}
+
+const resultsPath = join(resultsDir, 'full-latest.json');
+if (!existsSync(resultsPath)) throw new Error('No full results yet: run `pnpm bench:full` first.');
+const r = JSON.parse(readFileSync(resultsPath, 'utf8')) as Results;
+const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
+  version: number;
+  pagesPerCategory: number;
+  categories: { id: string; source?: string }[];
+};
+
+const pct = (n: number | undefined) => (n === undefined ? '-' : `${n.toFixed(2)}%`);
+const rows = Object.entries(r.categories)
+  .map(
+    ([id, c]) =>
+      `| \`${id}\` | ${c.description} | ${c.ocr.pages} | **${pct(c.ocr.cer)}** | ${pct(c.ocr.wer)} | ${pct(c.layer.cer)} | ${pct(c.reference?.cer)} |`,
+  )
+  .join('\n');
+const o = r.overall;
+
+const md = `# Accuracy benchmark
+
+${brand.name} is measured on a fixed, public corpus of scanned pages with known correct text.
+Lower is better. Numbers below are from the full run on ${r.date}.
+
+| Category | What it tests | Pages | OCR CER | OCR WER | Copy-paste CER | Native Tesseract CER |
+|---|---|---|---|---|---|---|
+${rows}
+| **All** | | ${o.ocr.pages} | **${pct(o.ocr.cer)}** | ${pct(o.ocr.wer)} | ${pct(o.layer.cer)} | ${pct(o.reference?.cer)} |
+
+- **OCR CER / WER** - character / word error rate of the text ${brand.name} recognised.
+- **Copy-paste CER** - error rate of the text a PDF viewer copies out of the output file. It checks
+  that the old invisible text was removed and the new layer was placed correctly. Every synthetic page
+  carries a deliberately wrong old text layer, as real scans often do.
+- **Native Tesseract CER** - the \`tesseract\` command-line tool (${r.referenceTesseract ?? 'n/a'}) on the
+  exact same page images with the same model, for comparison.
+
+## Setup
+
+| | |
+|---|---|
+| Browser | ${r.browser} (Playwright's bundled build, headless) |
+| OCR engine | ${r.tesseractCore} (pinned; relaxed-SIMD builds can vary by CPU) |
+| Model | ${r.model} |
+| Corpus | v${manifest.version}: ${manifest.categories.length} categories; synthetic categories have ${manifest.pagesPerCategory} pages each |
+
+OCR output depends slightly on how the browser draws scanned images (see
+[ADR 3](docs/adr/0003-rendering-determinism.md)), so scores are only compared within one pinned browser.
+
+## Corpus
+
+- **Synthetic pages** - text from public-domain novels (*Pride and Prejudice*, *Frankenstein*; Project
+  Gutenberg, boilerplate removed) set in Noto Serif / Noto Sans (SIL OFL), rendered with a seeded random
+  generator: noise, blur, JPEG compression, skew, small print, two columns and \`/Rotate\` pages. Defined in
+  \`apps/web/bench/categories.ts\`.
+- **Real scans** - pages of *The Mummy*, Volume 1 (1827), public domain, from Wikimedia Commons, with
+  transcriptions validated by two English Wikisource proofreaders (\`tools/bench/wikisource.ts\`).
+- Ground truth is in \`tools/bench/truth/\`. The PDFs (about 260 MB) are a GitHub release
+  (\`bench-corpus-v${manifest.version}\`), downloaded and checked against the SHA-256s in
+  \`tools/bench/corpus-v${manifest.version}.json\`.
+
+## Scoring rules
+
+Both the output and the ground truth are normalised before comparison, so the score measures reading
+errors rather than typography:
+
+1. Unicode NFKC (expands ligatures such as "fi").
+2. Curly quotes become straight quotes; all dash variants become "-"; an ellipsis becomes "...".
+3. A hyphen at a line end followed by a lowercase letter is joined ("exam-\\nple" becomes "example").
+4. Whitespace before \`. , ; : ? !\` is removed (old typesetting spaced these).
+5. All whitespace collapses to single spaces. Case is kept.
+
+Rates are micro-averaged: total edits divided by total reference length across all pages of a category.
+
+## Regression gate
+
+Every pull request runs the quick set (the first 4 pages of each category) and fails if any category's
+OCR or copy-paste CER rises by more than 0.1 percentage points over \`tools/bench/baseline-pr.json\`.
+To accept an intended change, re-run with \`BENCH_UPDATE_BASELINE=1\` and commit the new baseline.
+
+## Run it yourself
+
+\`\`\`bash
+pnpm bench:fetch            # quick set (node tools/bench/fetch.ts --full for everything)
+pnpm bench                  # quick set, gated
+pnpm bench:full             # all pages + native Tesseract column (needs \`tesseract\` on PATH)
+pnpm bench:report           # regenerate this file
+\`\`\`
+
+## Known gaps
+
+- **Skewed scans** are the weakest category. Automatic deskew is planned (see
+  [ADR 6](docs/adr/0006-skew-correction.md)).
+- **Pages scanned sideways** (content rotated without \`/Rotate\`) are not in corpus v1; detection is
+  planned ([ADR 7](docs/adr/0007-orientation-retry.md)).
+- English only until multi-language support lands.
+`;
+
+writeFileSync(join(repoRoot, 'BENCHMARK.md'), md);
+console.log('BENCHMARK.md written');

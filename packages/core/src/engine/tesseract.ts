@@ -34,14 +34,19 @@ export function startWorkers(
   langs = 'eng',
 ): Promise<TesseractWorker[]> {
   return Promise.all(
-    Array.from({ length: count }, () =>
-      Tesseract.createWorker(langs, Tesseract.OEM.LSTM_ONLY, {
+    Array.from({ length: count }, async () => {
+      const worker = await Tesseract.createWorker(langs, Tesseract.OEM.LSTM_ONLY, {
         workerPath: assets.workerUrl,
         corePath: assets.coreUrl,
         langPath: assets.langUrl,
         cachePath: MODEL_CACHE_KEY,
-      }),
-    ),
+      });
+      // Tesseract's library API defaults to PSM 6 (one uniform block of text); the `tesseract`
+      // command line - and therefore ocrmypdf - uses PSM 3 (automatic layout analysis). Without
+      // this, multi-column pages are read straight across columns.
+      await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM.AUTO });
+      return worker;
+    }),
   );
 }
 

@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["vite/client"]
   },
-  "include": ["src", "spikes"]
+  "include": ["src", "spikes", "bench"]
 }

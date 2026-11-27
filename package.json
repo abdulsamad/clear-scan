@@ -14,7 +14,12 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "bench:generate": "playwright test -c tools/bench generate",
+    "bench": "playwright test -c tools/bench run",
+    "bench:full": "BENCH_SET=full BENCH_REFERENCE=1 playwright test -c tools/bench run",
+    "bench:fetch": "node tools/bench/fetch.ts",
+    "bench:report": "node tools/bench/report.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",

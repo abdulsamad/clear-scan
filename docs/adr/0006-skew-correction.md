@@ -1,4 +1,4 @@
-# 6. Automatic deskew (Tesseract rotateAuto) - DEFER
+# 6. Automatic deskew (Tesseract rotateAuto) - DEFER, to revisit
 
 Date: 2026-11-27 - Status: deferred - Spike: `tools/spikes/skew.spike.ts`
 
@@ -22,3 +22,9 @@ Defer. The gain for typical scans (0-3 deg) is under 0.4 points, and using it me
 text layer, because Tesseract builds the layer against the straightened image. Revisit once the M2
 benchmark has a skewed-scan category; a gated version (only when the detected tilt is 3 deg or more)
 is the likely shape.
+
+## Update (same day): revisit
+
+This spike ran while the pipeline used Tesseract's single-block mode (PSM 6). After switching to automatic
+layout (PSM 3, ADR 10), the benchmark's \`skewed\` category (up to 3 deg) has a 19.8% character error rate
+against 2-5% elsewhere, so deskew is now likely worth its cost. Re-measure with the benchmark before deciding.

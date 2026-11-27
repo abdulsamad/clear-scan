@@ -37,21 +37,23 @@ The pipeline lives in [`packages/core`](packages/core/src/pipeline.ts) (no UI, r
 
 ### Accuracy
 
-Measured on 60 pages spread across a 1,244-page scanned trademark journal (144 ppi JPEG scans),
-against `ocrmypdf` + Tesseract 5.5 on macOS with the same model:
+Measured on a public benchmark of 335 scanned pages with known correct text: 8 synthetic categories
+(noise, low resolution, skew, small print, columns, rotation) plus real pages of an 1827 book with
+human-validated transcriptions. Character error rate, lower is better:
 
-| Check                            | ocrmypdf | ClearScan |
-| -------------------------------- | -------- | --------- |
-| Well-formed registration numbers | 229      | 232       |
-| Well-formed email addresses      | 377      | 407       |
-| 12-digit payment references      | 276      | 272       |
-| Dictionary-word rate             | 64.9%    | 64.7%     |
+|                             | ClearScan | Native `tesseract` CLI, same images and model |
+| --------------------------- | --------- | --------------------------------------------- |
+| Typical 200 dpi office scan | 2.16%     | 2.15%                                         |
+| Real 1827 book scan         | 0.85%     | 0.83%                                         |
+| Two-column layout           | 2.51%     | 2.53%                                         |
+| All 335 pages               | 4.81%     | 4.45% (the gap is all skewed scans)           |
 
-Copy-paste text from the output PDF matches Tesseract's text exactly, and the rendered pages are
-pixel-identical to the input.
+The text you copy out of the output PDF scores the same as the OCR itself, and pages stay
+pixel-identical to the input. Full results, method and how to reproduce: [BENCHMARK.md](BENCHMARK.md).
+Every pull request is checked against this benchmark.
 
-The model is `tessdata_fast` English. The larger `tessdata_best` (int) model was tested too and read the
-letter `O` as `0` inside IDs much more often, so it isn't used.
+The model is `tessdata_fast` English. The larger `tessdata_best` (int) model read the letter `O` as `0`
+inside IDs much more often on real scans, so it isn't used.
 
 ### Speed
 
@@ -62,6 +64,7 @@ hidden or minimized tabs, and the page warns if that happened.
 ## Limitations
 
 - English only for now (more languages are on the roadmap).
+- Skewed scans are the weakest case (see [BENCHMARK.md](BENCHMARK.md)); automatic deskew is planned.
 - Password-protected / encrypted PDFs aren't supported.
 - Every page is OCR'd. On born-digital pages that already have real text, you'd get that text twice.
 - The output can be somewhat larger than the input (each page carries its own small glyph-less font).
