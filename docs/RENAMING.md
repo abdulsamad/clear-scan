@@ -6,6 +6,12 @@ The page title, header, footer, meta tags and source links all read from it, so 
 
 Colours, radii and motion live in [`apps/web/src/styles/tokens.css`](../apps/web/src/styles/tokens.css).
 
+The favicons, app icons, web manifest and social preview card are generated from `brand.json` and the
+logo glyph in [`scripts/brand-assets.ts`](../scripts/brand-assets.ts). After changing either, run
+`pnpm brand:assets` and commit the files it writes to `apps/web/public/`. Then upload the new
+`apps/web/public/social.png` in the GitHub repository's Settings -> Social preview (GitHub has no API
+for it).
+
 Storage keys (the OCR model cache in IndexedDB, and later saved page results) use neutral names
 like `tessdata_fast-4.1.0`, never the product name, so a rename never orphans data users already have.
 

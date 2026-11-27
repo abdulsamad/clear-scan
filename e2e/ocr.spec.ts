@@ -48,6 +48,27 @@ test('page shows the brand and links to the source', async ({ page }) => {
   await expect(page.locator('body')).not.toContainText('%BRAND_');
 });
 
+test('icons, web manifest and social image are linked and served', async ({ page, request }) => {
+  await page.goto('/');
+  const head = page.locator('head');
+  const hrefs = await head
+    .locator('link[rel="icon"], link[rel="apple-touch-icon"], link[rel="manifest"]')
+    .evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''));
+  expect(hrefs).toEqual(['/favicon.ico', '/favicon.svg', '/apple-touch-icon.png', '/manifest.webmanifest']);
+
+  const manifest = await (await request.get('/manifest.webmanifest')).json();
+  expect(manifest.name).toBe(brand.name);
+  const manifestIcons = (manifest.icons as { src: string }[]).map((icon) => icon.src);
+  expect(manifestIcons).toEqual(['/icon-192.png', '/icon-512.png', '/icon-mask.png']);
+
+  const ogImage = await head.locator('meta[property="og:image"]').getAttribute('content');
+  expect(ogImage).toBe(`${brand.siteUrl}/social.png`);
+  for (const path of [...hrefs, ...manifestIcons, '/social.png']) {
+    const response = await request.get(path);
+    expect(response.status(), path).toBe(200);
+  }
+});
+
 test('rejects files that are not PDFs', async ({ page }) => {
   await page.goto('/');
   await page.setInputFiles('#file', {
