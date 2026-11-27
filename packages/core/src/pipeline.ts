@@ -12,8 +12,9 @@ import { removeUnreachableObjects, shareIdenticalFonts } from './compact';
 import { graftLayer } from './graft';
 import type { FormMemo } from './strip/page';
 import { DEFAULT_LANGUAGES } from './langs/catalog';
-import { loadModels } from './langs/models';
+import { loadModels, modelHash } from './langs/models';
 import { type CanvasFactory, renderPage } from './render';
+import { jobKey, openPageStore, type PageStore } from './store';
 
 export interface OcrAssets {
   tesseract: TesseractAssets;
@@ -33,6 +34,8 @@ export interface OcrProgress {
   /** Pages finished in the current stage. */
   done: number;
   total: number;
+  /** During recognition: pages restored from an earlier, interrupted run (already in `done`). */
+  restored?: number;
 }
 
 export interface OcrOptions {
@@ -46,6 +49,8 @@ export interface OcrOptions {
   languages?: readonly string[];
   /** OCR every page, even ones that already have real (visible) text. Off by default. */
   forceOcr?: boolean;
+  /** Save each finished page and reuse saved pages of the same job (IndexedDB). On by default. */
+  resume?: boolean;
 }
 
 export interface PageResult {
@@ -67,6 +72,10 @@ export interface OcrResult {
   emptyPages: number;
   /** Pages that already had real text and were left exactly as they were. */
   keptPages: number;
+  /** Pages whose results were restored from an earlier, interrupted run. */
+  restoredPages: number;
+  /** Identifies this job's saved results (pass to `forgetJob` once the user has the file). */
+  jobKey: string | null;
   seconds: number;
 }
 
@@ -125,58 +134,79 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
 
   const results: PageResult[] = [];
   let total = 0;
+  let restoredPages = 0;
+  let job: string | null = null;
+  let store: PageStore | null = null;
   try {
     const source = await loadingTask.promise;
     total = source.numPages;
     throwIfAborted();
 
     const languages = options.languages?.length ? options.languages : DEFAULT_LANGUAGES;
-    onProgress({ stage: 'loading-languages', done: 0, total: languages.length });
-    const models = await unlessAborted(
-      loadModels(languages, assets.modelsUrl, (_, done, count) =>
-        onProgress({ stage: 'loading-languages', done, total: count }),
-      ),
-    );
 
-    onProgress({ stage: 'starting-engine', done: 0, total });
-    const starting = startWorkers(
-      Math.min(options.workers ?? defaultWorkerCount(), total),
-      assets.tesseract,
-      models,
-    );
-    // If cancelled while workers start, still terminate them once they exist.
-    starting.then(
-      (started) => {
-        if (signal?.aborted) for (const w of started) void w.terminate();
-      },
-      () => {},
-    );
-    workers = await unlessAborted(starting);
+    // Resume: reuse results an interrupted run of this exact job saved (same file, models, options).
+    if (options.resume !== false) {
+      job = await unlessAborted(
+        jobKey(bytes, { modelHashes: languages.map(modelHash), forceOcr: Boolean(options.forceOcr) }),
+      );
+      store = await unlessAborted(openPageStore(job));
+      for (const saved of (await store?.saved()) ?? []) {
+        if (saved.index < total) results[saved.index] = saved;
+      }
+      restoredPages = results.filter(Boolean).length;
+    }
+    const pending = Array.from({ length: total }, (_, i) => i).filter((i) => !results[i]);
 
-    // Phase 1: recognition. Each worker pulls the next page until none are left.
+    if (pending.length) {
+      onProgress({ stage: 'loading-languages', done: 0, total: languages.length });
+      const models = await unlessAborted(
+        loadModels(languages, assets.modelsUrl, (_, done, count) =>
+          onProgress({ stage: 'loading-languages', done, total: count }),
+        ),
+      );
+      onProgress({ stage: 'starting-engine', done: 0, total });
+      const starting = startWorkers(
+        Math.min(options.workers ?? defaultWorkerCount(), pending.length),
+        assets.tesseract,
+        models,
+      );
+      // If cancelled while workers start, still terminate them once they exist.
+      starting.then(
+        (started) => {
+          if (signal?.aborted) for (const w of started) void w.terminate();
+        },
+        () => {},
+      );
+      workers = await unlessAborted(starting);
+    }
+
+    // Phase 1: recognition. Each worker pulls the next pending page until none are left;
+    // every finished page is saved right away so an interrupted job can resume.
     let next = 0;
-    let done = 0;
-    onProgress({ stage: 'recognizing', done, total });
+    let done = restoredPages;
+    onProgress({ stage: 'recognizing', done, total, restored: restoredPages });
+    const finish = async (result: PageResult) => {
+      results[result.index] = result;
+      await store?.save(result);
+      done++;
+      onProgress({ stage: 'recognizing', done, total, restored: restoredPages });
+    };
     const work = async (worker: TesseractWorker) => {
-      while (next < total) {
+      while (next < pending.length) {
         throwIfAborted();
-        const index = next++;
+        const index = pending[next++] as number;
         if (!options.forceOcr) {
           const page = await unlessAborted(source.getPage(index + 1));
           if (hasRealText(await unlessAborted(analysePage(page)))) {
             // Born-digital page: its text is already real. Keep the page exactly as it is.
             const text = await unlessAborted(existingText(page));
-            results[index] = { index, text, layerPdf: null, confidence: null };
-            done++;
-            onProgress({ stage: 'recognizing', done, total });
+            await finish({ index, text, layerPdf: null, confidence: null });
             continue;
           }
         }
         const { image, dpi } = await unlessAborted(renderPage(source, index + 1, createCanvas));
         const recognition = await unlessAborted(recognize(worker, image, dpi));
-        results[index] = { index, ...recognition };
-        done++;
-        onProgress({ stage: 'recognizing', done, total });
+        await finish({ index, ...recognition });
       }
     };
     await Promise.all(workers.map(work));
@@ -185,6 +215,7 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
     throw error;
   } finally {
     signal?.removeEventListener('abort', onAbort);
+    store?.close();
     await terminateWorkers();
     await loadingTask.destroy();
   }
@@ -217,6 +248,8 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
     pages,
     emptyPages: pages.filter((p) => p.ocr && !p.text.trim()).length,
     keptPages: pages.filter((p) => !p.ocr).length,
+    restoredPages,
+    jobKey: job,
     seconds: (performance.now() - started) / 1000,
   };
 }

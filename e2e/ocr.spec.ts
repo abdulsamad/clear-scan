@@ -90,10 +90,10 @@ test('replaces the bad text layer with fresh OCR, including rotated pages', asyn
 
 test('cancel stops a running job', async ({ page }) => {
   await page.goto('/');
-  // Long enough that it can't finish before the click lands, even on a fast machine.
+  // Long enough that it can't finish before the click lands, even on a fast or busy machine.
   const input = await makeScannedPdf(
     page,
-    Array.from({ length: 40 }, () => PAGES[0] as FixturePage),
+    Array.from({ length: 120 }, () => PAGES[0] as FixturePage),
   );
   await page.setInputFiles('#file', {
     name: 'long.pdf',
@@ -101,9 +101,10 @@ test('cancel stops a running job', async ({ page }) => {
     buffer: Buffer.from(input),
   });
   // Let it get into recognition, so cancelling has to stop running workers.
-  await expect(page.locator('.job-status')).toContainText(/Page [1-9] of 40/, { timeout: 60_000 });
-  // Click while recognition is early on; fail fast (not after the test timeout) if it was missed.
-  await page.getByRole('button', { name: 'Cancel' }).click({ timeout: 5_000 });
-  await expect(page.locator('.job.cancelled')).toContainText('Cancelled', { timeout: 10_000 });
+  await expect(page.locator('.job-status')).toContainText(/Page \d+ of 120/, { timeout: 60_000 });
+  // Pages finish in bursts (one per worker), so match the first progress update of any page; with 120
+  // pages the click still lands early. Fail fast (not after the test timeout) if it was missed.
+  await page.getByRole('button', { name: 'Cancel' }).click({ timeout: 15_000 });
+  await expect(page.locator('.job.cancelled')).toContainText('Cancelled', { timeout: 30_000 });
   await expect(page.getByRole('link', { name: /searchable pdf/i })).toHaveCount(0);
 });

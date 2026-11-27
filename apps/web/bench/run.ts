@@ -45,7 +45,13 @@ async function textLayer(pdf: Uint8Array): Promise<string[]> {
 
 async function run(language = 'eng') {
   const bytes = new Uint8Array(await selectedFile().arrayBuffer());
-  const result = await ocrPdf(bytes, { assets: benchAssets, createCanvas, languages: [language] });
+  // resume off: every benchmark run measures fresh OCR, never results saved by an earlier run.
+  const result = await ocrPdf(bytes, {
+    assets: benchAssets,
+    createCanvas,
+    languages: [language],
+    resume: false,
+  });
   return {
     seconds: result.seconds,
     ocr: result.pages.map((p) => p.text),

@@ -19,6 +19,16 @@ OCR takes roughly 700 ms per page, so saving each result costs under 0.2% of run
 
 M5 stores `PageResult`s in IndexedDB (not OPFS) as each page finishes.
 
+## Implemented (M5)
+
+`packages/core/src/store.ts`. Results are saved per page in IndexedDB database `ocr-jobs` under a job key:
+SHA-256 of the file, the languages' model hashes, the force-OCR option and `PIPELINE_VERSION`, so a resumed
+run only reuses results a fresh run would reproduce byte for byte. Dropping the same file again restores
+saved pages and runs only the rest (no OCR engine starts if nothing is left). Results are deleted when the
+searchable PDF is downloaded, and jobs untouched for 7 days are purged on the next visit. Storage failures
+(private browsing, quota) silently disable resume. An e2e test closes the tab mid-run in Chromium, Firefox
+and WebKit and checks the resumed output equals an uninterrupted run.
+
 ## Watch out for
 
 - Firefox shows a permission prompt for `navigator.storage.persist()`; the promise may never settle.

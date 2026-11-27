@@ -148,16 +148,23 @@ async function runQueue(): Promise<void> {
 async function runJob(job: Job): Promise<void> {
   const startedAt = performance.now();
   let firstPageAt = 0;
-  const onProgress = ({ stage, done, total }: OcrProgress) => {
+  const onProgress = (progress: OcrProgress) => {
+    const { stage, done, total } = progress;
     switch (stage) {
       case 'recognizing': {
-        if (done === 1) firstPageAt = performance.now();
+        const restored = progress.restored ?? 0;
+        const fresh = done - restored; // pages processed in this run (the ETA ignores restored ones)
+        if (fresh === 1) firstPageAt = performance.now();
         let eta = '';
-        if (done >= 3) {
-          const perPage = (performance.now() - firstPageAt) / (done - 1);
+        if (fresh >= 3) {
+          const perPage = (performance.now() - firstPageAt) / (fresh - 1);
           eta = ` - about ${formatDuration(perPage * (total - done))} left`;
         }
-        job.status.textContent = `Page ${done.toLocaleString()} of ${total.toLocaleString()}${eta}`;
+        job.status.textContent =
+          fresh === 0 && restored
+            ? `Resuming - ${plural(restored, 'page')} of ${total.toLocaleString()} already done`
+            : `Page ${done.toLocaleString()} of ${total.toLocaleString()}${eta}`;
+        showDetail(job, 'Progress is saved: if this tab closes, drop the same file again to continue.');
         setProgress(job, total ? done / total : null);
         return;
       }
@@ -183,7 +190,7 @@ async function runJob(job: Job): Promise<void> {
 
   try {
     // The OCR pipeline (pdf.js, pdf-lib, Tesseract.js) is ~900 KB; load it on first use.
-    const { ocrPdf } = await import('@clearscan/core');
+    const { ocrPdf, forgetJob } = await import('@clearscan/core');
     const bytes = new Uint8Array(await job.file.arrayBuffer());
     const result = await ocrPdf(bytes, {
       assets,
@@ -193,7 +200,7 @@ async function runJob(job: Job): Promise<void> {
       languages: selectedLanguages(),
       forceOcr: forceOcr.checked,
     });
-    finish(job, result, performance.now() - startedAt);
+    finish(job, result, performance.now() - startedAt, forgetJob);
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
       setState(job, 'cancelled', 'Cancelled');
@@ -205,7 +212,12 @@ async function runJob(job: Job): Promise<void> {
   }
 }
 
-function finish(job: Job, result: OcrResult, elapsedMs: number): void {
+function finish(
+  job: Job,
+  result: OcrResult,
+  elapsedMs: number,
+  forgetJob: (key: string) => Promise<void>,
+): void {
   const stem = job.file.name.replace(/\.pdf$/i, '');
   const pages = result.pages.length;
   const ocrPages = pages - result.keptPages;
@@ -222,6 +234,9 @@ function finish(job: Job, result: OcrResult, elapsedMs: number): void {
     'Searchable PDF',
   );
   pdfLink.classList.add('primary');
+  // Once the user has the file, the saved per-page results are no longer needed.
+  const { jobKey } = result;
+  if (jobKey) pdfLink.addEventListener('click', () => void forgetJob(jobKey), { once: true });
   const textLink = downloadLink(
     new Blob([result.text], { type: 'text/plain;charset=utf-8' }),
     `${stem}-ocr.txt`,
@@ -238,6 +253,8 @@ function showQuality(job: Job, result: OcrResult): void {
     .map((page, i) => ({ ...page, number: i + 1 }))
     .filter((p) => p.ocr && p.confidence !== null && p.text.trim());
   const parts: string[] = [];
+  if (result.restoredPages)
+    parts.push(`${plural(result.restoredPages, 'page')} restored from an earlier run`);
   if (result.keptPages) parts.push(`${plural(result.keptPages, 'page')} already had real text, kept as is`);
   if (read.length) {
     const average = read.reduce((sum, p) => sum + (p.confidence ?? 0), 0) / read.length;
@@ -249,10 +266,13 @@ function showQuality(job: Job, result: OcrResult): void {
       parts.push(`worth checking: page${low.length === 1 ? '' : 's'} ${shown}${more} (low confidence)`);
     }
   }
-  if (!parts.length) return;
   const text = parts.join(' - ');
-  job.detail.textContent = text.charAt(0).toUpperCase() + text.slice(1);
-  job.detail.hidden = false;
+  showDetail(job, text && text.charAt(0).toUpperCase() + text.slice(1));
+}
+
+function showDetail(job: Job, text: string): void {
+  job.detail.textContent = text;
+  job.detail.hidden = !text;
 }
 
 function downloadLink(blob: Blob, filename: string, label: string): HTMLAnchorElement {

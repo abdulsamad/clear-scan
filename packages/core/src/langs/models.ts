@@ -36,6 +36,13 @@ export function languageInfo(code: string): LanguageInfo {
   return { code, name, bytes: model.bytes ?? 0, bundled: BUNDLED_LANGUAGES.includes(code) };
 }
 
+/** The committed SHA-256 of a language's model (identifies exactly which model produced a result). */
+export function modelHash(code: string): string {
+  const hash = models[code]?.sha256;
+  if (!hash) throw new Error(`Unknown language: ${code}`);
+  return hash;
+}
+
 export function allLanguages(): LanguageInfo[] {
   return Object.keys(models)
     .filter((code) => LANGUAGES[code])

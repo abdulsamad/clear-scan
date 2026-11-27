@@ -43,6 +43,7 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/graft.ts          places a text layer on a page (crop box, /Rotate)
   src/classify.ts       decides whether a page needs OCR (visible text vs. image coverage)
   src/compact.ts        shares identical fonts, removes unreachable objects before saving
+  src/store.ts          saved page results (IndexedDB) so a job resumes after the tab closes
   src/langs/            language catalog, model manifest (SHA-256s), verified loader
 apps/web/             the website (Vite, plain TypeScript, no framework)
   src/main.ts           queue, job cards, progress, downloads
@@ -170,9 +171,10 @@ typecheck, unit, build, e2e x3, benchmark quick set) and `nightly.yml` (full ben
 
 ### Long jobs (throughput and resilience)
 
-- **Resume:** a `PageStore` (memory and IndexedDB implementations) keyed by file SHA-256 + languages +
-  model hash + dpi + pipeline version; recognition skips stored pages. Never await
-  `navigator.storage.persist()` - Firefox may never settle it (ADR 4).
+- **Resume (done, ADR 4):** each finished page is saved to IndexedDB under a job key (file SHA-256 +
+  model hashes + options + `PIPELINE_VERSION`); re-dropping the file restores saved pages and runs only the
+  rest. Bump `PIPELINE_VERSION` in `store.ts` whenever a change would alter saved results. Never await
+  `navigator.storage.persist()` - Firefox may never settle it.
 - **Background tabs:** browsers throttle hidden pages; the UI warns. Moving rendering into a worker
   (OffscreenCanvas) would reduce main-thread work but pdf.js's display layer depends on the DOM - spike first.
 - **Parallelism:** worker count is `cores - 1` capped at 8 (`defaultWorkerCount`). Memory per worker is

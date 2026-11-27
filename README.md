@@ -21,6 +21,8 @@ so the document looks exactly like the original.
 - **Batch** - drop several PDFs at once; each gets a searchable PDF and a `.txt` with the text.
 - **Lean output** - files usually come out smaller than they went in (a 116 MB journal became 107.5 MB),
   and pages that already have real text are kept exactly as they are.
+- **Survives a closed tab** - every finished page is saved in your browser; drop the same file again and
+  it continues where it stopped.
 - **Tells you where to look** - average OCR confidence per file, and which pages read with low confidence.
 - **Static site** - plain HTML/JS, no build step, no backend to maintain.
 

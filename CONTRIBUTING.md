@@ -33,19 +33,20 @@ CI runs all of these on every pull request.
 Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the big picture, invariants and where each kind
 of change belongs.
 
-| Path                                    | What it is                                                                   |
-| --------------------------------------- | ---------------------------------------------------------------------------- |
-| `packages/core`                         | The OCR pipeline. No UI. `ocrPdf()` in `src/pipeline.ts` is the entry point. |
-| `packages/core/src/strip/`              | Removes the old invisible text from PDF content streams.                     |
-| `packages/core/src/graft.ts`            | Places the new text layer on each page (handles rotation and crop boxes).    |
-| `packages/core/src/classify.ts`         | Decides whether a page needs OCR or already has real text.                   |
-| `packages/core/src/compact.ts`          | Output size clean-up: shared fonts, unreachable objects removed.             |
-| `packages/core/src/engine/tesseract.ts` | Everything Tesseract-specific.                                               |
-| `apps/web`                              | The website: `index.html`, `src/main.ts`, styles.                            |
-| `apps/web/vite/libs.ts`                 | Copies workers, WebAssembly and models into versioned `/lib/` folders.       |
-| `e2e/`                                  | Playwright tests. Fixtures are synthetic PDFs built in `e2e/fixtures.ts`.    |
-| `brand.json`                            | Product name and links (see `docs/RENAMING.md`).                             |
-| `docs/adr/`                             | Short records of technical decisions.                                        |
+| Path                                    | What it is                                                                              |
+| --------------------------------------- | --------------------------------------------------------------------------------------- |
+| `packages/core`                         | The OCR pipeline. No UI. `ocrPdf()` in `src/pipeline.ts` is the entry point.            |
+| `packages/core/src/strip/`              | Removes the old invisible text from PDF content streams.                                |
+| `packages/core/src/graft.ts`            | Places the new text layer on each page (handles rotation and crop boxes).               |
+| `packages/core/src/classify.ts`         | Decides whether a page needs OCR or already has real text.                              |
+| `packages/core/src/compact.ts`          | Output size clean-up: shared fonts, unreachable objects removed.                        |
+| `packages/core/src/store.ts`            | Saved page results for resume (IndexedDB); bump `PIPELINE_VERSION` when output changes. |
+| `packages/core/src/engine/tesseract.ts` | Everything Tesseract-specific.                                                          |
+| `apps/web`                              | The website: `index.html`, `src/main.ts`, styles.                                       |
+| `apps/web/vite/libs.ts`                 | Copies workers, WebAssembly and models into versioned `/lib/` folders.                  |
+| `e2e/`                                  | Playwright tests. Fixtures are synthetic PDFs built in `e2e/fixtures.ts`.               |
+| `brand.json`                            | Product name and links (see `docs/RENAMING.md`).                                        |
+| `docs/adr/`                             | Short records of technical decisions.                                                   |
 
 The pipeline runs in two phases: **recognition** (parallel Tesseract workers turn each page into a
 plain text-only PDF layer) and **assembly** (strip the old invisible text, overlay the new layers, save).

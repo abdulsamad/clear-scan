@@ -10,6 +10,7 @@ import {
   moveText,
   PDFDocument,
   type PDFFont,
+  type PDFImage,
   type PDFPage,
   popGraphicsState,
   pushGraphicsState,
@@ -80,12 +81,19 @@ export async function makeScannedPdf(browserPage: Page, pages: FixturePage[]): P
   const [form] = await doc.embedPdf(await formSource.save());
   if (!form) throw new Error('form fixture failed');
 
+  const images = new Map<string, PDFImage>();
   for (const spec of pages) {
     const rotate = spec.rotate ?? 0;
     const quarter = rotate % 180 !== 0;
     const page = doc.addPage(quarter ? [PAGE.height, PAGE.width] : [PAGE.width, PAGE.height]);
     page.setRotation(degrees(rotate));
-    const image = await doc.embedPng(await renderTextImage(browserPage, spec.lines));
+    // Pages with the same text share one rendered image (keeps big fixtures quick to build).
+    const key = spec.lines.join('\n');
+    let image = images.get(key);
+    if (!image) {
+      image = await doc.embedPng(await renderTextImage(browserPage, spec.lines));
+      images.set(key, image);
+    }
     // Pre-rotate the content counter-clockwise so the viewer's clockwise /Rotate shows it upright.
     const W = page.getWidth();
     const H = page.getHeight();
