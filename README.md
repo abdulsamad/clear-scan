@@ -114,8 +114,6 @@ hashes in `packages/core/src/langs/manifest.json`. See [THIRD_PARTY_NOTICES.md](
 
 ## Credits
 
-Created by **Abdul Samad**.
-
 Built on [Tesseract](https://github.com/tesseract-ocr/tesseract),
 [Tesseract.js](https://github.com/naptha/tesseract.js), [PDF.js](https://github.com/mozilla/pdf.js) and
 [pdf-lib](https://github.com/Hopding/pdf-lib).
