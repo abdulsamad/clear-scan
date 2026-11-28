@@ -21,3 +21,39 @@ Keep the current whole-document approach for this phase. WebKit (Safari) uses no
 at 300 MB+ inputs on 8 GB machines it is the most likely to run out. Planned mitigation for a later
 phase: write the output as an incremental update (append new content streams and an updated xref to
 the original bytes) instead of re-serialising the whole document with pdf-lib.
+
+## Update (2026-11-28): WebKit kept every page image during recognition, fixed
+
+The spike above measured loading and assembly. Recognition itself also grew in WebKit, by about
+25-45 MB per OCR'd page that was never given back during the run, so large jobs could run Safari
+out of memory. Measured with one 96-page scanned job in Linux WebKit
+(`mcr.microsoft.com/playwright:v1.65.1-noble`, 2 CPUs, 7 GB), peak resident memory:
+
+| Workers | Code   | Whole container        | Page process | Network process (Blobs) | Time  |
+| ------- | ------ | ---------------------- | ------------ | ----------------------- | ----- |
+| 1       | before | 6.4 GB                 | 3.9 GB       | 2.4 GB                  | 351 s |
+| 1       | after  | 2.6 GB                 | 1.5 GB       | 0.2 GB                  | 87 s  |
+| 3       | before | 7.2 GB, crash at p. 92 | 4.6 GB       | 2.4 GB                  | -     |
+| 3       | after  | 3.3 GB                 | 2.2 GB       | 0.3 GB                  | 79 s  |
+
+Memory now stays flat through the run. Chromium was flat before and after (1.7 GB container peak).
+Output text is identical in every run, and the accuracy benchmark is unchanged. The resume test
+runs 96 pages in WebKit again: 3.7 min, 4.3 GB peak in that container (it had been cut to 32).
+
+Two causes, both only visible in WebKit:
+
+- pdf.js turns page images into ImageBitmaps in its worker (via OffscreenCanvas) and transfers
+  them. WebKit kept those bitmaps (about 15 MB per scanned page) alive, even after the document was
+  destroyed, and more so with several pages in flight. The pipeline now opens documents with
+  `isOffscreenCanvasSupported: false`, so images arrive as plain pixel data; rendering is also
+  faster. The bench opens documents the same way, so reference renders still match.
+- `unlessAborted` raced every wait against one shared promise that never settles. Each race left a
+  reaction on that promise holding its result, so every page's rendered image (a 25 MB Blob, held by
+  the network process) stayed reachable until the job ended. It now uses `raceAbort`, whose listener
+  goes away when the wait settles.
+
+Not the cause: the PPM Blob handed to Tesseract. Passing or transferring an ArrayBuffer instead
+changed nothing once the leaks were fixed, so the Blob stays. Memory measured after a job on Linux
+can also stay high without being reachable: glibc's adaptive mmap threshold leaves freed page-sized
+buffers in heap arenas (`MALLOC_MMAP_THRESHOLD_=131072` returns them). That is allocator behaviour,
+not something the app holds.

@@ -26,6 +26,7 @@ async function openWithPdfjs(bytes: Uint8Array) {
     wasmUrl: `${assets.pdfjsDataUrl}wasm/`,
     iccUrl: `${assets.pdfjsDataUrl}iccs/`,
     standardFontDataUrl: `${assets.pdfjsDataUrl}standard_fonts/`,
+    isOffscreenCanvasSupported: false, // as the pipeline opens it, so pages render the same
   });
 }
 

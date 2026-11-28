@@ -1,4 +1,4 @@
-// Decides whether a page needs OCR, from pdf.js's operator list (cached and reused by rendering).
+// Decides whether a page needs OCR, from pdf.js's operator list.
 import { OPS, type PDFPageProxy } from 'pdfjs-dist';
 
 export interface PageContent {
