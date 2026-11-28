@@ -14,7 +14,7 @@ import type { FormMemo } from './strip/page';
 import { DEFAULT_LANGUAGES } from './langs/catalog';
 import { modelHash } from './langs/models';
 import { prepareEngine } from './prepare';
-import { type CanvasFactory, renderPage } from './render';
+import { allowImageBitmaps, type CanvasFactory, renderPage } from './render';
 import { jobKey, openPageStore, type PageStore } from './store';
 
 export interface OcrAssets {
@@ -142,9 +142,8 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
     iccUrl: `${assets.pdfjsDataUrl}iccs/`,
     standardFontDataUrl: `${assets.pdfjsDataUrl}standard_fonts/`,
     cMapUrl: `${assets.pdfjsDataUrl}cmaps/`,
-    // Page images come to this thread as plain pixel data, not as ImageBitmaps made in pdf.js's
-    // worker: WebKit kept those bitmaps alive (~15 MB per scanned page) even after `destroy()`.
-    isOffscreenCanvasSupported: false,
+    // Not in WebKit, which keeps the ImageBitmaps pdf.js makes alive (see allowImageBitmaps).
+    isOffscreenCanvasSupported: allowImageBitmaps(output, createCanvas),
   });
 
   let workers: TesseractWorker[] = [];

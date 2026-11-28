@@ -44,9 +44,14 @@ Two causes, both only visible in WebKit:
 
 - pdf.js turns page images into ImageBitmaps in its worker (via OffscreenCanvas) and transfers
   them. WebKit kept those bitmaps (about 15 MB per scanned page) alive, even after the document was
-  destroyed, and more so with several pages in flight. The pipeline now opens documents with
-  `isOffscreenCanvasSupported: false`, so images arrive as plain pixel data; rendering is also
-  faster. The bench opens documents the same way, so reference renders still match.
+  destroyed, and more so with several pages in flight. In WebKit the pipeline now opens documents
+  with `isOffscreenCanvasSupported: false`, so images arrive as plain pixel data; rendering there is
+  also faster. Only in WebKit: the same option turns off pdf.js's native JPEG decoding (used in
+  Firefox) and its shrinking of images too big for a canvas, which pdf.js would then draw blank. So
+  a WebKit document with an image over 4096x4096 pixels first checks that a canvas that size works
+  in this browser (not on iOS), and keeps bitmaps when it does not (`allowImageBitmaps` in
+  `render.ts`). Other browsers keep pdf.js's defaults, as does the bench (Chromium), so reference
+  renders still match.
 - `unlessAborted` raced every wait against one shared promise that never settles. Each race left a
   reaction on that promise holding its result, so every page's rendered image (a 25 MB Blob, held by
   the network process) stayed reachable until the job ended. It now uses `raceAbort`, whose listener

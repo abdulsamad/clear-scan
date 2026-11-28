@@ -1,11 +1,62 @@
+import { type PDFDocument, PDFName, PDFNumber, PDFStream } from 'pdf-lib';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 
 export const TARGET_DPI = 300;
 /** Keep very large pages under browser canvas limits. */
 const MAX_PIXELS = 50e6;
+/** Every WebKit canvas up to this size works (iOS's limit; desktop Safari allows more). */
+const WEBKIT_SAFE_CANVAS_PIXELS = 4096 * 4096;
 
 /** Supplies a drawing surface. In the browser: `(w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h })`. */
 export type CanvasFactory = (width: number, height: number) => HTMLCanvasElement;
+
+/**
+ * Whether pdf.js may turn page images into ImageBitmaps in its worker (its default, pdf.js's
+ * `isOffscreenCanvasSupported`). WebKit keeps those bitmaps alive (~15 MB per scanned page, even
+ * after `destroy()`), so there images should come as plain pixel data instead. But without bitmaps
+ * pdf.js no longer shrinks images too big for a canvas: it draws them through a canvas of their full
+ * size, which then stays blank. A WebKit document with such an image keeps bitmaps, and their memory.
+ */
+export function allowImageBitmaps(doc: PDFDocument, createCanvas: CanvasFactory): boolean {
+  if (globalThis.navigator?.vendor !== 'Apple Computer, Inc.') return true; // every WebKit browser
+  const largest = largestImage(doc);
+  if (!largest || largest.width * largest.height <= WEBKIT_SAFE_CANVAS_PIXELS) return false;
+  return !canvasWorks(createCanvas, largest.width, largest.height);
+}
+
+/** The image XObject with the most pixels (inline images are small by design and not counted). */
+function largestImage(doc: PDFDocument): { width: number; height: number } | null {
+  let largest: { width: number; height: number } | null = null;
+  for (const [, object] of doc.context.enumerateIndirectObjects()) {
+    if (!(object instanceof PDFStream)) continue;
+    if (object.dict.get(PDFName.of('Subtype'))?.toString() !== '/Image') continue;
+    const width = object.dict.lookup(PDFName.of('Width'));
+    const height = object.dict.lookup(PDFName.of('Height'));
+    if (!(width instanceof PDFNumber) || !(height instanceof PDFNumber)) continue;
+    const image = { width: width.asNumber(), height: height.asNumber() };
+    if (!largest || image.width * image.height > largest.width * largest.height) largest = image;
+  }
+  return largest;
+}
+
+/** Draw one pixel in the far corner and read it back, as pdf.js does to find canvas limits. */
+function canvasWorks(createCanvas: CanvasFactory, width: number, height: number): boolean {
+  let canvas: HTMLCanvasElement | null = null;
+  try {
+    canvas = createCanvas(width, height);
+    const context = canvas.getContext('2d');
+    if (!context) return false;
+    context.fillRect(width - 1, height - 1, 1, 1);
+    return context.getImageData(width - 1, height - 1, 1, 1).data[3] !== 0;
+  } catch {
+    return false;
+  } finally {
+    if (canvas) {
+      canvas.width = 0;
+      canvas.height = 0; // release the bitmap now
+    }
+  }
+}
 
 export interface RenderedPage {
   /** Plain RGB (PPM) image: no alpha channel for Leptonica to trip over, and no PNG encoding cost. */

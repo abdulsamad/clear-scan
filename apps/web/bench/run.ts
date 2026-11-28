@@ -19,6 +19,8 @@ function selectedFile(): File {
   return file;
 }
 
+// pdf.js's image defaults (isOffscreenCanvasSupported), as the pipeline uses outside WebKit: the
+// bench runs in Chromium, so reference renders match what the pipeline OCRs.
 async function openWithPdfjs(bytes: Uint8Array) {
   pdfjs.GlobalWorkerOptions.workerSrc = assets.pdfjsWorkerUrl;
   return pdfjs.getDocument({
@@ -26,7 +28,6 @@ async function openWithPdfjs(bytes: Uint8Array) {
     wasmUrl: `${assets.pdfjsDataUrl}wasm/`,
     iccUrl: `${assets.pdfjsDataUrl}iccs/`,
     standardFontDataUrl: `${assets.pdfjsDataUrl}standard_fonts/`,
-    isOffscreenCanvasSupported: false, // as the pipeline opens it, so pages render the same
   });
 }
 
