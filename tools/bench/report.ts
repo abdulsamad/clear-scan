@@ -99,8 +99,25 @@ Rates are micro-averaged: total edits divided by total reference length across a
 ## Regression gate
 
 Every pull request runs the quick set (the first 4 pages of each category) and fails if any category's
-OCR or copy-paste CER rises by more than 0.1 percentage points over \`tools/bench/baseline-pr.json\`.
-To accept an intended change, re-run with \`BENCH_UPDATE_BASELINE=1\` and commit the new baseline.
+OCR or copy-paste CER rises by more than 0.1 percentage points over the committed baseline.
+
+Baselines are per operating system, because the browser draws page images slightly differently on each
+(see [ADR 3](docs/adr/0003-rendering-determinism.md)): \`tools/bench/baseline-pr-linux.json\` gates CI
+and \`tools/bench/baseline-pr-darwin.json\` gates local runs on macOS. A local run with no baseline for its
+system writes one; in CI a missing baseline fails the gate.
+
+To accept an intended change, refresh both baselines and commit them with the change:
+
+- **macOS** - run \`BENCH_UPDATE_BASELINE=1 pnpm bench\` and commit \`tools/bench/baseline-pr-darwin.json\`.
+- **Linux (CI)** - push the change. The benchmark job uploads its scores as the \`benchmark-pr\` artifact
+  even when the gate fails; copy them over the Linux baseline and push again:
+
+  \`\`\`bash
+  gh run download <run-id> -n benchmark-pr -D .cache/benchmark-pr
+  cp .cache/benchmark-pr/pr-latest.json tools/bench/baseline-pr-linux.json
+  \`\`\`
+
+  Check that \`platform\` in the copied file is \`linux\` and that only the categories you expected moved.
 
 ## Run it yourself
 

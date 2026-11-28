@@ -23,3 +23,7 @@ baseline produced in that same build. Parity checks between code versions always
 Users on different browsers can get slightly different text on very noisy regions; this is expected and
 does not affect accuracy measurably. A future option is rendering through pdf.js's own image decoding at a
 fixed scale (no browser smoothing) if exact cross-browser reproducibility becomes a requirement.
+
+The same pinned build also renders differently per operating system: Linux CI scored 0.1-0.6 points
+higher CER than macOS on several quick-set categories. The regression gate therefore keeps one baseline
+per operating system (`tools/bench/baseline-<set>-<platform>.json`, see BENCHMARK.md).
