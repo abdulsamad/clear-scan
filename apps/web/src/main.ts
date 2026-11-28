@@ -6,7 +6,7 @@ import type { OcrProgress, OcrResult } from '@clearscan/core';
 import { assets, createCanvas } from './assets';
 import { formatDuration, formatSize, plural } from './format';
 import { initLanguagePicker, selectedLanguages } from './languages';
-import { countJob, initUsageNote } from './usage';
+import { countJob } from './usage';
 
 interface Job {
   file: File;
@@ -402,7 +402,6 @@ window.addEventListener('beforeunload', (event) => {
 });
 
 initLanguagePicker(preload);
-initUsageNote();
 
 // --- Preload the engine while the visitor reads the page --------------------------------------
 // About 4 MB the first time (engine + default language), then cached. Loading it while idle means

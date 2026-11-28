@@ -29,8 +29,13 @@ Never sent: file names, contents, text, hashes, cookies, or any identifier. Noth
 device for counting (a "first use" flag was considered and dropped: it would be device storage that
 exists only for analytics, and the zone analytics already estimate visitors).
 
-Not sent at all when the browser sends Global Privacy Control or Do Not Track, or when the visitor turns
-counting off with the switch in the footer, which also says what is counted.
+Not sent at all when the browser sends Global Privacy Control: one check, no UI. Do Not Track is not
+checked: browsers have deprecated it and it was never binding.
+
+There is no notice or opt-out switch on the page. The event holds no personal data, so there is
+nothing a visitor needs to consent to or withdraw from; the README and this record disclose exactly
+what is sent, and the code is public. (A first version had a footer line and a "Don't count me"
+switch; they were removed to keep the page clean, which also means nothing is stored on the device.)
 
 A Cloudflare Pages Function (`functions/api/event.ts`) accepts only same-origin `POST`s of at most 256
 bytes whose JSON has exactly those four fields in range, and writes them - and nothing about the
@@ -63,4 +68,4 @@ Analytics Engine keeps data for three months.
   identifies a file or its contents; the only thing sent is this coarse event".
 - The site now has a small server component (one Function, one binding). It runs only for `/api/event`;
   static files are served as before.
-- The README and the page footer state exactly what is counted.
+- The README states exactly what is counted; the page itself says nothing about it.

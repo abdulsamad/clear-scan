@@ -48,7 +48,7 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
 apps/web/             the website (Vite, plain TypeScript, no framework)
   src/main.ts           queue, job cards, progress, downloads
   src/languages.ts      language picker
-  src/usage.ts          anonymous usage counter: privacy signals, opt-out, the one event (ADR 13)
+  src/usage.ts          anonymous usage counter: the one event, skipped under GPC (ADR 13)
   src/styles/           tokens.css (design tokens), base.css, components.css
   vite/libs.ts          copies workers/wasm/models into versioned /lib/ folders
   spikes/, bench/       dev-server-only harness pages (never in the build)

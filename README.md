@@ -24,9 +24,8 @@ so the document looks exactly like the original.
   Nothing can send a PDF anywhere.
 - **Counts totals, not people** - when a job finishes the site records one anonymous event on its own
   domain: how it ended, the size rounded to a megabyte, the page count rounded up to ten, and how many
-  languages were used. No file names, contents, cookies or IDs. It's skipped if your browser sends Global
-  Privacy Control or Do Not Track, and you can turn it off in the footer. See
-  [ADR 13](docs/adr/0013-anonymous-usage-counter.md).
+  languages were used. No file names, contents, cookies or IDs, and nothing stored on your device. It's
+  skipped if your browser sends Global Privacy Control. See [ADR 13](docs/adr/0013-anonymous-usage-counter.md).
 - **Same quality as desktop OCR** - it does what `ocrmypdf --redo-ocr --oversample 300` does, with the
   same Tesseract engine and models ([measured](BENCHMARK.md)).
 - **123 languages** - 25 widely used ones are hosted on the site; any other `tessdata_fast` language is

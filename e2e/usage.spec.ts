@@ -1,5 +1,5 @@
 // The anonymous usage counter (ADR 0013): one coarse event per finished job, nothing identifying,
-// and none at all when the browser signals "don't track" or the visitor opts out.
+// none at all under Global Privacy Control, and nothing stored on the device for it.
 
 import { expect, type Page, test } from '@playwright/test';
 import { makeScannedPdf } from './fixtures';
@@ -22,16 +22,18 @@ async function runOneJob(page: Page, name: string) {
 test('a finished job sends one coarse event and nothing identifying', async ({ page }) => {
   const events = captureEvents(page);
   await page.goto('/');
-  await expect(page.locator('#usage-text')).toContainText('Counts anonymous totals');
   await runOneJob(page, 'private-contract-2026.pdf');
 
   await expect.poll(() => events.length).toBe(1);
   const body = events[0] ?? '';
   expect(JSON.parse(body)).toEqual({ outcome: 'done', megabytes: 1, pages: 10, languages: 1 });
   expect(body).not.toContain('private-contract');
+  // Counting stores nothing on the device (only the language choice and options the visitor set).
+  const stored = await page.evaluate(() => Object.keys(localStorage));
+  expect(stored.filter((key) => /usage|count/i.test(key))).toEqual([]);
 });
 
-test('nothing is sent when the browser asks sites not to track', async ({ page }) => {
+test('nothing is sent under Global Privacy Control', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', {
       configurable: true,
@@ -40,21 +42,7 @@ test('nothing is sent when the browser asks sites not to track', async ({ page }
   });
   const events = captureEvents(page);
   await page.goto('/');
-  await expect(page.locator('#usage-text')).toContainText('your browser asks sites not to track');
-  await expect(page.locator('#usage-toggle')).toBeHidden();
   await runOneJob(page, 'gpc.pdf');
-  await page.waitForTimeout(500);
-  expect(events).toEqual([]);
-});
-
-test('the footer switch stops counting, and the choice is remembered', async ({ page }) => {
-  const events = captureEvents(page);
-  await page.goto('/');
-  await page.getByRole('button', { name: "Don't count me" }).click();
-  await expect(page.locator('#usage-text')).toHaveText('Not counting your usage.');
-  await page.reload();
-  await expect(page.getByRole('button', { name: 'Count me again' })).toBeVisible();
-  await runOneJob(page, 'opted-out.pdf');
   await page.waitForTimeout(500);
   expect(events).toEqual([]);
 });
