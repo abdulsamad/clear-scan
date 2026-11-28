@@ -2,12 +2,19 @@ import { readFile } from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
 import { type FixturePage, makeScannedPdf } from './fixtures';
 
-const PAGES: FixturePage[] = Array.from({ length: 96 }, (_, i) => ({
-  lines: [
-    `This is page ${i + 1} of the resume test document.`,
-    'The quick brown fox jumps over the lazy dog.',
-  ],
-}));
+// Long enough that the first run is far from done when its tab closes. WebKit gets fewer pages: its
+// memory grows by about one rendered page image (~25 MB) per page during a run, and 96 pages run twice
+// hit 7 GB in a 2-CPU, 7 GB Linux container, the size of a CI runner. 32 still leaves the first run
+// most of its pages to go, even with 8 workers.
+const pageCount = (browserName: string) => (browserName === 'webkit' ? 32 : 96);
+
+const fixturePages = (count: number): FixturePage[] =>
+  Array.from({ length: count }, (_, i) => ({
+    lines: [
+      `This is page ${i + 1} of the resume test document.`,
+      'The quick brown fox jumps over the lazy dog.',
+    ],
+  }));
 
 async function drop(page: Page, pdf: Uint8Array) {
   await page.setInputFiles('#file', {
@@ -43,16 +50,19 @@ const savedPageCount = (page: Page) =>
       }),
   );
 
-test('resumes after the tab closes and gives the same result', async ({ browser, baseURL }) => {
+test('resumes after the tab closes and gives the same result', async ({ browser, browserName, baseURL }) => {
   test.slow();
+  const pages = pageCount(browserName);
   const context = await browser.newContext({ baseURL: baseURL ?? '' });
   const first = await context.newPage();
   await first.goto('/');
-  const pdf = await makeScannedPdf(first, PAGES);
+  const pdf = await makeScannedPdf(first, fixturePages(pages));
 
-  // Start, let some pages finish, then close the tab mid-run (96 pages: far from done by then).
+  // Start, let some pages finish, then close the tab mid-run (far from done by then).
   await drop(first, pdf);
-  await expect(first.locator('.job-status')).toContainText(/Page [1-9]\d* of 96/, { timeout: 90_000 }); // >= 1 page saved
+  await expect(first.locator('.job-status')).toContainText(new RegExp(`Page [1-9]\\d* of ${pages}`), {
+    timeout: 90_000,
+  }); // >= 1 page saved
   await expect(first.locator('.job-detail')).toContainText('Progress is saved');
   await first.close({ runBeforeUnload: false });
 

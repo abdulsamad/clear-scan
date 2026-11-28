@@ -1,0 +1,205 @@
+{
+  "set": "pr",
+  "platform": "linux",
+  "corpusVersion": 1,
+  "browser": "chromium 159.0.8154.6",
+  "tesseractCore": "tesseract.js-core simd-lstm",
+  "model": "tessdata_fast eng @ 874164186573",
+  "date": "2026-11-28",
+  "categories": {
+    "clean": {
+      "description": "Clean 300 dpi, lossless",
+      "ocr": {
+        "cer": 0.04,
+        "wer": 0.31,
+        "pages": 4
+      },
+      "layer": {
+        "cer": 0.04,
+        "wer": 0.31,
+        "pages": 4
+      },
+      "pagesPerMinute": 17
+    },
+    "scan-200": {
+      "description": "Typical office scan: 200 dpi JPEG, light noise",
+      "ocr": {
+        "cer": 3.28,
+        "wer": 12.31,
+        "pages": 4
+      },
+      "layer": {
+        "cer": 3.23,
+        "wer": 12.51,
+        "pages": 4
+      },
+      "pagesPerMinute": 20
+    },
+    "lowres-150": {
+      "description": "Low resolution: 150 dpi, slight blur, JPEG q75",
+      "ocr": {
+        "cer": 4.74,
+        "wer": 18.44,
+        "pages": 4
+      },
+      "layer": {
+        "cer": 4.63,
+        "wer": 18.48,
+        "pages": 4
+      },
+      "pagesPerMinute": 19
+    },
+    "noisy": {
+      "description": "Heavy noise: 2% salt-and-pepper, blur",
+      "ocr": {
+        "cer": 11.46,
+        "wer": 39.91,
+        "pages": 4
+      },
+      "layer": {
+        "cer": 11.28,
+        "wer": 39.65,
+        "pages": 4
+      },
+      "pagesPerMinute": 16
+    },
+    "skewed": {
+      "description": "Crooked scan: up to 3 degrees of skew",
+      "ocr": {
+        "cer": 19.65,
+        "wer": 25.65,
+        "pages": 4
+      },
+      "layer": {
+        "cer": 19.65,
+        "wer": 25.74,
+        "pages": 4
+      },
+      "pagesPerMinute": 20
+    },
+    "small-print": {
+      "description": "Small print: 8 pt text at 200 dpi",
+      "ocr": {
+        "cer": 1.91,
+        "wer": 8.8,
+        "pages": 4
+      },
+      "layer": {
+        "cer": 1.9,
+        "wer": 8.83,
+        "pages": 4
+      },
+      "pagesPerMinute": 11
+    },
+    "two-column": {
+      "description": "Two-column layout (reading order)",
+      "ocr": {
+        "cer": 2.78,
+        "wer": 11.7,
+        "pages": 4
+      },
+      "layer": {
+        "cer": 2.78,
+        "wer": 11.74,
+        "pages": 4
+      },
+      "pagesPerMinute": 16
+    },
+    "rotated": {
+      "description": "Pages stored with /Rotate 90/180/270",
+      "ocr": {
+        "cer": 2.09,
+        "wer": 9.2,
+        "pages": 4
+      },
+      "layer": {
+        "cer": 2.09,
+        "wer": 9.2,
+        "pages": 4
+      },
+      "pagesPerMinute": 17
+    },
+    "french": {
+      "description": "French text (Hugo), 200 dpi scan",
+      "ocr": {
+        "cer": 1.67,
+        "wer": 8.8,
+        "pages": 4
+      },
+      "layer": {
+        "cer": 1.64,
+        "wer": 8.76,
+        "pages": 4
+      },
+      "pagesPerMinute": 18
+    },
+    "german": {
+      "description": "German text (Kafka), 200 dpi scan",
+      "ocr": {
+        "cer": 1.39,
+        "wer": 8,
+        "pages": 4
+      },
+      "layer": {
+        "cer": 1.39,
+        "wer": 8,
+        "pages": 4
+      },
+      "pagesPerMinute": 16
+    },
+    "spanish": {
+      "description": "Spanish text (Cervantes), 200 dpi scan",
+      "ocr": {
+        "cer": 1.79,
+        "wer": 7.31,
+        "pages": 4
+      },
+      "layer": {
+        "cer": 1.86,
+        "wer": 8.19,
+        "pages": 4
+      },
+      "pagesPerMinute": 20
+    },
+    "portuguese": {
+      "description": "Portuguese text (Machado de Assis), 200 dpi scan",
+      "ocr": {
+        "cer": 2.01,
+        "wer": 9.44,
+        "pages": 4
+      },
+      "layer": {
+        "cer": 2.04,
+        "wer": 9.79,
+        "pages": 4
+      },
+      "pagesPerMinute": 18
+    },
+    "historical-1827": {
+      "description": "Real 1827 book scan (Wikisource-validated transcription)",
+      "ocr": {
+        "cer": 0.48,
+        "wer": 2.87,
+        "pages": 4
+      },
+      "layer": {
+        "cer": 0.48,
+        "wer": 2.87,
+        "pages": 4
+      },
+      "pagesPerMinute": 37
+    }
+  },
+  "overall": {
+    "ocr": {
+      "cer": 4.15,
+      "wer": 12.81,
+      "pages": 52
+    },
+    "layer": {
+      "cer": 4.13,
+      "wer": 12.9,
+      "pages": 52
+    }
+  }
+}

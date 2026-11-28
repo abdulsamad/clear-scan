@@ -3,6 +3,8 @@
 //   pnpm bench:full          all pages, plus the native Tesseract reference column
 // Env: BENCH_SET=pr|full, BENCH_REFERENCE=1 (needs `tesseract` on PATH),
 //      BENCH_UPDATE_BASELINE=1 to accept the current scores as the new baseline.
+// Baselines are per operating system (baseline-<set>-<platform>.json): the browser draws page images
+// slightly differently on each (ADR 3), which moves CER by more than the gate's tolerance.
 
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -39,6 +41,7 @@ interface CategoryResult {
 }
 interface Results {
   set: string;
+  platform: NodeJS.Platform;
   corpusVersion: number;
   browser: string;
   tesseractCore: string;
@@ -141,6 +144,7 @@ test(`accuracy benchmark (${SET} set)`, async ({ page, browser }) => {
 
   const results: Results = {
     set: SET,
+    platform: process.platform,
     corpusVersion: manifest.version,
     browser: `chromium ${browser.version()}`,
     tesseractCore: 'tesseract.js-core simd-lstm',
@@ -159,8 +163,13 @@ test(`accuracy benchmark (${SET} set)`, async ({ page, browser }) => {
   mkdirSync(resultsDir, { recursive: true });
   writeFileSync(join(resultsDir, `${SET}-latest.json`), `${JSON.stringify(results, null, 2)}\n`);
 
-  // Regression gate against the committed baseline.
-  const baselinePath = join(import.meta.dirname, `baseline-${SET}.json`);
+  // Regression gate against the committed baseline for this operating system.
+  const baselinePath = join(import.meta.dirname, `baseline-${SET}-${process.platform}.json`);
+  // In CI a missing baseline is an error, not a free pass: refresh it as BENCHMARK.md describes.
+  expect(
+    UPDATE_BASELINE || !process.env.CI || existsSync(baselinePath),
+    `missing ${baselinePath} (see "Regression gate" in BENCHMARK.md)`,
+  ).toBe(true);
   if (UPDATE_BASELINE || !existsSync(baselinePath)) {
     writeFileSync(baselinePath, `${JSON.stringify(results, null, 2)}\n`);
     console.log(`Baseline written: ${baselinePath}`);
