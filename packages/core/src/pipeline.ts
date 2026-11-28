@@ -14,7 +14,7 @@ import type { FormMemo } from './strip/page';
 import { DEFAULT_LANGUAGES } from './langs/catalog';
 import { modelHash } from './langs/models';
 import { prepareEngine } from './prepare';
-import { type CanvasFactory, renderPage } from './render';
+import { allowImageBitmaps, type CanvasFactory, renderPage } from './render';
 import { jobKey, openPageStore, type PageStore } from './store';
 
 export interface OcrAssets {
@@ -142,23 +142,20 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
     iccUrl: `${assets.pdfjsDataUrl}iccs/`,
     standardFontDataUrl: `${assets.pdfjsDataUrl}standard_fonts/`,
     cMapUrl: `${assets.pdfjsDataUrl}cmaps/`,
+    // Not in WebKit, which keeps the ImageBitmaps pdf.js makes alive (see allowImageBitmaps).
+    isOffscreenCanvasSupported: allowImageBitmaps(output, createCanvas),
   });
 
   let workers: TesseractWorker[] = [];
   const terminateWorkers = () => Promise.allSettled(workers.map((w) => w.terminate()));
   // Terminating a Tesseract worker leaves its in-flight job unresolved, so every wait below
-  // races against this promise to stop promptly on cancel.
-  let rejectOnAbort: (reason: unknown) => void = () => {};
-  const aborted = new Promise<never>((_, reject) => {
-    rejectOnAbort = reject;
-  });
-  aborted.catch(() => {}); // only ever observed through Promise.race
-  const onAbort = () => {
-    rejectOnAbort(abortError());
-    void terminateWorkers();
-  };
+  // races against the signal to stop promptly on cancel.
+  const onAbort = () => void terminateWorkers();
   signal?.addEventListener('abort', onAbort, { once: true });
-  const unlessAborted = <T>(promise: Promise<T>) => Promise.race([promise, aborted]);
+  // Not Promise.race against one shared never-settling promise: each race leaves a reaction on it
+  // that keeps its result reachable, so every page's rendered image (~25 MB) stayed in memory until
+  // the job ended. raceAbort drops its listener as soon as the wait settles.
+  const unlessAborted = <T>(promise: Promise<T>) => raceAbort(promise, signal);
 
   const results: PageResult[] = [];
   let total = 0;
