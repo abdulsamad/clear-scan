@@ -1,0 +1,66 @@
+# 13. Anonymous usage counter
+
+Date: 2026-11-28 - Status: accepted
+
+## Context
+
+The maintainer wants a rough idea of use - how many jobs run and how much data is processed - without
+learning anything about any file or person, and without a third party. Visitor counts already come free
+from the Cloudflare zone's HTTP traffic analytics for `clearscan.abdulsamad.dev` (server logs; no script,
+no cookie). Those cannot see jobs, which happen entirely in the browser.
+
+Third-party analytics (including Cloudflare Web Analytics, which loads a script from
+`cloudflareinsights.com`) were rejected: they add an outside script and a new domain to the CSP of a
+privacy tool.
+
+## Decision
+
+When a job ends, the page sends one event with `navigator.sendBeacon` to the site's own `/api/event`
+(`apps/web/src/usage.ts`):
+
+| Field       | Value                                     |
+| ----------- | ----------------------------------------- |
+| `outcome`   | `done`, `failed` or `cancelled`           |
+| `megabytes` | file size rounded to the nearest MB, 1+   |
+| `pages`     | page count rounded up to a multiple of 10 |
+| `languages` | how many OCR languages were used (1-4)    |
+
+Never sent: file names, contents, text, hashes, cookies, or any identifier. Nothing is stored on the
+device for counting (a "first use" flag was considered and dropped: it would be device storage that
+exists only for analytics, and the zone analytics already estimate visitors).
+
+Not sent at all when the browser sends Global Privacy Control or Do Not Track, or when the visitor turns
+counting off with the switch in the footer, which also says what is counted.
+
+A Cloudflare Pages Function (`functions/api/event.ts`) accepts only same-origin `POST`s of at most 256
+bytes whose JSON has exactly those four fields in range, and writes them - and nothing about the
+request, not the IP or headers - to the Workers Analytics Engine dataset `ocr_usage`, bound in
+`wrangler.toml`. Anything else gets 400/403/405/413 and is not stored. The same-origin check stops other
+sites posting events; it does not stop someone scripting fake ones, so the totals are indicative.
+
+## Reading the totals
+
+Analytics Engine samples at high volume, so sums are weighted by `_sample_interval`. With an API token
+that has Account Analytics Read:
+
+```bash
+curl -s "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/analytics_engine/sql" \
+  -H "Authorization: Bearer $TOKEN" --data "
+    SELECT blob1 AS outcome,
+           SUM(_sample_interval) AS jobs,
+           SUM(_sample_interval * double1) AS megabytes,
+           SUM(_sample_interval * double2) AS pages
+    FROM ocr_usage
+    WHERE timestamp > NOW() - INTERVAL '30' DAY
+    GROUP BY outcome"
+```
+
+Analytics Engine keeps data for three months.
+
+## Consequences
+
+- Invariant 1 in ARCHITECTURE.md is narrowed from "nothing derived from a file" to "nothing that
+  identifies a file or its contents; the only thing sent is this coarse event".
+- The site now has a small server component (one Function, one binding). It runs only for `/api/event`;
+  static files are served as before.
+- The README and the page footer state exactly what is counted.

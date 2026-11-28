@@ -6,6 +6,7 @@ import type { OcrProgress, OcrResult } from '@clearscan/core';
 import { assets, createCanvas } from './assets';
 import { formatDuration, formatSize, plural } from './format';
 import { initLanguagePicker, selectedLanguages } from './languages';
+import { countJob, initUsageNote } from './usage';
 
 interface Job {
   file: File;
@@ -181,7 +182,9 @@ const DOWNLOAD_NOTICE_AFTER = 400;
 
 async function runJob(job: Job): Promise<void> {
   const startedAt = performance.now();
+  const languages = selectedLanguages();
   let firstPageAt = 0;
+  let pageCount = 0; // known once the PDF is open; reported (rounded) to the usage counter
   // From the browser's caches (or a finished preload) the download step takes a moment; it is only
   // shown as a download once it has lasted DOWNLOAD_NOTICE_AFTER, so returning visitors never see it
   // flash by. A timer reveals it even if no bytes arrive in the meantime (a stalled connection).
@@ -199,6 +202,7 @@ async function runJob(job: Job): Promise<void> {
   const onProgress = (progress: OcrProgress) => {
     const { stage, done, total } = progress;
     if (stage !== 'downloading') clearTimeout(downloadTimer);
+    if (stage === 'starting-engine' || stage === 'recognizing') pageCount = total;
     switch (stage) {
       case 'downloading':
         download = { done, total };
@@ -251,13 +255,16 @@ async function runJob(job: Job): Promise<void> {
       createCanvas,
       onProgress,
       signal: job.controller.signal,
-      languages: selectedLanguages(),
+      languages,
       forceOcr: forceOcr.checked,
     });
     const elapsed = performance.now() - startedAt;
     reshape(job, () => finish(job, result, elapsed, forgetJob));
+    countJob('done', job.file.size, result.pages.length, languages.length);
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') {
+    const cancelled = error instanceof DOMException && error.name === 'AbortError';
+    countJob(cancelled ? 'cancelled' : 'failed', job.file.size, pageCount, languages.length);
+    if (cancelled) {
       reshape(job, () => setState(job, 'cancelled', 'Cancelled'));
     } else {
       console.error(error);
@@ -395,6 +402,7 @@ window.addEventListener('beforeunload', (event) => {
 });
 
 initLanguagePicker(preload);
+initUsageNote();
 
 // --- Preload the engine while the visitor reads the page --------------------------------------
 // About 4 MB the first time (engine + default language), then cached. Loading it while idle means

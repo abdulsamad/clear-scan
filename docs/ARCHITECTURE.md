@@ -25,12 +25,12 @@ flowchart LR
   page --> out([Searchable PDF + .txt])
 ```
 
-| Property                                               | How it is enforced                                                                                                                                                                  |
-| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PDFs never leave the device                            | No server exists; the CSP (`apps/web/public/_headers`) allows `connect-src` only to the site and one pinned jsDelivr folder of models. An e2e test asserts other hosts are blocked. |
-| Page images are never modified                         | Only invisible-text operators are removed and a new text layer is overlaid. E2E and parity checks compare rendered pages.                                                           |
-| Accuracy cannot silently regress                       | Every PR runs the benchmark quick set against a committed baseline ([BENCHMARK.md](../BENCHMARK.md)).                                                                               |
-| Third-party code and models are what we think they are | npm packages at exact versions with a lockfile; models checked against committed SHA-256s (ADR 11).                                                                                 |
+| Property                                               | How it is enforced                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PDFs never leave the device                            | Nothing processes files off the device; the CSP (`apps/web/public/_headers`) allows `connect-src` only to the site and one pinned jsDelivr folder of models. An e2e test asserts other hosts are blocked. The only thing sent is a coarse, anonymous usage event (ADR 13), which tests check carries no file name. |
+| Page images are never modified                         | Only invisible-text operators are removed and a new text layer is overlaid. E2E and parity checks compare rendered pages.                                                                                                                                                                                          |
+| Accuracy cannot silently regress                       | Every PR runs the benchmark quick set against a committed baseline ([BENCHMARK.md](../BENCHMARK.md)).                                                                                                                                                                                                              |
+| Third-party code and models are what we think they are | npm packages at exact versions with a lockfile; models checked against committed SHA-256s (ADR 11).                                                                                                                                                                                                                |
 
 ## 2. Repository map
 
@@ -48,15 +48,19 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
 apps/web/             the website (Vite, plain TypeScript, no framework)
   src/main.ts           queue, job cards, progress, downloads
   src/languages.ts      language picker
+  src/usage.ts          anonymous usage counter: privacy signals, opt-out, the one event (ADR 13)
   src/styles/           tokens.css (design tokens), base.css, components.css
   vite/libs.ts          copies workers/wasm/models into versioned /lib/ folders
   spikes/, bench/       dev-server-only harness pages (never in the build)
+functions/api/event.ts  Cloudflare Pages Function: validates and stores the usage event (ADR 13)
+wrangler.toml         Pages settings read by every Git build: output dir, Analytics Engine binding
 brand.json            product name, tagline, links - single source (docs/RENAMING.md)
 e2e/                  Playwright tests (Chromium, Firefox, WebKit) on synthetic PDFs
 tools/bench/          accuracy benchmark: corpus generator, runner, scoring, report
 tools/spikes/         M0 measurement spikes behind ADRs 4-9
 tools/langs/          maintainer script that hashes every language model
-scripts/              build checks (Cloudflare limits), third-party notices generator
+scripts/              build checks (Cloudflare limits), notices generator, brand image generator
+test/                 unit tests for code outside packages/ (the Pages Function)
 patches/              pnpm patches to dependencies (currently one, see ADR 11)
 ```
 
@@ -138,8 +142,10 @@ Key details:
   verified and gzipped into `/lib/tessdata_fast@<commit>/`. In the browser they are cached with the
   Cache API in a bucket named after the commit, and re-verified on every load.
 - The site is a static folder (`apps/web/dist`, ~240 files, ~47 MB). `scripts/check-dist.ts` enforces
-  Cloudflare Pages limits (20,000 files, 25 MiB per file). Deploy: `pnpm build` then Cloudflare Pages
-  (Git integration or `wrangler pages deploy`).
+  Cloudflare Pages limits (20,000 files, 25 MiB per file). Deploy: every push to `main` is built and
+  deployed by Cloudflare Pages' Git integration, which reads `wrangler.toml` and `functions/` from the
+  repository root. The site is served at `clearscan.abdulsamad.dev` (canonical; `brand.json`
+  `siteUrl`) and `clearscan-ocr.pages.dev`.
 
 ## 5. Quality system
 
@@ -223,7 +229,8 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 
 ## 8. Invariants (do not break without an ADR)
 
-1. No code path may send a user's file, or anything derived from it, off the device.
+1. No code path may send a user's file, its contents, its name, or anything that could identify it off
+   the device. The only thing sent is the coarse usage event of ADR 13.
 2. Visible page content and images are never modified.
 3. Every downloaded model is verified against the committed SHA-256 before use.
 4. Files under `/lib/` and `/assets/` are immutable at their URL.
@@ -247,3 +254,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [10](adr/0010-page-segmentation-mode.md)    | Tesseract page segmentation mode 3                                     |
 | [11](adr/0011-language-models.md)           | Language models: hosted + pinned CDN, hash-checked; Tesseract.js patch |
 | [12](adr/0012-output-quality.md)            | Smaller output, digital pages kept as is, confidence surfaced          |
+| [13](adr/0013-anonymous-usage-counter.md)   | Anonymous usage counter: one coarse event per job, own domain          |

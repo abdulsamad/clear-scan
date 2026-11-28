@@ -1,0 +1,12 @@
+# Cloudflare Pages settings for the Git-connected project (build command `pnpm build`, run from the
+# repository root). Cloudflare reads this file on every build: it is the source of truth for the
+# project's bindings, which the dashboard then shows read-only.
+name = "clearscan-ocr"
+pages_build_output_dir = "./apps/web/dist"
+compatibility_date = "2026-11-01"
+
+# Anonymous usage counter written by functions/api/event.ts (ADR 0013). Created on first write.
+# A neutral name, so renaming the product never orphans the history.
+[[analytics_engine_datasets]]
+binding = "USAGE"
+dataset = "ocr_usage"

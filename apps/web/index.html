@@ -7,6 +7,7 @@
     <meta name="description" content="%BRAND_DESCRIPTION%" />
     <meta property="og:title" content="%BRAND_NAME%" />
     <meta property="og:description" content="%BRAND_DESCRIPTION%" />
+    <link rel="canonical" href="%BRAND_SITE_URL%/" />
     <meta property="og:url" content="%BRAND_SITE_URL%" />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="%BRAND_SITE_URL%/social.png" />
@@ -189,6 +190,10 @@
       <div class="credit glass">
         <span class="avatar" aria-hidden="true">%BRAND_AUTHOR_INITIALS%</span>Created by <b>%BRAND_AUTHOR%</b>
       </div>
+      <p class="usage-note" id="usage-note">
+        <span id="usage-text"></span>
+        <button type="button" class="link accent" id="usage-toggle"></button>
+      </p>
     </footer>
 
     <dialog id="langs-dialog" class="sheet glass" aria-labelledby="langs-title">

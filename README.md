@@ -7,10 +7,15 @@ characters, broken copy-paste. ClearScan throws that layer away, re-reads every 
 and writes a fresh, accurate text layer back into the **same PDF**. The page images are never touched,
 so the document looks exactly like the original.
 
-- **Private by design** - files never leave your computer. There is no server. The page's
-  Content-Security-Policy allows exactly one outside request: downloading a language model you picked
+- **Private by design** - files never leave your computer; all OCR happens in your browser. The page's
+  Content-Security-Policy allows only the site itself and one outside source: a language model you picked
   that the site doesn't host, from one pinned folder on jsDelivr, checked against a known SHA-256.
   Nothing can send a PDF anywhere.
+- **Counts totals, not people** - when a job finishes the site records one anonymous event on its own
+  domain: how it ended, the size rounded to a megabyte, the page count rounded up to ten, and how many
+  languages were used. No file names, contents, cookies or IDs. It's skipped if your browser sends Global
+  Privacy Control or Do Not Track, and you can turn it off in the footer. See
+  [ADR 13](docs/adr/0013-anonymous-usage-counter.md).
 - **Same quality as desktop OCR** - it does what `ocrmypdf --redo-ocr --oversample 300` does, with the
   same Tesseract engine and models ([measured](BENCHMARK.md)).
 - **123 languages** - 25 widely used ones are hosted on the site; any other `tessdata_fast` language is
@@ -25,7 +30,7 @@ so the document looks exactly like the original.
 - **Ready when you are** - the page itself is about 21 KB. The OCR engine and your languages (about 4 MB
   the first time, cached after) load quietly while you read, unless your browser is saving data; a
   first file that arrives sooner shows the download's progress.
-- **Static site** - plain HTML/JS, no backend to maintain.
+- **Static site** - plain HTML/JS plus one tiny counter function; nothing to maintain on a server.
 
 ## How it works
 
@@ -94,17 +99,19 @@ Then open http://localhost:5173. See [CONTRIBUTING.md](CONTRIBUTING.md) for test
 
 ## Deploy
 
-It's a static site. `pnpm build` writes it to `apps/web/dist`; host that folder anywhere.
+It's a static site plus one optional function. `pnpm build` writes the site to `apps/web/dist`; host that
+folder anywhere. Without the function the site works the same; it just doesn't count usage.
 
-**Cloudflare Pages (Git integration):** build command `pnpm build`, build output directory
-`apps/web/dist`. `apps/web/public/_headers` sets the security headers and a one-year cache for the
-content-hashed `/assets/` and version-pinned `/lib/` files.
+**Cloudflare Pages (Git integration):** build command `pnpm build`, root directory the repository root.
+Each build reads [`wrangler.toml`](wrangler.toml) (build output directory, the Analytics Engine binding for
+the usage counter) and deploys [`functions/`](functions) alongside the site. `apps/web/public/_headers` sets
+the security headers and a one-year cache for the content-hashed `/assets/` and version-pinned `/lib/` files.
 
-**Cloudflare Pages (manual):**
+**Cloudflare Pages (manual),** from the repository root (`wrangler.toml` supplies the project and folder):
 
 ```bash
 pnpm build
-npx wrangler pages deploy apps/web/dist --project-name <your-project> --branch main
+npx wrangler pages deploy --branch main
 ```
 
 ## Libraries and models

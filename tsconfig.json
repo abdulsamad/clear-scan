@@ -4,5 +4,5 @@
     "types": ["node"],
     "allowImportingTsExtensions": true
   },
-  "include": ["e2e", "playwright.config.ts", "scripts", "tools", "vitest.config.ts"]
+  "include": ["e2e", "functions", "playwright.config.ts", "scripts", "test", "tools", "vitest.config.ts"]
 }
