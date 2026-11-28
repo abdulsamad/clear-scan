@@ -12,6 +12,9 @@ logo glyph in [`scripts/brand-assets.ts`](../scripts/brand-assets.ts). After cha
 `apps/web/public/social.png` in the GitHub repository's Settings -> Social preview (GitHub has no API
 for it).
 
+The README's app screenshots (`docs/media/app-{light,dark}.jpg`) show the product name too; refresh them
+with `pnpm build && pnpm readme:screenshots`, which also keeps them current after UI changes.
+
 Storage keys (the OCR model cache in IndexedDB, and later saved page results) use neutral names
 like `tessdata_fast-4.1.0`, never the product name, so a rename never orphans data users already have.
 

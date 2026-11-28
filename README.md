@@ -1,6 +1,17 @@
-# ClearScan
+<p align="center">
+  <img src="apps/web/public/favicon.svg" width="76" height="76" alt="" />
+</p>
 
-Make scanned PDFs searchable and copy-pasteable - entirely in your browser.
+<h1 align="center">ClearScan</h1>
+
+<p align="center">Make scanned PDFs searchable and copy-pasteable - entirely in your browser.</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/app-dark.jpg" />
+    <img src="docs/media/app-light.jpg" width="680" alt="ClearScan in the browser: one PDF finished with download buttons for the searchable PDF and its text, a second one part-way through with a progress bar" />
+  </picture>
+</p>
 
 Many scanned PDFs already carry a hidden text layer, but it's often bad OCR: garbled words, wrong
 characters, broken copy-paste. ClearScan throws that layer away, re-reads every page with Tesseract,

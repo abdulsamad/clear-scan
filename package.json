@@ -16,6 +16,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "brand:assets": "node scripts/brand-assets.ts",
+    "readme:screenshots": "node scripts/readme-screenshots.ts",
     "bench:generate": "playwright test -c tools/bench generate",
     "bench": "playwright test -c tools/bench run",
     "bench:full": "BENCH_SET=full BENCH_REFERENCE=1 playwright test -c tools/bench run",
