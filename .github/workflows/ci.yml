@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly full-browser run (Firefox and WebKit too); pushes and pull requests test Chromium only.
+  schedule:
+    - cron: '0 3 * * 1'
 
 permissions:
   contents: read
@@ -46,7 +49,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        browser: ${{ fromJSON(github.event_name == 'schedule' && '["chromium", "firefox", "webkit"]' || '["chromium"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -71,6 +74,7 @@ jobs:
   benchmark:
     name: Accuracy benchmark (quick set)
     needs: check
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

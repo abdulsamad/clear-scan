@@ -26,7 +26,8 @@ pnpm build
 pnpm e2e            # end-to-end tests in Chromium, Firefox and WebKit, against the build
 ```
 
-CI runs all of these on every pull request.
+CI runs all of these on every pull request, with end-to-end tests in Chromium only; Firefox and WebKit
+run in a weekly CI run.
 
 ## How the code is organised
 

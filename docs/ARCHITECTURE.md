@@ -153,7 +153,7 @@ Key details:
 
 The benchmark runs in one pinned Chromium with the SIMD (not relaxed-SIMD) Tesseract core, because OCR
 output depends slightly on the browser's image rasteriser (ADR 3). CI: `.github/workflows/ci.yml` (format,
-typecheck, unit, build, e2e x3, benchmark quick set) and `nightly.yml` (full benchmark + native reference).
+typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three browsers weekly) and `nightly.yml` (full benchmark + native reference).
 
 ## 6. Performance envelope (measured)
 
