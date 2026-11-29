@@ -21,6 +21,8 @@ export interface ReviewOptions {
 
 export interface Review {
   readonly element: HTMLElement;
+  /** The settings changed (languages, re-reading text): a try with the old ones no longer applies. */
+  invalidate(): void;
   /** Stop drawing pages and any sample run, and free the page images. */
   dispose(): void;
 }
@@ -55,31 +57,50 @@ export function createReview({ preview, stem, runSample }: ReviewOptions): Revie
     for (const url of urls) URL.revokeObjectURL(url);
     urls.clear();
   };
-  /** Draw a page into an <img> unless the review is gone by then (a closed preview rejects). */
-  const draw = (img: HTMLImageElement, index: number, cssWidth: number, urls: Set<string>) =>
-    preview.renderPage(index, pixels(cssWidth), lifetime.signal).then(
+  /**
+   * Draw a page into an <img>. Resolves true once drawn; false if `signal` (or closing the review)
+   * cancelled it before its turn, or the page could not be drawn - the placeholder then stays.
+   */
+  const draw = (
+    img: HTMLImageElement,
+    index: number,
+    cssWidth: number,
+    urls: Set<string>,
+    signal: AbortSignal,
+  ) =>
+    preview.renderPage(index, pixels(cssWidth), signal).then(
       (blob) => {
-        if (lifetime.signal.aborted) return; // drawn just as the review closed
+        if (lifetime.signal.aborted) return false; // drawn just as the review closed
         img.src = URL.createObjectURL(blob);
         urls.add(img.src);
+        return true;
       },
-      () => {
-        // review closed, or the page could not be drawn: the placeholder stays
-      },
+      () => false,
     );
 
   // --- Thumbnails and picking ------------------------------------------------------------------
 
   const selection = new Set(defaultSamplePages(preview.pageCount));
   const boxes: HTMLInputElement[] = [];
-  // Pages are drawn as they scroll into view, so even a 1,000-page file opens at once.
+  // Pages are drawn as they scroll into view, so even a 1,000-page file opens at once. One that
+  // scrolls away before its turn is dropped from the queue (and drawn if it comes back), so the
+  // pages in view never wait behind ones flicked past.
+  const drawing = new Map<HTMLImageElement, AbortController>();
   const observer = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
         const img = entry.target as HTMLImageElement;
-        observer.unobserve(img);
-        void draw(img, Number(img.dataset.index), THUMB_WIDTH, thumbUrls);
+        if (!entry.isIntersecting) {
+          drawing.get(img)?.abort();
+          continue;
+        }
+        if (drawing.has(img)) continue;
+        const cancel = new AbortController();
+        drawing.set(img, cancel);
+        void draw(img, Number(img.dataset.index), THUMB_WIDTH, thumbUrls, cancel.signal).then((drawn) => {
+          drawing.delete(img);
+          if (drawn) observer.unobserve(img);
+        });
       }
     },
     { root: strip, rootMargin: '0px 320px' },
@@ -108,26 +129,6 @@ export function createReview({ preview, stem, runSample }: ReviewOptions): Revie
     observer.observe(img);
   }
 
-  let running = false;
-  const sync = () => {
-    const full = selection.size >= MAX_SAMPLE_PAGES;
-    for (const box of boxes) box.disabled = full && !box.checked;
-    const pages = [...selection].sort((a, b) => a - b).map((i) => i + 1);
-    picked.textContent = pages.length
-      ? `Picked: ${pages.length === 1 ? 'page' : 'pages'} ${pageList(pages)}` +
-        (full ? ` - up to ${MAX_SAMPLE_PAGES} pages at once` : ` (up to ${MAX_SAMPLE_PAGES})`)
-      : `Tick up to ${MAX_SAMPLE_PAGES} pages to try.`;
-    tryButton.textContent = `Try ${plural(selection.size, 'page')}`;
-    tryButton.disabled = running || selection.size === 0;
-  };
-  strip.addEventListener('change', (event) => {
-    const box = event.target as HTMLInputElement;
-    if (box.checked) selection.add(Number(box.value));
-    else selection.delete(Number(box.value));
-    sync();
-  });
-  sync();
-
   // Keyboard: the strip is one tab stop (so a 1,000-page file doesn't put 1,000 stops before the
   // buttons); arrow keys, Home and End move between pages, Space ticks.
   let current = boxes[selection.size ? Math.min(...selection) : 0];
@@ -137,6 +138,34 @@ export function createReview({ preview, stem, runSample }: ReviewOptions): Revie
     box.tabIndex = 0;
   };
   if (current) makeCurrent(current);
+
+  let running = false;
+  const sync = () => {
+    const full = selection.size >= MAX_SAMPLE_PAGES;
+    for (const box of boxes) box.disabled = full && !box.checked;
+    // A disabled checkbox can't take focus: keep the strip's tab stop on one that can.
+    if (current?.disabled) {
+      const next = boxes.find((box) => box.checked);
+      if (next) makeCurrent(next);
+    }
+    const pages = [...selection].sort((a, b) => a - b).map((i) => i + 1);
+    picked.textContent = pages.length
+      ? `Picked: ${pages.length === 1 ? 'page' : 'pages'} ${pageList(pages)}` +
+        (full ? ` - up to ${MAX_SAMPLE_PAGES} pages at once` : ` (up to ${MAX_SAMPLE_PAGES})`)
+      : `Tick up to ${MAX_SAMPLE_PAGES} pages to try.`;
+    tryButton.textContent = `Try ${plural(selection.size, 'page')}`;
+    tryButton.disabled = selection.size === 0;
+    // While a try runs the button stays focusable (disabling it would drop keyboard focus).
+    if (running) tryButton.setAttribute('aria-disabled', 'true');
+    else tryButton.removeAttribute('aria-disabled');
+  };
+  strip.addEventListener('change', (event) => {
+    const box = event.target as HTMLInputElement;
+    if (box.checked) selection.add(Number(box.value));
+    else selection.delete(Number(box.value));
+    sync();
+  });
+  sync();
   strip.addEventListener('focusin', (event) => {
     if (event.target instanceof HTMLInputElement) makeCurrent(event.target);
   });
@@ -199,7 +228,7 @@ export function createReview({ preview, stem, runSample }: ReviewOptions): Revie
       score.classList.toggle('low', point.kind === 'low');
       text.textContent = page.text.trim() || 'No text on this page.';
       samples.append(row);
-      void draw(rq<HTMLImageElement>('.sample-image'), index, SAMPLE_WIDTH, sampleUrls);
+      void draw(rq<HTMLImageElement>('.sample-image'), index, SAMPLE_WIDTH, sampleUrls, lifetime.signal);
     }
     samples.hidden = false;
 
@@ -216,7 +245,7 @@ export function createReview({ preview, stem, runSample }: ReviewOptions): Revie
 
   tryButton.addEventListener('click', async () => {
     const pages = [...selection].sort((a, b) => a - b);
-    if (!pages.length) return;
+    if (!pages.length || running) return;
     const run = new AbortController();
     sampleRun = run;
     running = true;
@@ -253,9 +282,20 @@ export function createReview({ preview, stem, runSample }: ReviewOptions): Revie
 
   return {
     element,
+    invalidate() {
+      if (!sampleRun && samples.hidden) return; // nothing tried yet
+      sampleRun?.abort();
+      revoke(sampleUrls);
+      samples.replaceChildren();
+      samples.hidden = true;
+      download.replaceChildren();
+      status.classList.remove('error');
+      status.textContent = 'Settings changed - try again to see how the pages read now.';
+    },
     dispose() {
       lifetime.abort();
       sampleRun?.abort();
+      for (const cancel of drawing.values()) cancel.abort();
       observer.disconnect();
       revoke(thumbUrls);
       revoke(sampleUrls);

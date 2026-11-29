@@ -52,13 +52,20 @@ export async function openPreview(bytes: Uint8Array, options: PreviewOptions): P
     await loadingTask.destroy();
     throw abortError();
   }
+  // pdf.js and pdf-lib can disagree on a broken file (pdf.js reports 1 page for a file with none);
+  // only pages both can read can be shown and tried.
+  const pageCount = Math.min(doc.numPages, editable.getPageCount());
+  if (!pageCount) {
+    await loadingTask.destroy();
+    throw new OcrError('This PDF has no pages.', 'unreadable');
+  }
 
   let closed = false;
   // Drawing happens on the main thread; one page at a time keeps the page responsive.
   let turn: Promise<unknown> = Promise.resolve();
 
   return {
-    pageCount: doc.numPages,
+    pageCount,
     renderPage(index, pixelWidth, signal) {
       const draw = async () => {
         if (closed || signal?.aborted) throw abortError();

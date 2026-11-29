@@ -1,4 +1,4 @@
-import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, type PDFRef } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, PDFRef } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { drawnNames, extractPages } from '../src/sample';
 
@@ -98,6 +98,115 @@ describe('extractPages', () => {
     expect(imageTags(sample)).toEqual(['image-0', 'image-1', 'image-2']);
   });
 
+  // Things that draw with the page's resources without a `Do` in the page's content: if any is there,
+  // the page is copied whole (found by review; each would drop an image the page shows).
+  const fallbacks: [string, (doc: PDFDocument) => Record<string, unknown>][] = [
+    [
+      'a Type 3 font without resources',
+      (doc) => ({
+        Font: {
+          T3: doc.context.obj({
+            Type: 'Font',
+            Subtype: 'Type3',
+            FontBBox: [0, 0, 1, 1],
+            FontMatrix: [1, 0, 0, 1, 0, 0],
+            CharProcs: { a: doc.context.register(doc.context.stream('/Im1 Do')) },
+            Encoding: { Type: 'Encoding', Differences: [97, 'a'] },
+            FirstChar: 97,
+            LastChar: 97,
+            Widths: [1],
+          }),
+        },
+      }),
+    ],
+    [
+      'a tiling pattern',
+      (doc) => ({
+        Pattern: {
+          P1: doc.context.register(
+            doc.context.stream('/Im1 Do', {
+              PatternType: 1,
+              PaintType: 1,
+              TilingType: 1,
+              BBox: [0, 0, 1, 1],
+            }),
+          ),
+        },
+      }),
+    ],
+    [
+      'a soft mask group without resources',
+      (doc) => ({
+        ExtGState: {
+          GS1: doc.context.obj({
+            SMask: {
+              S: 'Luminosity',
+              G: doc.context.register(
+                doc.context.stream('/Im1 Do', { Type: 'XObject', Subtype: 'Form', BBox: [0, 0, 1, 1] }),
+              ),
+            },
+          }),
+        },
+      }),
+    ],
+  ];
+  for (const [what, extra] of fallbacks) {
+    it(`keeps every image when the page has ${what}`, async () => {
+      const source = await sharedResourcesPdf();
+      const shared = source.context.lookup(source.getPage(0).node.get(RESOURCES), PDFDict);
+      for (const [key, value] of Object.entries(extra(source)))
+        shared.set(PDFName.of(key), source.context.obj(value as Record<string, never>));
+      const sample = await PDFDocument.load(await extractPages(source, [0]));
+      expect(imageTags(sample)).toEqual(['image-0', 'image-1', 'image-2']);
+    });
+  }
+
+  it('reads NUL as whitespace, as PDF does', async () => {
+    // "/Im1<NUL>Do" draws Im1; a scan that missed it would drop an image the page shows.
+    const source = await sharedResourcesPdf((i) => `q /Im${i}\0Do Q`);
+    const sample = await PDFDocument.load(await extractPages(source, [1]));
+    expect(imageTags(sample)).toEqual(['image-1']);
+  });
+
+  it('copies the page whole when its content cannot be read', async () => {
+    const source = await sharedResourcesPdf();
+    const page = source.getPage(0).node;
+    const broken = source.context.stream('x', { Filter: 'Fl' }); // pdf.js reads it; pdf-lib can't decode it
+    page.set(PDFName.of('Contents'), source.context.register(broken));
+    const sample = await PDFDocument.load(await extractPages(source, [0]));
+    expect(imageTags(sample)).toEqual(['image-0', 'image-1', 'image-2']);
+  });
+
+  it('keeps layers switched as in the original', async () => {
+    const source = await sharedResourcesPdf();
+    const layer = source.context.register(source.context.obj({ Type: 'OCG', Name: 'Notes' }));
+    source.catalog.set(
+      PDFName.of('OCProperties'),
+      source.context.obj({ OCGs: [layer], D: { OFF: [layer] } }),
+    );
+    const sample = await PDFDocument.load(await extractPages(source, [0]));
+    const layers = sample.catalog.lookup(PDFName.of('OCProperties'), PDFDict);
+    expect(layers.lookup(PDFName.of('D'), PDFDict).lookup(PDFName.of('OFF'), PDFArray).size()).toBe(1);
+  });
+
+  it('does not bring in other pages through links', async () => {
+    const source = await sharedResourcesPdf();
+    const page = source.getPage(0).node;
+    const target = source.getPage(2).ref;
+    const link = source.context.register(
+      source.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 1, 1], Dest: [target, 'Fit'] }),
+    );
+    const note = source.context.register(
+      source.context.obj({ Type: 'Annot', Subtype: 'Square', Rect: [0, 0, 1, 1], P: source.getPage(0).ref }),
+    );
+    page.set(PDFName.of('Annots'), source.context.obj([link, note]));
+    const sample = await PDFDocument.load(await extractPages(source, [0]));
+    expect(imageTags(sample)).toEqual(['image-0']);
+    const annots = sample.getPage(0).node.lookup(PDFName.of('Annots'), PDFArray);
+    expect(annots.size()).toBe(1); // the square stays, as an indirect object
+    expect(annots.get(0)).toBeInstanceOf(PDFRef);
+  });
+
   it('keeps every image when a drawn form borrows the page resources', async () => {
     const source = await sharedResourcesPdf((i) => (i === 0 ? '/Fm0 Do' : `/Im${i} Do`));
     const form = source.context.register(
@@ -113,6 +222,10 @@ describe('extractPages', () => {
 describe('drawnNames', () => {
   it('finds the names drawn with Do, decoding #xx escapes', () => {
     expect(drawnNames(encode('q /Im1 Do Q /Im#202\nDo /Fm1 Do'))).toEqual(new Set(['Im1', 'Im 2', 'Fm1']));
+  });
+
+  it('treats NUL as whitespace but not other control bytes', () => {
+    expect(drawnNames(new Uint8Array([...encode('/Im1'), 0, ...encode('Do')]))).toEqual(new Set(['Im1']));
   });
 
   it('is unsure when a Do has no name right before it', () => {

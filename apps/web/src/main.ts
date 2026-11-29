@@ -49,6 +49,7 @@ try {
   // storage unavailable: default off
 }
 forceOcr.addEventListener('change', () => {
+  previewing?.review?.invalidate();
   try {
     localStorage.setItem('ocr-force', forceOcr.checked ? '1' : '0');
   } catch {
@@ -251,12 +252,26 @@ async function showPreview(job: Job): Promise<void> {
     preview = await current.opening;
   } catch (error) {
     if (previewing !== current) return; // closed meanwhile; closePreview let go of it
-    previewing = null;
     console.error(error);
+    // Only a problem with the file itself (encrypted, unreadable) ends here for good. Anything else -
+    // offline, a site update since the page loaded - leaves it ready to convert or to try again.
+    if (!(error instanceof Error && error.name === 'OcrError')) {
+      closePreview();
+      showDetail(job, "Couldn't show this file's pages, but it can still be converted.");
+      return;
+    }
+    previewing = null;
     ready.delete(job);
     updateBatch();
-    const message = error instanceof Error && error.message ? error.message : 'Could not open this PDF.';
-    reshape(job, () => setState(job, 'error', message));
+    const hadFocus = job.el.contains(document.activeElement);
+    reshape(job, () => {
+      setState(job, 'error', error.message);
+      // Its buttons are gone: keep keyboard focus on the card.
+      if (hadFocus) {
+        job.el.tabIndex = -1;
+        job.el.focus({ preventScroll: true });
+      }
+    });
     return;
   }
   if (previewing !== current) return; // closed while opening; closePreview closes it
@@ -455,10 +470,9 @@ async function runJob(job: Job): Promise<void> {
     job.status.textContent = 'Getting ready';
     setProgress(job, null);
     // The OCR pipeline (pdf.js, pdf-lib, Tesseract.js) is ~900 KB; loaded on first use or by preload().
-    const [{ ocrPdf, forgetJob }, { renderSummary, summarize }] = await Promise.all([
-      import('@clearscan/core'),
-      import('./summary'),
-    ]);
+    const { ocrPdf, forgetJob } = await import('@clearscan/core');
+    // The summary is extra: if its code can't load (offline, a site update), the files still arrive.
+    const views = import('./summary').catch(() => null);
     const bytes = new Uint8Array(await job.file.arrayBuffer());
     await released; // a preview closed just now may still be letting go of its copies of a file
     const result = await ocrPdf(bytes, {
@@ -471,7 +485,10 @@ async function runJob(job: Job): Promise<void> {
     });
     const finishedAt = performance.now();
     const elapsedMs = finishedAt - startedAt;
+    const summaryModule = await views;
     const summarise = () => {
+      if (!summaryModule) throw new Error('Summary unavailable');
+      const { renderSummary, summarize } = summaryModule;
       const summary = summarize(result, {
         inputBytes: job.file.size,
         elapsedMs,
@@ -588,7 +605,10 @@ window.addEventListener('beforeunload', (event) => {
   if (running) event.preventDefault();
 });
 
-initLanguagePicker(preload);
+initLanguagePicker(() => {
+  previewing?.review?.invalidate(); // a try with the old languages no longer says how it would go
+  preload();
+});
 
 // --- Preload the engine while the visitor reads the page --------------------------------------
 // About 4 MB the first time (engine + default language), then cached. Loading it while idle means
@@ -604,6 +624,8 @@ interface NetworkInformation {
 function preload(): void {
   const connection = (navigator as Navigator & { connection?: NetworkInformation }).connection;
   if (connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType ?? '')) return;
+  // The review and summary code too, so a file dropped later works even if the network has gone.
+  void Promise.all([import('./review'), import('./summary')]).catch(() => {});
   void import('@clearscan/core')
     .then(({ prepareEngine }) => prepareEngine(assets, selectedLanguages()))
     .catch(() => {

@@ -64,11 +64,14 @@ test('tries a few pages before converting, then summarises the whole file', asyn
   for (const n of [2, 4, 5]) await expect(box(n)).toBeChecked();
   for (const n of [1, 3, 6]) await expect(box(n)).not.toBeChecked();
   // At most five pages at once.
-  await box(1).check();
-  await box(3).check();
-  await expect(box(6)).toBeDisabled();
+  await box(2).uncheck();
+  for (const n of [1, 3, 6]) await box(n).check();
+  await expect(box(2)).toBeDisabled();
   await expect(card.locator('.picked')).toContainText('up to 5 pages at once');
-  for (const n of [1, 3, 5]) await box(n).uncheck();
+  // The strip's one tab stop never rests on a disabled page (Tab would skip the whole strip).
+  await expect(card.locator('.thumb input[tabindex="0"]:enabled')).toHaveCount(1);
+  for (const n of [1, 3, 5, 6]) await box(n).uncheck();
+  await box(2).check();
   // The strip is one tab stop; arrow keys move between its pages.
   await expect(card.locator('.thumb input[tabindex="0"]')).toHaveCount(1);
   await box(2).focus();
@@ -106,6 +109,13 @@ test('tries a few pages before converting, then summarises the whole file', asyn
   const databases = await page.evaluate(async () => (await indexedDB.databases()).map((db) => db.name));
   expect(databases).not.toContain('ocr-jobs');
 
+  // A setting change makes the try out of date: its results go, with a note to try again.
+  const reread = page.getByLabel('Re-read pages that already have real text');
+  await reread.check();
+  await expect(samples).toHaveCount(0);
+  await expect(card.locator('.sample-status')).toContainText('Settings changed');
+  await reread.uncheck();
+
   await card.getByRole('button', { name: 'Convert all 6 pages' }).click();
   await expect(page.locator('.job.done')).toContainText('Done - 6 pages', { timeout: 120_000 });
   await expect.poll(() => events.length).toBe(1); // the conversion itself, once
@@ -133,6 +143,14 @@ test('an encrypted PDF is reported before anything is converted', async ({ page 
   );
   await drop(page, 'locked.pdf', await doc.save({ useObjectStreams: false }));
   await expect(page.locator('.job.error')).toContainText('password-protected or encrypted');
+  await expect(page.locator('.job .convert')).toHaveCount(0);
+});
+
+test('a PDF without pages is reported when dropped', async ({ page }) => {
+  await page.goto('/');
+  // pdf-lib would add a blank page on save; pdf.js reports 1 page for such a file anyway.
+  await drop(page, 'empty.pdf', await (await PDFDocument.create()).save({ addDefaultPage: false }));
+  await expect(page.locator('.job.error')).toContainText('no pages');
   await expect(page.locator('.job .convert')).toHaveCount(0);
 });
 

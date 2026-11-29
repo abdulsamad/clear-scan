@@ -3,6 +3,7 @@ import {
   PDFDict,
   PDFDocument,
   PDFName,
+  type PDFObject,
   PDFObjectCopier,
   PDFPage,
   type PDFPageLeaf,
@@ -11,14 +12,18 @@ import {
 import { decodeStream } from './strip/page';
 import { concat } from './strip/tokenizer';
 
+const ANNOTS = PDFName.of('Annots');
 const CONTENTS = PDFName.of('Contents');
 const RESOURCES = PDFName.of('Resources');
+const SUBTYPE = PDFName.of('Subtype');
 const XOBJECT = PDFName.of('XObject');
+const OC_PROPERTIES = PDFName.of('OCProperties');
 
 /**
  * A new PDF holding only the given pages (0-based, in the order given), so OCR can be tried on a
- * few pages through the unchanged pipeline. Pages are copied as they are, old text layer included,
- * but without images that only other pages draw. The source document is not modified.
+ * few pages through the unchanged pipeline. Pages look exactly as they do in the source, old text
+ * layer included; what is left out is only what they can't show: images that only other pages
+ * draw, and annotation links to other pages. The source document is not modified.
  */
 export async function extractPages(source: PDFDocument, indices: readonly number[]): Promise<Uint8Array> {
   const count = source.getPageCount();
@@ -27,27 +32,48 @@ export async function extractPages(source: PDFDocument, indices: readonly number
       throw new RangeError(`Page index ${index} is outside this ${count}-page PDF`);
   }
   const sample = await PDFDocument.create({ updateMetadata: false });
-  // As pdf-lib's copyPages does, but each page is first narrowed to the XObjects it draws.
+  // As pdf-lib's copyPages does, but each page is first narrowed to what it shows.
   const copier = PDFObjectCopier.for(source.context, sample.context);
   for (const index of indices) {
-    const page = copier.copy(drawnXObjectsOnly(source, source.getPage(index).node));
+    const page = copier.copy(forSample(source, source.getPage(index).node));
+    registerAnnotations(sample, page);
     sample.addPage(PDFPage.of(page, sample.context.register(page), sample));
   }
+  // Layers (optional content) are switched on or off for the whole document: keep that, or content
+  // hidden in the original would show in the sample.
+  const layers = source.catalog.get(OC_PROPERTIES);
+  if (layers) sample.catalog.set(OC_PROPERTIES, copier.copy(layers));
   return sample.save({ useObjectStreams: false });
+}
+
+/** An unregistered clone of the page for copying, or the page itself when nothing needs narrowing. */
+function forSample(doc: PDFDocument, page: PDFPageLeaf): PDFPageLeaf {
+  let resources: PDFDict | null = null;
+  try {
+    resources = drawnXObjectsOnly(doc, page);
+  } catch {
+    // Narrowing only keeps the sample small; a stream it can't read just means copying it whole.
+  }
+  const annotations = withoutPageLinks(doc, page);
+  if (!resources && !annotations) return page;
+  const clone = page.clone(doc.context);
+  if (resources) clone.set(RESOURCES, resources);
+  if (annotations) clone.set(ANNOTS, annotations);
+  return clone;
 }
 
 /**
  * Many files give every page one shared resource dictionary listing every image in the file. Copied
- * as is, a three-page sample would carry them all. This returns an unregistered clone of the page
- * whose resources list only the XObjects its content draws - or the page itself, unchanged, whenever
- * that can't be told for certain.
+ * as is, a three-page sample would carry them all. Returns the page's resources with only the
+ * XObjects its content draws - or null (copy them whole) whenever that can't be told for certain.
  */
-function drawnXObjectsOnly(doc: PDFDocument, page: PDFPageLeaf): PDFPageLeaf {
+function drawnXObjectsOnly(doc: PDFDocument, page: PDFPageLeaf): PDFDict | null {
   const resources = page.Resources();
   const xobjects = resources && doc.context.lookup(resources.get(XOBJECT));
-  if (!resources || !(xobjects instanceof PDFDict)) return page;
+  if (!resources || !(xobjects instanceof PDFDict)) return null;
+  if (drawsWithPageResourcesElsewhere(doc, resources)) return null;
   const drawn = drawnNames(pageContent(doc, page));
-  if (!drawn) return page;
+  if (!drawn) return null;
 
   const kept = doc.context.obj({});
   const matched = new Set<string>();
@@ -55,22 +81,88 @@ function drawnXObjectsOnly(doc: PDFDocument, page: PDFPageLeaf): PDFPageLeaf {
     const name = key.decodeText();
     if (!drawn.has(name)) continue;
     // A form without resources of its own draws with the page's, so every entry may be in use.
-    const target = doc.context.lookup(value);
-    if (target instanceof PDFStream && target.dict.get(PDFName.of('Subtype'))?.toString() === '/Form') {
-      if (!(doc.context.lookup(target.dict.get(RESOURCES)) instanceof PDFDict)) return page;
-    }
+    if (isForm(doc, value) && !hasOwnResources(doc, value)) return null;
     kept.set(key, value);
     matched.add(name);
   }
   // A drawn name missing from the dictionary means the scan went wrong somewhere: keep everything.
-  if (matched.size !== drawn.size) return page;
-  if (kept.entries().length === xobjects.entries().length) return page;
-
+  if (matched.size !== drawn.size) return null;
+  if (kept.entries().length === xobjects.entries().length) return null;
   const narrowed = resources.clone(doc.context);
   narrowed.set(XOBJECT, kept);
-  const clone = page.clone(doc.context);
-  clone.set(RESOURCES, narrowed);
-  return clone;
+  return narrowed;
+}
+
+/**
+ * Whether anything other than the page's own content can draw an XObject from the page's resources.
+ * In pdf.js (and other renderers) these fall back to, or merge with, the page's resources: tiling
+ * patterns, Type 3 font glyphs without resources of their own, and soft-mask groups without them.
+ */
+function drawsWithPageResourcesElsewhere(doc: PDFDocument, resources: PDFDict): boolean {
+  const entries = (key: string) => {
+    const dict = doc.context.lookup(resources.get(PDFName.of(key)));
+    return dict instanceof PDFDict ? dict.entries().map(([, value]) => doc.context.lookup(value)) : [];
+  };
+  if (entries('Pattern').length) return true;
+  for (const font of entries('Font')) {
+    const dict = font instanceof PDFDict ? font : null;
+    if (dict?.get(SUBTYPE)?.toString() === '/Type3' && !hasOwnResources(doc, dict)) return true;
+  }
+  for (const state of entries('ExtGState')) {
+    const mask = state instanceof PDFDict ? doc.context.lookup(state.get(PDFName.of('SMask'))) : null;
+    if (!(mask instanceof PDFDict)) continue; // absent or /None
+    const group = mask.get(PDFName.of('G'));
+    if (!group || !hasOwnResources(doc, group)) return true;
+  }
+  return false;
+}
+
+function isForm(doc: PDFDocument, value: PDFObject): boolean {
+  const target = doc.context.lookup(value);
+  return target instanceof PDFStream && target.dict.get(SUBTYPE)?.toString() === '/Form';
+}
+
+function hasOwnResources(doc: PDFDocument, value: PDFObject): boolean {
+  const target = doc.context.lookup(value);
+  const dict = target instanceof PDFStream ? target.dict : target instanceof PDFDict ? target : null;
+  return doc.context.lookup(dict?.get(RESOURCES)) instanceof PDFDict;
+}
+
+/**
+ * The page's annotations without links and other references to pages: copied as they are, a link in
+ * a table of contents (or an annotation's /P back to its page) brings whole other pages, with all
+ * their images, into the sample. Links and popups draw nothing when a page is rendered or printed.
+ * Returns null when there is nothing to leave out.
+ */
+function withoutPageLinks(doc: PDFDocument, page: PDFPageLeaf): PDFArray | null {
+  const annots = doc.context.lookup(page.get(ANNOTS));
+  if (!(annots instanceof PDFArray)) return null;
+  const kept = doc.context.obj([]);
+  let changed = false;
+  for (const entry of annots.asArray()) {
+    const annot = doc.context.lookup(entry);
+    if (!(annot instanceof PDFDict)) continue;
+    const subtype = annot.get(SUBTYPE)?.toString();
+    if (subtype === '/Link' || subtype === '/Popup') {
+      changed = true;
+      continue;
+    }
+    const clone = annot.clone(doc.context);
+    for (const key of ['P', 'Popup', 'IRT']) clone.delete(PDFName.of(key));
+    changed ||= clone.entries().length !== annot.entries().length;
+    kept.push(clone);
+  }
+  return changed ? kept : null;
+}
+
+/** Annotations must be indirect objects; those cloned by withoutPageLinks were copied inline. */
+function registerAnnotations(doc: PDFDocument, page: PDFPageLeaf): void {
+  const annots = page.get(ANNOTS);
+  if (!(annots instanceof PDFArray)) return;
+  for (let i = 0; i < annots.size(); i++) {
+    const annot = annots.get(i);
+    if (annot instanceof PDFDict) annots.set(i, doc.context.register(annot));
+  }
 }
 
 function pageContent(doc: PDFDocument, page: PDFPageLeaf): Uint8Array {
@@ -84,9 +176,11 @@ function pageContent(doc: PDFDocument, page: PDFPageLeaf): Uint8Array {
   return concat(streams.map(decodeStream), 10);
 }
 
+// PDF whitespace (NUL, tab, line feed, form feed, carriage return, space) - not JavaScript's \s.
+const WS = '\\0\\t\\n\\f\\r ';
 // `Do` as an operator (not part of a name or a longer word), and a name operand right before one.
-const DO_OPERATOR = /(?:^|[\s\])>])Do(?=[\s/[(<%]|$)/g;
-const NAME_THEN_DO = /\/([^\s/[\]()<>{}%]+)\s+Do(?=[\s/[(<%]|$)/g;
+const DO_OPERATOR = new RegExp(`(?:^|[${WS}\\])>])Do(?=[${WS}/[(<%]|$)`, 'g');
+const NAME_THEN_DO = new RegExp(`/([^${WS}/[\\]()<>{}%]+)[${WS}]+Do(?=[${WS}/[(<%]|$)`, 'g');
 
 /**
  * The XObject names a content stream draws, or null if unsure. Conservative by design: a `Do` that
