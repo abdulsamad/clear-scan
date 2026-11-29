@@ -4,6 +4,14 @@ import type { PDFDocumentProxy } from 'pdfjs-dist';
 export const TARGET_DPI = 300;
 /** Keep very large pages under browser canvas limits. */
 const MAX_PIXELS = 50e6;
+/**
+ * Longest side of a rendered page. Tesseract refuses an image with a side over 32767 pixels (its
+ * coordinates are 16-bit: "Image too large") and then fails the job, so a long receipt or strip is
+ * rendered below 300 dpi instead. Canvases allow more: 65535 a side in Chromium and Firefox, no side
+ * limit found in WebKit (measured 2026-11). Their area limits (16384 x 16384 in Chromium and WebKit)
+ * are well above MAX_PIXELS.
+ */
+const MAX_SIDE = 32767;
 /** Every WebKit canvas up to this size works (iOS's limit; desktop Safari allows more). */
 const WEBKIT_SAFE_CANVAS_PIXELS = 4096 * 4096;
 
@@ -74,6 +82,9 @@ export async function renderPage(
   let scale = TARGET_DPI / 72;
   const pixels = base.width * base.height * scale * scale;
   if (pixels > MAX_PIXELS) scale *= Math.sqrt(MAX_PIXELS / pixels);
+  // Half a pixel to spare: the canvas side is the viewport's rounded up, and the product can land a
+  // hair over a whole number.
+  scale = Math.min(scale, (MAX_SIDE - 0.5) / Math.max(base.width, base.height));
   const viewport = page.getViewport({ scale });
   const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
   // 'print' intent: pdf.js then skips requestAnimationFrame, which pauses in background tabs. It

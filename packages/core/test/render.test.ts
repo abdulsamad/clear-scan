@@ -1,6 +1,7 @@
 import { PDFDocument } from 'pdf-lib';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { allowImageBitmaps, type CanvasFactory } from '../src/render';
+import { allowImageBitmaps, type CanvasFactory, renderPage } from '../src/render';
 
 async function docWithImage(width: number, height: number): Promise<PDFDocument> {
   const doc = await PDFDocument.create();
@@ -51,5 +52,67 @@ describe('allowImageBitmaps', () => {
   it('keeps bitmaps in WebKit when an image is too big for a canvas, so pdf.js shrinks it', async () => {
     vi.stubGlobal('navigator', { vendor: 'Apple Computer, Inc.' });
     expect(allowImageBitmaps(await docWithImage(5100, 6600), canvasFactory(false))).toBe(true);
+  });
+});
+
+/** A pdf.js document whose page is `width` x `height` points; rendering draws nothing. */
+const pdfWithPage = (width: number, height: number) =>
+  ({
+    getPage: async () => ({
+      getViewport: ({ scale }: { scale: number }) => ({ width: width * scale, height: height * scale }),
+      render: () => ({ promise: Promise.resolve() }),
+      cleanup: () => {},
+    }),
+  }) as unknown as PDFDocumentProxy;
+
+/** A blank canvas of the requested size. */
+const blankCanvas = vi.fn<CanvasFactory>(
+  (width, height) =>
+    ({
+      width,
+      height,
+      getContext: () => ({
+        getImageData: (_x: number, _y: number, w: number, h: number) => ({
+          data: new Uint8ClampedArray(w * h * 4),
+        }),
+      }),
+    }) as unknown as HTMLCanvasElement,
+);
+
+/** Width and height from the rendered image's PPM header. */
+async function imageSize(image: Blob): Promise<[number, number]> {
+  const header = new TextDecoder().decode(await image.slice(0, 32).arrayBuffer());
+  const [, width, height] = /^P6\n(\d+) (\d+)\n/.exec(header) ?? [];
+  return [Number(width), Number(height)];
+}
+
+describe('renderPage', () => {
+  afterEach(() => blankCanvas.mockClear());
+
+  it('renders an ordinary page at 300 dpi', async () => {
+    const { image, dpi } = await renderPage(pdfWithPage(612, 792), 1, blankCanvas);
+    expect(dpi).toBe(300);
+    // Each side is the viewport's (points x 300/72) rounded up, as before the side limit existed.
+    expect(await imageSize(image)).toEqual([Math.ceil(612 * (300 / 72)), Math.ceil(792 * (300 / 72))]);
+  });
+
+  it('keeps a huge page under the pixel cap', async () => {
+    const { image, dpi } = await renderPage(pdfWithPage(14400, 14400), 1, blankCanvas);
+    const [width, height] = await imageSize(image);
+    expect(width * height).toBeLessThanOrEqual(50e6 + 2 * width);
+    expect(dpi).toBe(35);
+  });
+
+  // Tesseract refuses an image with a side over 32767 pixels, and the job then fails.
+  it.each([
+    ['a 3 x 120 inch receipt', 216, 8640],
+    ['a tall strip also over the pixel cap', 300, 14400],
+    ['a wide strip', 14400, 200],
+  ])('renders %s with no side over 32767 pixels, at the dpi it was drawn at', async (_, width, height) => {
+    const { image, dpi } = await renderPage(pdfWithPage(width, height), 1, blankCanvas);
+    const [pixelWidth, pixelHeight] = await imageSize(image);
+    expect(Math.max(pixelWidth, pixelHeight)).toBeLessThanOrEqual(32767);
+    expect(Math.max(pixelWidth, pixelHeight)).toBeGreaterThan(32700);
+    expect(dpi).toBe(Math.round((Math.max(pixelWidth, pixelHeight) * 72) / Math.max(width, height)));
   });
 });

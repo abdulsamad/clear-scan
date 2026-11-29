@@ -122,7 +122,9 @@ Key details:
   depend on `requestAnimationFrame`, which stops in background tabs. pdf.js's `onContinue` hook and a
   banded RGBA-to-RGB conversion yield to the browser between ~15 ms chunks (via `MessageChannel`, which
   hidden tabs do not throttle), keeping input responsive during a run. Images are passed to Tesseract as
-  PPM (plain RGB): no alpha channel, no PNG encoding cost.
+  PPM (plain RGB): no alpha channel, no PNG encoding cost. A page too big for 300 dpi is rendered at a
+  lower resolution (only that page, with its real dpi passed to Tesseract): at most 50 million pixels,
+  and at most 32767 pixels a side, the largest image Tesseract accepts (a long receipt or strip).
 - **Recognition** uses Tesseract's own text-only PDF renderer, so word positions, spacing and copy/paste
   order match what desktop tools produce. Page segmentation mode 3 is set explicitly (ADR 10). With
   `rotateAuto`, Tesseract measures the text's tilt while finding lines and, from about 0.3 degrees, reads a
