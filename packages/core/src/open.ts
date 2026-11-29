@@ -6,15 +6,30 @@ import * as pdfjs from 'pdfjs-dist';
 import type { OcrAssets } from './pipeline';
 import { allowImageBitmaps, type CanvasFactory } from './render';
 
+/**
+ * A failure written for the person using the app: its `message` is plain English that says what
+ * happened and what they can do, and the web app shows it as is. Every other error is internal: the
+ * app logs it and shows its own general message instead, so library and parser messages never reach
+ * people. Put the underlying error in `cause`, for the console.
+ */
 export class OcrError extends Error {
   constructor(
     message: string,
     readonly code: 'encrypted' | 'unreadable' | 'engine',
+    options?: { cause?: unknown },
   ) {
-    super(message);
+    super(message, options);
     this.name = 'OcrError';
   }
 }
+
+/** A file neither pdf-lib nor pdf.js can read (truncated, damaged, or not a PDF inside). */
+export const unreadable = (cause: unknown): OcrError =>
+  new OcrError(
+    "This PDF can't be read: the file is damaged or isn't really a PDF. If it opens in a PDF reader, save a new copy from there and try that.",
+    'unreadable',
+    { cause },
+  );
 
 /** pdf-lib opens the file first: it gives the clearest errors for encrypted or broken PDFs. */
 export async function openForEditing(bytes: Uint8Array): Promise<PDFDocument> {
@@ -26,9 +41,10 @@ export async function openForEditing(bytes: Uint8Array): Promise<PDFDocument> {
       throw new OcrError(
         'This PDF is password-protected or encrypted. Remove the protection and try again.',
         'encrypted',
+        { cause: error },
       );
     }
-    throw new OcrError(`Could not read this PDF: ${message}`, 'unreadable');
+    throw unreadable(error);
   }
 }
 

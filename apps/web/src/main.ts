@@ -5,6 +5,7 @@ import './styles/components.css';
 import type { OcrProgress, OcrResult, PdfPreview } from '@clearscan/core';
 import { assets, createCanvas } from './assets';
 import { downloadLink } from './download';
+import { CONVERT_FAILED, isOcrError, logError, userMessage } from './errors';
 import { formatDuration, formatSize, pageList, plural } from './format';
 import { initLanguagePicker, languageName, selectedLanguages } from './languages';
 // Loaded with the pipeline once a file arrives, so the page itself stays small.
@@ -182,6 +183,7 @@ function setState(job: Job, state: 'done' | 'error' | 'cancelled', text: string)
   job.el.classList.remove('ready', 'done', 'error', 'cancelled');
   job.el.classList.add(state);
   job.status.textContent = text;
+  showDetail(job, ''); // a line meant for the work in progress (e.g. "Progress is saved") no longer applies
   job.cancelButton.remove();
   job.convertButton.remove();
   job.previewButton.remove();
@@ -252,10 +254,10 @@ async function showPreview(job: Job): Promise<void> {
     preview = await current.opening;
   } catch (error) {
     if (previewing !== current) return; // closed meanwhile; closePreview let go of it
-    console.error(error);
+    logError(error);
     // Only a problem with the file itself (encrypted, unreadable) ends here for good. Anything else -
     // offline, a site update since the page loaded - leaves it ready to convert or to try again.
-    if (!(error instanceof Error && error.name === 'OcrError')) {
+    if (!isOcrError(error)) {
       closePreview();
       showDetail(job, "Couldn't show this file's pages, but it can still be converted.");
       return;
@@ -404,6 +406,11 @@ async function runJob(job: Job): Promise<void> {
   let firstPageAt = 0;
   let workStartedAt = 0; // after the engine download, for the time per page
   let pageCount = 0; // known once the PDF is open; reported (rounded) to the usage counter
+  let pagesDone = 0; // pages read (and saved for resume), counting restored ones
+  // Pages still finishing when a job is cancelled or fails report progress late: they must not write
+  // over the card's final state ("Cancelled", an error) or bring back the "Progress is saved" line.
+  let ended = false;
+  const stale = () => ended || job.controller.signal.aborted;
   // From the browser's caches (or a finished preload) the download step takes a moment; it is only
   // shown as a download once it has lasted DOWNLOAD_NOTICE_AFTER, so returning visitors never see it
   // flash by. A timer reveals it even if no bytes arrive in the meantime (a stalled connection).
@@ -411,7 +418,7 @@ async function runJob(job: Job): Promise<void> {
   let downloadShown = false;
   let downloadTimer: ReturnType<typeof setTimeout> | undefined;
   const showDownload = () => {
-    if (!download?.total) return;
+    if (!download?.total || stale()) return;
     downloadShown = true;
     const percent = Math.min(99, Math.floor((download.done / download.total) * 100));
     job.status.textContent = `Downloading OCR engine - ${percent}%`;
@@ -419,12 +426,14 @@ async function runJob(job: Job): Promise<void> {
     setProgress(job, download.done / download.total);
   };
   const onProgress = (progress: OcrProgress) => {
+    if (stale()) return;
     const { stage, done, total } = progress;
     if (stage !== 'downloading') {
       clearTimeout(downloadTimer);
       workStartedAt ||= performance.now();
     }
     if (stage === 'starting-engine' || stage === 'recognizing') pageCount = total;
+    if (stage === 'recognizing' || stage === 'assembling') pagesDone = Math.max(pagesDone, done);
     switch (stage) {
       case 'downloading':
         download = { done, total };
@@ -500,16 +509,19 @@ async function runJob(job: Job): Promise<void> {
     reshape(job, () => finish(job, result, elapsedMs, forgetJob, summarise));
     countJob('done', job.file.size, result.pages.length, languages.length);
   } catch (error) {
+    ended = true;
     const cancelled = error instanceof DOMException && error.name === 'AbortError';
     countJob(cancelled ? 'cancelled' : 'failed', job.file.size, pageCount, languages.length);
     if (cancelled) {
-      reshape(job, () => setState(job, 'cancelled', 'Cancelled'));
+      reshape(job, () => {
+        setState(job, 'cancelled', 'Cancelled');
+        // Pages read so far stay saved, so the same file picks up where it stopped. (After a failure
+        // there is no such hint: the same file fails the same way.)
+        if (pagesDone) showDetail(job, 'Progress is saved: drop the same file again to continue.');
+      });
     } else {
-      console.error(error);
-      const message = error instanceof Error && error.message ? error.message : '';
-      reshape(job, () =>
-        setState(job, 'error', message || 'Something went wrong while processing this file.'),
-      );
+      logError(error);
+      reshape(job, () => setState(job, 'error', userMessage(error, CONVERT_FAILED)));
     }
   }
 }

@@ -87,14 +87,35 @@ export function startWorkers(
   );
 }
 
+/**
+ * Workers that were terminated. tesseract.js 7 sends a job to a terminated worker through a null
+ * reference in an async function nobody awaits: the job never settles and the page gets an unhandled
+ * rejection ("null is not an object (evaluating 'e.postMessage')" in WebKit). So nothing may call a
+ * worker once it is stopped, even when the stop came while this page was waiting on an earlier job.
+ */
+const stopped = new WeakSet<TesseractWorker>();
+
+/** Terminate a worker. A job it was running never settles: race waits on it against the abort signal. */
+export function stopWorker(worker: TesseractWorker): Promise<unknown> {
+  stopped.add(worker);
+  return worker.terminate();
+}
+
+const throwIfStopped = (worker: TesseractWorker) => {
+  if (stopped.has(worker)) throw new Error('The OCR worker was stopped');
+};
+
 /** `image`: encoded image bytes, e.g. the PPM from `renderPage`. */
 export async function recognize(
   worker: TesseractWorker,
   image: ArrayBuffer,
   dpi: number,
 ): Promise<Recognition> {
+  // Each check and the call after it happen in one go: nothing can stop the worker in between.
+  throwIfStopped(worker);
   // Tell Tesseract the real resolution: it sizes the text layer and tunes layout analysis by it.
   await worker.setParameters({ user_defined_dpi: String(dpi) });
+  throwIfStopped(worker);
   // Deskew (ADR 6): Tesseract measures the text's tilt during layout analysis and, from ~0.3 degrees
   // up, reads a copy of the image rotated straight (same size, around its centre). Only that copy is
   // turned; the page image in the PDF never is. Straight pages cost nothing extra: the layout found

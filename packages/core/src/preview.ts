@@ -2,7 +2,7 @@
 // on. Opens the file the same way the pipeline does (open.ts), so what people see is what gets read.
 
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { OcrError, openForEditing, openForRendering } from './open';
+import { OcrError, openForEditing, openForRendering, unreadable } from './open';
 import type { OcrAssets } from './pipeline';
 import { type CanvasFactory, renderPreview } from './render';
 import { extractPages } from './sample';
@@ -45,8 +45,7 @@ export async function openPreview(bytes: Uint8Array, options: PreviewOptions): P
   } catch (error) {
     await loadingTask.destroy();
     if (signal?.aborted) throw abortError();
-    const message = error instanceof Error ? error.message : String(error);
-    throw new OcrError(`Could not read this PDF: ${message}`, 'unreadable');
+    throw unreadable(error);
   }
   if (signal?.aborted) {
     await loadingTask.destroy();

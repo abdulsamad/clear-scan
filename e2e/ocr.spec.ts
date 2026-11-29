@@ -165,6 +165,10 @@ test('reads tilted scans straightened and lays their text over the tilted words'
 });
 
 test('cancel stops a running job', async ({ page }) => {
+  // Stopping workers mid-page once left an unhandled rejection in WebKit (a job sent to a worker
+  // that had just been terminated).
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(String(error)));
   await page.goto('/');
   // Long enough that it can't finish before the click lands, even on a fast or busy machine.
   const input = await makeScannedPdf(
@@ -184,6 +188,12 @@ test('cancel stops a running job', async ({ page }) => {
   await page.getByRole('button', { name: 'Cancel' }).click({ timeout: 15_000 });
   await expect(page.locator('.job.cancelled')).toContainText('Cancelled', { timeout: 30_000 });
   await expect(page.getByRole('link', { name: /searchable pdf/i })).toHaveCount(0);
+  // A page that was still finishing reports in late: by now a stray rejection or progress update from
+  // the stopped workers would have landed. Neither may show, nor overwrite the card.
+  await page.waitForTimeout(1000);
+  expect(pageErrors).toEqual([]);
+  await expect(page.locator('.job-status')).toHaveText('Cancelled');
+  await expect(page.locator('.job-detail')).not.toContainText('if this tab closes');
 });
 
 test('reads a page too large to render at 300 dpi (about A1)', async ({ page }) => {
