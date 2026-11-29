@@ -2,7 +2,7 @@
 // download shows its progress on the file's card.
 
 import { expect, type Page, test } from '@playwright/test';
-import { makeScannedPdf } from './fixtures';
+import { convert, makeScannedPdf } from './fixtures';
 
 const ENGINE = /tesseract-core-[a-z-]+\.wasm\.js$/;
 
@@ -48,6 +48,7 @@ test('shows download progress while the engine is still downloading', async ({ p
     mimeType: 'application/pdf',
     buffer: Buffer.from(input),
   });
+  await convert(page);
 
   await expect(page.locator('.job-status')).toHaveText(/^Downloading OCR engine - \d+%$/);
   await expect(page.locator('.job-detail')).toContainText('One-time download');

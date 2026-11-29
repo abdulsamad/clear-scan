@@ -86,7 +86,7 @@ function withoutFonts(doc: PDFDocument, resources: PDFDict): PDFDict {
   return copy;
 }
 
-function decodeStream(stream: unknown): Uint8Array {
+export function decodeStream(stream: unknown): Uint8Array {
   if (stream instanceof PDFRawStream) return decodePDFRawStream(stream).decode();
   if (stream && typeof (stream as { getContents?: unknown }).getContents === 'function') {
     return (stream as { getContents(): Uint8Array }).getContents();

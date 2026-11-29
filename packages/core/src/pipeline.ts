@@ -1,5 +1,3 @@
-import { PDFDocument } from 'pdf-lib';
-import * as pdfjs from 'pdfjs-dist';
 import {
   defaultWorkerCount,
   recognize,
@@ -10,11 +8,12 @@ import {
 import { analysePage, existingText, hasRealText } from './classify';
 import { removeUnreachableObjects, shareIdenticalFonts } from './compact';
 import { graftLayer } from './graft';
+import { openForEditing, openForRendering } from './open';
 import type { FormMemo } from './strip/page';
 import { DEFAULT_LANGUAGES } from './langs/catalog';
 import { modelHash } from './langs/models';
 import { prepareEngine } from './prepare';
-import { allowImageBitmaps, type CanvasFactory, renderPage } from './render';
+import { type CanvasFactory, renderPage } from './render';
 import { jobKey, openPageStore, type PageStore } from './store';
 
 export interface OcrAssets {
@@ -85,16 +84,6 @@ export interface OcrResult {
   seconds: number;
 }
 
-export class OcrError extends Error {
-  constructor(
-    message: string,
-    readonly code: 'encrypted' | 'unreadable' | 'engine',
-  ) {
-    super(message);
-    this.name = 'OcrError';
-  }
-}
-
 const abortError = () => new DOMException('Cancelled', 'AbortError');
 
 /** Settle with `promise`, or reject as soon as `signal` aborts (the work itself may carry on). */
@@ -135,16 +124,8 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
 
   onProgress({ stage: 'opening', done: 0, total: 0 });
   const output = await openForEditing(bytes);
-  pdfjs.GlobalWorkerOptions.workerSrc = assets.pdfjsWorkerUrl;
-  const loadingTask = pdfjs.getDocument({
-    data: bytes.slice(), // pdf.js transfers the buffer to its worker
-    wasmUrl: `${assets.pdfjsDataUrl}wasm/`,
-    iccUrl: `${assets.pdfjsDataUrl}iccs/`,
-    standardFontDataUrl: `${assets.pdfjsDataUrl}standard_fonts/`,
-    cMapUrl: `${assets.pdfjsDataUrl}cmaps/`,
-    // Not in WebKit, which keeps the ImageBitmaps pdf.js makes alive (see allowImageBitmaps).
-    isOffscreenCanvasSupported: allowImageBitmaps(output, createCanvas),
-  });
+  // pdf.js transfers the buffer to its worker, so it gets a copy.
+  const loadingTask = openForRendering(bytes.slice(), assets, output, createCanvas);
 
   let workers: TesseractWorker[] = [];
   const terminateWorkers = () => Promise.allSettled(workers.map((w) => w.terminate()));
@@ -269,20 +250,4 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
     jobKey: job,
     seconds: (performance.now() - started) / 1000,
   };
-}
-
-/** pdf-lib opens the file first: it gives the clearest errors for encrypted or broken PDFs. */
-async function openForEditing(bytes: Uint8Array): Promise<PDFDocument> {
-  try {
-    return await PDFDocument.load(bytes, { updateMetadata: false });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (/encrypted/i.test(message)) {
-      throw new OcrError(
-        'This PDF is password-protected or encrypted. Remove the protection and try again.',
-        'encrypted',
-      );
-    }
-    throw new OcrError(`Could not read this PDF: ${message}`, 'unreadable');
-  }
 }

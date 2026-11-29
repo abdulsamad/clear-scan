@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, type Page, test } from '@playwright/test';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import brand from '../brand.json' with { type: 'json' };
-import { type FixturePage, makeScannedPdf, OLD_FORM_TEXT, OLD_PAGE_TEXT } from './fixtures';
+import { convert, type FixturePage, makeScannedPdf, OLD_FORM_TEXT, OLD_PAGE_TEXT } from './fixtures';
 
 const STANDARD_FONTS = `${dirname(fileURLToPath(import.meta.resolve('pdfjs-dist/package.json')))}/standard_fonts/`;
 
@@ -92,6 +92,7 @@ test('replaces the bad text layer with fresh OCR, including rotated pages', asyn
     mimeType: 'application/pdf',
     buffer: Buffer.from(input),
   });
+  await convert(page);
   await expect(page.locator('.job.done')).toContainText('Done - 2 pages', { timeout: 120_000 });
 
   const output = await download(page, /searchable pdf/i);
@@ -122,6 +123,7 @@ test('cancel stops a running job', async ({ page }) => {
     mimeType: 'application/pdf',
     buffer: Buffer.from(input),
   });
+  await convert(page);
   // Let it get into recognition, so cancelling has to stop running workers.
   await expect(page.locator('.job-status')).toContainText(/Page \d+ of 120/, { timeout: 60_000 });
   // Pages finish in bursts (one per worker), so match the first progress update of any page; with 120

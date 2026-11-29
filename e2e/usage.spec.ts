@@ -2,7 +2,7 @@
 // none at all under Global Privacy Control, and nothing stored on the device for it.
 
 import { expect, type Page, test } from '@playwright/test';
-import { makeScannedPdf } from './fixtures';
+import { convert, makeScannedPdf } from './fixtures';
 
 /** Every body the page sends to /api/event. */
 function captureEvents(page: Page): string[] {
@@ -16,6 +16,7 @@ function captureEvents(page: Page): string[] {
 async function runOneJob(page: Page, name: string) {
   const input = await makeScannedPdf(page, [{ lines: ['Usage counter test page.'] }]);
   await page.setInputFiles('#file', { name, mimeType: 'application/pdf', buffer: Buffer.from(input) });
+  await convert(page);
   await expect(page.locator('.job.done')).toBeVisible({ timeout: 120_000 });
 }
 

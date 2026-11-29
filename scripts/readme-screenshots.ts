@@ -40,6 +40,7 @@ async function shoot(browser: Browser, colorScheme: 'light' | 'dark'): Promise<v
     { name: 'annual-report-1998.pdf', mimeType: 'application/pdf', buffer: Buffer.from(short) },
     { name: 'land-records-scan.pdf', mimeType: 'application/pdf', buffer: Buffer.from(long) },
   ]);
+  await tab.locator('#convert-all').click(); // dropped files wait for the visitor to convert them
   await tab.locator('.job.done').first().waitFor({ timeout: 120_000 });
   // Shoot the second file about a third of the way through, once the time estimate shows.
   await tab.waitForFunction(

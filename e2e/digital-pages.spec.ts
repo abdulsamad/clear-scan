@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, type Page, test } from '@playwright/test';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { addDigitalPage, makeScannedPdf } from './fixtures';
+import { addDigitalPage, convert, makeScannedPdf } from './fixtures';
 
 const STANDARD_FONTS = `${dirname(fileURLToPath(import.meta.resolve('pdfjs-dist/package.json')))}/standard_fonts/`;
 const DIGITAL = [
@@ -34,6 +34,7 @@ async function run(page: Page, input: Uint8Array) {
     mimeType: 'application/pdf',
     buffer: Buffer.from(input),
   });
+  await convert(page);
   await expect(page.locator('.job.done')).toBeVisible({ timeout: 120_000 });
   const [download] = await Promise.all([
     page.waitForEvent('download'),

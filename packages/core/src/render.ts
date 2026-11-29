@@ -89,6 +89,40 @@ export async function renderPage(
   return { image, dpi: Math.round(scale * 72) };
 }
 
+/**
+ * A small JPEG of a page for people to look at (thumbnails, sample results), `pixelWidth` wide.
+ * JPEG rather than a canvas, so hundreds of thumbnails stay a few KB each.
+ */
+export async function renderPreview(
+  doc: PDFDocumentProxy,
+  pageNumber: number,
+  pixelWidth: number,
+  createCanvas: CanvasFactory,
+): Promise<Blob> {
+  const page = await doc.getPage(pageNumber);
+  const base = page.getViewport({ scale: 1 });
+  const viewport = page.getViewport({ scale: pixelWidth / base.width });
+  const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+  try {
+    // 'print' and onContinue for the same reasons as renderPage: no requestAnimationFrame, and the
+    // page stays responsive while thumbnails draw.
+    const task = page.render({ canvas, viewport, intent: 'print' });
+    task.onContinue = (next: () => void) => void yieldToMain().then(next);
+    await task.promise;
+    page.cleanup();
+    return await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error('Could not encode the page image'))),
+        'image/jpeg',
+        0.82,
+      ),
+    );
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0; // release the bitmap now
+  }
+}
+
 /** Rows read and converted per step; a 300 dpi letter page is about 13 steps of a few ms each. */
 const BAND_ROWS = 256;
 
