@@ -100,11 +100,11 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `open.ts`                   | Opening a PDF: pdf-lib (editable copy, `OcrError`s) and pdf.js (render copy). Pipeline and preview share it |
 | `preview.ts`, `sample.ts`   | `openPreview()`: page count, page images, and chosen pages cut into a small PDF to try (ADR 14)             |
 | `prepare.ts`, `download.ts` | Engine scripts and models with byte progress; one shared transfer per URL (preload and job can share)       |
-| `engine/tesseract.ts`       | Everything Tesseract-specific: core build choice, workers, PSM 3, recognise. No interface (ADR 1)           |
+| `engine/tesseract.ts`       | Everything Tesseract-specific: core build choice, workers, PSM 3, deskew, recognise. No interface (ADR 1)   |
 | `render.ts`                 | pdf.js page -> RGB image at 300 dpi; injected canvas factory; yields to the browser every ~15 ms            |
 | `classify.ts`               | Does the page already have real text? (>= 50 visible glyphs and < 50% image coverage, ADR 12)               |
 | `strip/`                    | Content-stream tokenizer that removes invisible (render mode 3) text, including inside Form XObjects        |
-| `graft.ts`                  | Places a text layer on a page, handling crop boxes and `/Rotate` 0/90/180/270                               |
+| `graft.ts`                  | Places a text layer on a page: crop boxes, `/Rotate` 0/90/180/270, deskewed layers (ADR 6)                  |
 | `compact.ts`                | One shared glyph-less font for all layers; removes unreachable objects before saving                        |
 | `store.ts`                  | IndexedDB page results for resume (ADR 4); `PIPELINE_VERSION`                                               |
 | `langs/`                    | `catalog.ts` (`LANGUAGES`, `BUNDLED_LANGUAGES`), `manifest.json` (commit + SHA-256s), verified loader       |

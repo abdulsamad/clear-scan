@@ -2,7 +2,7 @@
 // page, text totals). Computed and drawn entirely in the page; nothing here is sent anywhere.
 
 import type { OcrResult } from '@clearscan/core';
-import { formatDuration, formatSize, plural } from './format';
+import { formatDuration, formatSize, formatTilt, plural } from './format';
 
 /** Pages below this mean word confidence are worth a manual check. */
 export const LOW_CONFIDENCE = 60;
@@ -18,6 +18,8 @@ export interface PagePoint {
   kind: PageKind;
   /** Mean word confidence 0-100 for read and low pages, otherwise null. */
   confidence: number | null;
+  /** Degrees the page's text was tilted and straightened for reading; 0 if it was read as is. */
+  skew: number;
 }
 
 export interface Summary {
@@ -28,6 +30,8 @@ export interface Summary {
   read: number;
   blank: number;
   kept: number;
+  /** Pages whose text was tilted and read from a straightened copy. */
+  straightened: number;
   restored: number;
   elapsedMs: number;
   /** Work time over the pages processed in this run (not restored ones); null if all were restored. */
@@ -57,10 +61,11 @@ export function summarize(
 ): Summary {
   const series: PagePoint[] = result.pages.map((page, i) => {
     const hasText = Boolean(page.text.trim());
-    if (!page.ocr) return { page: i + 1, kind: 'kept', confidence: null };
-    if (!hasText || page.confidence === null) return { page: i + 1, kind: 'blank', confidence: null };
+    if (!page.ocr) return { page: i + 1, kind: 'kept', confidence: null, skew: 0 };
+    if (!hasText || page.confidence === null)
+      return { page: i + 1, kind: 'blank', confidence: null, skew: 0 };
     const kind = page.confidence < LOW_CONFIDENCE ? 'low' : 'read';
-    return { page: i + 1, kind, confidence: page.confidence };
+    return { page: i + 1, kind, confidence: page.confidence, skew: page.skew };
   });
   const scored = series.filter((p) => p.confidence !== null);
   const count = (kind: PageKind) => series.filter((p) => p.kind === kind).length;
@@ -78,6 +83,7 @@ export function summarize(
     read: count('read') + count('low'),
     blank: count('blank'),
     kept: count('kept'),
+    straightened: series.filter((p) => p.skew !== 0).length,
     restored: result.restoredPages,
     elapsedMs: context.elapsedMs,
     secondsPerPage: processed > 0 ? context.workMs / 1000 / processed : null,
@@ -102,6 +108,8 @@ export interface Bar {
   confidence: number | null;
   /** How many of its pages are of each kind (a grouped bar can mix them). */
   counts: Record<PageKind, number>;
+  /** How many of its pages were tilted and read straightened. */
+  tilted: number;
 }
 
 /** One bar per page, or neighbouring pages grouped evenly so there are at most `maxBars`. */
@@ -126,6 +134,7 @@ export function chartBars(series: readonly PagePoint[], maxBars = MAX_BARS): Bar
         blank: group.filter((p) => p.kind === 'blank').length,
         kept: group.filter((p) => p.kind === 'kept').length,
       },
+      tilted: group.filter((p) => p.skew !== 0).length,
     });
   }
   return bars;
@@ -232,12 +241,13 @@ const KIND_LABEL: Record<PageKind, string> = {
 /** With neighbouring pages grouped into one bar, a low bar's height is the group's average. */
 const GROUPED_LOW_LABEL = `Includes a page below ${LOW_CONFIDENCE}%`;
 
-function describeBar(bar: Bar): string {
+function describeBar(bar: Bar, series: readonly PagePoint[]): string {
   if (bar.from === bar.to) {
     const page = `Page ${bar.from}`;
     if (bar.kind === 'kept') return `${page}: already had real text, kept as is`;
     if (bar.confidence === null) return `${page}: no text found`;
-    return `${page}: ${percent(bar.confidence)} confidence`;
+    const skew = series[bar.from - 1]?.skew ?? 0;
+    return `${page}: ${percent(bar.confidence)} confidence${skew ? `, ${formatTilt(skew)}` : ''}`;
   }
   // A group of pages: its average, and any pages in it that the bar's colour doesn't show.
   const { low, blank, kept } = bar.counts;
@@ -246,6 +256,7 @@ function describeBar(bar: Bar): string {
     low ? `${low} below ${LOW_CONFIDENCE}%` : '',
     blank ? `${blank} with no text` : '',
     kept ? `${kept} kept as is` : '',
+    bar.tilted ? `${bar.tilted} tilted` : '',
   ].filter(Boolean);
   return `Pages ${bar.from}-${bar.to}: ${parts.join(', ')}`;
 }
@@ -291,13 +302,13 @@ function confidenceChart(summary: Summary): HTMLElement {
     }
     active = index;
     plot.children[index]?.classList.add('active');
-    readout.textContent = describeBar(bar);
+    readout.textContent = describeBar(bar, summary.series);
     chart.setAttribute('aria-valuenow', String(index + 1));
-    chart.setAttribute('aria-valuetext', describeBar(bar));
+    chart.setAttribute('aria-valuetext', describeBar(bar, summary.series));
   };
   // The slider rests on the first bar; the readout shows the hint until someone points or focuses.
   chart.setAttribute('aria-valuenow', '1');
-  if (bars[0]) chart.setAttribute('aria-valuetext', describeBar(bars[0]));
+  if (bars[0]) chart.setAttribute('aria-valuetext', describeBar(bars[0], summary.series));
   plot.addEventListener('pointermove', (event) => {
     const rect = plot.getBoundingClientRect();
     const index = Math.floor(((event.clientX - rect.left) / rect.width) * bars.length);
@@ -357,6 +368,8 @@ function textTotals(summary: Summary): HTMLElement {
   add('Characters', summary.characters.toLocaleString());
   add('Languages', summary.languages.join(', '));
   add('Pages read with OCR', summary.read.toLocaleString());
+  // Only the copy Tesseract reads is straightened; the pages in the file stay exactly as scanned.
+  if (summary.straightened) add('Tilted, read straightened', summary.straightened.toLocaleString());
   if (summary.kept) add('Kept as is (real text)', summary.kept.toLocaleString());
   if (summary.blank) add('No text found', summary.blank.toLocaleString());
   if (summary.restored) add('Restored from an earlier run', summary.restored.toLocaleString());

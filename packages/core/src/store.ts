@@ -7,7 +7,7 @@
 import type { PageResult } from './pipeline';
 
 /** Bump when a change to the pipeline would make previously saved page results differ. */
-export const PIPELINE_VERSION = 1;
+export const PIPELINE_VERSION = 2; // 2: deskew (ADR 6) - pages carry `skew`, layers differ
 /** Saved results nobody came back for are deleted after this long. */
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 /** Brand-neutral database name, so a rename never orphans saved work. */

@@ -28,6 +28,9 @@ so the document looks exactly like the original.
   skipped if your browser sends Global Privacy Control. See [ADR 13](docs/adr/0013-anonymous-usage-counter.md).
 - **Same quality as desktop OCR** - it does what `ocrmypdf --redo-ocr --oversample 300` does, with the
   same Tesseract engine and models ([measured](BENCHMARK.md)).
+- **Crooked scans read straight** - a page tilted by a few degrees (benchmarked up to 3) is read from a
+  straightened copy, and its text layer is turned back to sit exactly on the tilted words. The page
+  itself stays as scanned (`ocrmypdf --redo-ocr` can't deskew without rewriting the page image).
 - **123 languages** - 25 widely used ones are hosted on the site; any other `tessdata_fast` language is
   downloaded once on first use, fingerprint-checked and cached. Mix up to 4 per document.
 - **Big files** - tested on a 1,244-page, 116 MB scanned journal.
@@ -55,13 +58,14 @@ For each page:
 1. **Render** the page at 300 dpi with [PDF.js](https://github.com/mozilla/pdf.js)
    (including JPEG 2000 and JBIG2 scans, via its WebAssembly decoders).
 2. **Recognise** it with [Tesseract.js](https://github.com/naptha/tesseract.js) - Tesseract's LSTM
-   engine compiled to WebAssembly, running in several Web Workers in parallel.
+   engine compiled to WebAssembly, running in several Web Workers in parallel. If the text is tilted
+   (0.3 degrees or more), Tesseract reads a straightened copy of the image.
 3. **Get Tesseract's own text-only PDF layer** for the page (the same renderer the Tesseract CLI uses),
    so word positions, spacing and line order match what desktop tools produce.
 4. **Strip the old invisible text** (text render mode 3) from the original page's content streams,
    including inside Form XObjects. Visible content is left alone.
-5. **Overlay the new layer** with [pdf-lib](https://github.com/Hopding/pdf-lib), handling crop boxes and
-   rotated pages (90/180/270).
+5. **Overlay the new layer** with [pdf-lib](https://github.com/Hopding/pdf-lib), handling crop boxes,
+   rotated pages (90/180/270) and tilted pages (the layer is turned back by the measured tilt).
 
 The pipeline lives in [`packages/core`](packages/core/src/pipeline.ts) (no UI, reusable); the website is
 [`apps/web`](apps/web). Recognition and assembly are separate phases, so results can be stored and resumed.
@@ -75,11 +79,12 @@ real pages of an 1827 book with human-validated transcriptions. Character error 
 
 |                                        | ClearScan                     | Native `tesseract` CLI, same images and models |
 | -------------------------------------- | ----------------------------- | ---------------------------------------------- |
-| Typical 200 dpi office scan            | 2.16%                         | 2.15%                                          |
-| Real 1827 book scan                    | 0.85%                         | 0.83%                                          |
+| Typical 200 dpi office scan            | 2.16%                         | 2.11%                                          |
+| Crooked scan (up to 3 degrees)         | 2.32%                         | 13.99% (the CLI doesn't deskew)                |
+| Real 1827 book scan                    | 0.85%                         | 0.80%                                          |
 | Two-column layout                      | 2.51%                         | 2.53%                                          |
-| French / German / Spanish / Portuguese | 1.64% / 1.25% / 1.54% / 1.74% | 1.66% / 1.26% / 1.59% / 1.69%                  |
-| All 383 pages                          | 4.43%                         | 4.11% (the gap is all skewed scans)            |
+| French / German / Spanish / Portuguese | 1.64% / 1.25% / 1.54% / 1.74% | 1.87% / 1.29% / 1.78% / 1.74%                  |
+| All 383 pages                          | 2.96%                         | 4.17%                                          |
 
 The text you copy out of the output PDF scores the same as the OCR itself, and pages stay
 pixel-identical to the input. Full results, method and how to reproduce: [BENCHMARK.md](BENCHMARK.md).
@@ -98,7 +103,7 @@ hidden or minimized tabs, and the page warns if that happened.
 
 - Benchmarked so far in English, French, German, Spanish and Portuguese; other scripts work but aren't
   measured yet.
-- Skewed scans are the weakest case (see [BENCHMARK.md](BENCHMARK.md)); automatic deskew is planned.
+- Scans tilted by about 5 degrees or more can come back with no text; the benchmark covers up to 3.
 - Password-protected / encrypted PDFs aren't supported.
 - Phones will struggle with large files; use a laptop or desktop.
 

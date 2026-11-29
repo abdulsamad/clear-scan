@@ -42,13 +42,14 @@ window.spike = {
     if (!worker) throw new Error('no worker');
     // A dense page (the cover is nearly empty) so the layer size is realistic.
     const { image, dpi } = await renderPage(source, Math.min(300, source.numPages), createCanvas);
-    const { layerPdf } = await recognize(worker, image, dpi);
+    const { layerPdf, skew } = await recognize(worker, image, dpi);
     await worker.terminate();
     mark('oneLayerReady');
 
     const forms = new Map();
     const layers = [];
-    for (let i = 0; i < output.getPageCount(); i++) layers.push(await graftLayer(output, i, layerPdf, forms));
+    for (let i = 0; i < output.getPageCount(); i++)
+      layers.push(await graftLayer(output, i, layerPdf, skew, forms));
     mark('grafted');
     shareIdenticalFonts(output, layers);
     removeUnreachableObjects(output);

@@ -25,6 +25,8 @@ export interface FixturePage {
   lines: string[];
   /** /Rotate value; the image is drawn so the page still displays upright. */
   rotate?: 0 | 90 | 180 | 270;
+  /** Tilt of the text in degrees, counter-clockwise around the page centre (a crooked scan). */
+  skew?: number;
 }
 
 /** Wrong text the old, bad OCR layer contains. It must be gone from the output. */
@@ -33,26 +35,38 @@ export const OLD_FORM_TEXT = 'Qzx0ldGarbageFormLayer';
 
 const PAGE = { width: 612, height: 792 };
 
-/** Rasterise lines of text in the browser and return PNG bytes (200 dpi, black on white). */
-async function renderTextImage(page: Page, lines: string[]): Promise<Uint8Array> {
-  const base64 = await page.evaluate(async (textLines) => {
-    const scale = 200 / 72;
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.round(612 * scale);
-    canvas.height = Math.round(792 * scale);
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('no 2d context');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#000';
-    ctx.font = `${Math.round(16 * scale)}px Georgia, "Times New Roman", serif`;
-    for (const [i, line] of textLines.entries()) ctx.fillText(line, 72 * scale, (100 + i * 32) * scale);
-    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b as Blob), 'image/png'));
-    const bytes = new Uint8Array(await blob.arrayBuffer());
-    let binary = '';
-    for (const b of bytes) binary += String.fromCharCode(b);
-    return btoa(binary);
-  }, lines);
+/**
+ * Rasterise lines of text in the browser and return PNG bytes (200 dpi, black on white). Line i's
+ * baseline starts at (72, 100 + 32 i) points from the top-left, before any `skew` turns it.
+ */
+async function renderTextImage(page: Page, lines: string[], skew = 0): Promise<Uint8Array> {
+  const base64 = await page.evaluate(
+    async ([textLines, skewDeg]) => {
+      const scale = 200 / 72;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(612 * scale);
+      canvas.height = Math.round(792 * scale);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('no 2d context');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      // Canvas y points down, so a negative angle turns the text counter-clockwise as displayed.
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate((-skewDeg * Math.PI) / 180);
+      ctx.translate(-canvas.width / 2, -canvas.height / 2);
+      ctx.fillStyle = '#000';
+      ctx.font = `${Math.round(16 * scale)}px Georgia, "Times New Roman", serif`;
+      for (const [i, line] of textLines.entries()) ctx.fillText(line, 72 * scale, (100 + i * 32) * scale);
+      const blob = await new Promise<Blob>((resolve) =>
+        canvas.toBlob((b) => resolve(b as Blob), 'image/png'),
+      );
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let binary = '';
+      for (const b of bytes) binary += String.fromCharCode(b);
+      return btoa(binary);
+    },
+    [lines, skew] as const,
+  );
   return Uint8Array.from(Buffer.from(base64, 'base64'));
 }
 
@@ -88,10 +102,10 @@ export async function makeScannedPdf(browserPage: Page, pages: FixturePage[]): P
     const page = doc.addPage(quarter ? [PAGE.height, PAGE.width] : [PAGE.width, PAGE.height]);
     page.setRotation(degrees(rotate));
     // Pages with the same text share one rendered image (keeps big fixtures quick to build).
-    const key = spec.lines.join('\n');
+    const key = `${spec.skew ?? 0}\n${spec.lines.join('\n')}`;
     let image = images.get(key);
     if (!image) {
-      image = await doc.embedPng(await renderTextImage(browserPage, spec.lines));
+      image = await doc.embedPng(await renderTextImage(browserPage, spec.lines, spec.skew));
       images.set(key, image);
     }
     // Pre-rotate the content counter-clockwise so the viewer's clockwise /Rotate shows it upright.

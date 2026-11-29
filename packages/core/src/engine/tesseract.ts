@@ -14,6 +14,12 @@ export interface Recognition {
   layerPdf: Uint8Array;
   /** Mean word confidence, 0-100. */
   confidence: number;
+  /**
+   * How far the page's text is tilted, in degrees counter-clockwise. Tesseract read a straightened
+   * copy of the image and built `layerPdf` against it, so the layer must be turned back by this much
+   * (around its centre) to line up with the page. 0 when the tilt is under ~0.3 degrees: read as is.
+   */
+  skew: number;
 }
 
 export type TesseractWorker = Tesseract.Worker;
@@ -84,11 +90,20 @@ export function startWorkers(
 export async function recognize(worker: TesseractWorker, image: Blob, dpi: number): Promise<Recognition> {
   // Tell Tesseract the real resolution: it sizes the text layer and tunes layout analysis by it.
   await worker.setParameters({ user_defined_dpi: String(dpi) });
-  const { data } = await worker.recognize(image, { pdfTextOnly: true }, { text: true, pdf: true });
+  // Deskew (ADR 6): Tesseract measures the text's tilt during layout analysis and, from ~0.3 degrees
+  // up, reads a copy of the image rotated straight (same size, around its centre). Only that copy is
+  // turned; the page image in the PDF never is. Straight pages cost nothing extra: the layout found
+  // while measuring is reused.
+  const { data } = await worker.recognize(
+    image,
+    { pdfTextOnly: true, rotateAuto: true },
+    { text: true, pdf: true },
+  );
   if (!data.pdf) throw new Error('Tesseract returned no text layer');
   return {
     text: data.text ?? '',
     layerPdf: new Uint8Array(data.pdf),
     confidence: data.confidence ?? 0,
+    skew: ((data.rotateRadians ?? 0) * 180) / Math.PI,
   };
 }

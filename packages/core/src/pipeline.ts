@@ -65,6 +65,8 @@ export interface PageResult {
   layerPdf: Uint8Array | null;
   /** Mean word confidence 0-100; `null` for pages that were not OCR'd. */
   confidence: number | null;
+  /** Degrees counter-clockwise the page's text was tilted and straightened for reading; 0 if not. */
+  skew: number;
 }
 
 export interface OcrResult {
@@ -72,7 +74,7 @@ export interface OcrResult {
   pdf: Uint8Array;
   /** All page texts, separated by form feeds (like `ocrmypdf --sidecar`). */
   text: string;
-  pages: { text: string; confidence: number | null; ocr: boolean }[];
+  pages: { text: string; confidence: number | null; ocr: boolean; skew: number }[];
   /** OCR'd pages on which no text was found. */
   emptyPages: number;
   /** Pages that already had real text and were left exactly as they were. */
@@ -198,7 +200,7 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
           if (hasRealText(await unlessAborted(analysePage(page)))) {
             // Born-digital page: its text is already real. Keep the page exactly as it is.
             const text = await unlessAborted(existingText(page));
-            await finish({ index, text, layerPdf: null, confidence: null });
+            await finish({ index, text, layerPdf: null, confidence: null, skew: 0 });
             continue;
           }
         }
@@ -223,7 +225,7 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
   const layers = [];
   for (const [i, page] of results.entries()) {
     throwIfAborted();
-    if (page.layerPdf) layers.push(await graftLayer(output, page.index, page.layerPdf, forms));
+    if (page.layerPdf) layers.push(await graftLayer(output, page.index, page.layerPdf, page.skew, forms));
     onProgress({ stage: 'assembling', done: i + 1, total });
   }
 
@@ -235,10 +237,11 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
   const pdf = await output.save({ useObjectStreams: false });
   // Cancelled while saving: never hand back a result the user asked to discard.
   throwIfAborted();
-  const pages = results.map(({ text, confidence, layerPdf }) => ({
+  const pages = results.map(({ text, confidence, layerPdf, skew }) => ({
     text,
     confidence,
     ocr: layerPdf !== null,
+    skew,
   }));
   return {
     pdf,
