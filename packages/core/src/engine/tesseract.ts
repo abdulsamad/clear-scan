@@ -87,15 +87,22 @@ export function startWorkers(
   );
 }
 
-export async function recognize(worker: TesseractWorker, image: Blob, dpi: number): Promise<Recognition> {
+/** `image`: encoded image bytes, e.g. the PPM from `renderPage`. */
+export async function recognize(
+  worker: TesseractWorker,
+  image: ArrayBuffer,
+  dpi: number,
+): Promise<Recognition> {
   // Tell Tesseract the real resolution: it sizes the text layer and tunes layout analysis by it.
   await worker.setParameters({ user_defined_dpi: String(dpi) });
   // Deskew (ADR 6): Tesseract measures the text's tilt during layout analysis and, from ~0.3 degrees
   // up, reads a copy of the image rotated straight (same size, around its centre). Only that copy is
   // turned; the page image in the PDF never is. Straight pages cost nothing extra: the layout found
   // while measuring is reused.
+  // Tesseract.js wraps an ArrayBuffer as is (its typings omit it), then copies it to its worker.
+  // A Blob it would first read back with FileReader, which fails in WebKit for very large pages.
   const { data } = await worker.recognize(
-    image,
+    image as unknown as Tesseract.ImageLike,
     { pdfTextOnly: true, rotateAuto: true },
     { text: true, pdf: true },
   );

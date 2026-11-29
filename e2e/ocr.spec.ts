@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, type Page, test } from '@playwright/test';
+import { PDFDocument } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import brand from '../brand.json' with { type: 'json' };
 import { convert, type FixturePage, makeScannedPdf, OLD_FORM_TEXT, OLD_PAGE_TEXT } from './fixtures';
@@ -183,4 +184,24 @@ test('cancel stops a running job', async ({ page }) => {
   await page.getByRole('button', { name: 'Cancel' }).click({ timeout: 15_000 });
   await expect(page.locator('.job.cancelled')).toContainText('Cancelled', { timeout: 30_000 });
   await expect(page.getByRole('link', { name: /searchable pdf/i })).toHaveCount(0);
+});
+
+test('reads a page too large to render at 300 dpi (about A1)', async ({ page }) => {
+  // Rendering is capped at 50 megapixels, a ~150 MB image here. Handed to Tesseract.js as a Blob,
+  // WebKit could not read it back ("File could not be read! Code=0").
+  await page.goto('/');
+  const doc = await PDFDocument.load(await makeScannedPdf(page, PAGES.slice(0, 1)));
+  doc.getPage(0).scale(2.75, 2.75); // 1683 x 2178 points
+  await page.setInputFiles('#file', {
+    name: 'poster.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from(await doc.save()),
+  });
+  await convert(page);
+  const finished = page.locator('.job.done, .job.error');
+  await expect(finished).toHaveCount(1, { timeout: 120_000 });
+  await expect(finished).toContainText('Done - 1 page');
+  const [text] = await pageTexts(await download(page, /searchable pdf/i));
+  expect(text).toContain('quick brown fox');
+  expect(text).toContain('4815162342');
 });
