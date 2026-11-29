@@ -69,8 +69,8 @@ describe('graftLayer on pages that share resources', () => {
       const doc = await scannedDoc(sharing);
       const forms: FormMemo = new Map();
       // Assembly grafts page after page: cleaning page 2 must not strip page 1's new layer.
-      const first = await graftLayer(doc, 0, await layerPdf('Alpha'), 0, forms);
-      const second = await graftLayer(doc, 1, await layerPdf('Bravo'), 0, forms);
+      const first = await graftLayer(doc, doc.getPage(0), await layerPdf('Alpha'), 0, forms);
+      const second = await graftLayer(doc, doc.getPage(1), await layerPdf('Bravo'), 0, forms);
 
       expect(text(doc, first)).toContain('(Alpha) Tj');
       expect(text(doc, second)).toContain('(Bravo) Tj');
@@ -193,7 +193,7 @@ describe('graftLayer next to pages kept as is', () => {
   ])('leaves a form shared with a kept page untouched when pages use %s', async (sharing) => {
     const { doc, footer } = await keptAndScannedDoc(sharing);
     const kept = pageGraph(doc, 0);
-    await graftLayer(doc, 1, await layerPdf('Bravo'), 0, new Map());
+    await graftLayer(doc, doc.getPage(1), await layerPdf('Bravo'), 0, new Map());
 
     // The kept page and everything it draws are exactly as they were.
     expect(pageGraph(doc, 0)).toBe(kept);
@@ -214,8 +214,8 @@ describe('graftLayer next to pages kept as is', () => {
   it('makes one cleaned copy for all scanned pages, and drops the original once no page draws it', async () => {
     const { doc, footer } = await keptAndScannedDoc('one Resources object');
     const forms: FormMemo = new Map();
-    await graftLayer(doc, 0, await layerPdf('Alpha'), 0, forms);
-    await graftLayer(doc, 1, await layerPdf('Bravo'), 0, forms);
+    await graftLayer(doc, doc.getPage(0), await layerPdf('Alpha'), 0, forms);
+    await graftLayer(doc, doc.getPage(1), await layerPdf('Bravo'), 0, forms);
 
     const cleaned = formOf(doc, 0, 'Ft');
     expect(cleaned).not.toBe(footer);
@@ -232,7 +232,7 @@ describe('graftLayer next to pages kept as is', () => {
     const shared = doc.context.register(contents);
     for (const page of doc.getPages()) page.node.set(PDFName.of('Contents'), shared);
     const kept = pageGraph(doc, 0);
-    await graftLayer(doc, 1, await layerPdf('Bravo'), 0, new Map());
+    await graftLayer(doc, doc.getPage(1), await layerPdf('Bravo'), 0, new Map());
 
     expect(pageGraph(doc, 0)).toBe(kept);
     expect(contents.size()).toBe(1);

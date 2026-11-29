@@ -20,13 +20,18 @@ const XOBJECT = PDFName.of('XObject');
 const OC_PROPERTIES = PDFName.of('OCProperties');
 
 /**
- * A new PDF holding only the given pages (0-based, in the order given), so OCR can be tried on a
- * few pages through the unchanged pipeline. Pages look exactly as they do in the source, old text
- * layer included; what is left out is only what they can't show: images that only other pages
- * draw, and annotation links to other pages. The source document is not modified.
+ * A new PDF holding only the given pages (0-based indices into `pages`, the document's pages from
+ * `pageList`, in the order given), so OCR can be tried on a few pages through the unchanged
+ * pipeline. Pages look exactly as they do in the source, old text layer included; what is left out
+ * is only what they can't show: images that only other pages draw, and annotation links to other
+ * pages. The source document is not modified.
  */
-export async function extractPages(source: PDFDocument, indices: readonly number[]): Promise<Uint8Array> {
-  const count = source.getPageCount();
+export async function extractPages(
+  source: PDFDocument,
+  pages: readonly PDFPage[],
+  indices: readonly number[],
+): Promise<Uint8Array> {
+  const count = pages.length;
   for (const index of indices) {
     if (!Number.isInteger(index) || index < 0 || index >= count)
       throw new RangeError(`Page index ${index} is outside this ${count}-page PDF`);
@@ -35,7 +40,7 @@ export async function extractPages(source: PDFDocument, indices: readonly number
   // As pdf-lib's copyPages does, but each page is first narrowed to what it shows.
   const copier = PDFObjectCopier.for(source.context, sample.context);
   for (const index of indices) {
-    const page = copier.copy(forSample(source, source.getPage(index).node));
+    const page = copier.copy(forSample(source, (pages[index] as PDFPage).node));
     registerAnnotations(sample, page);
     sample.addPage(PDFPage.of(page, sample.context.register(page), sample));
   }

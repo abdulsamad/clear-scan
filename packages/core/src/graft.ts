@@ -6,6 +6,7 @@ import {
   PDFName,
   PDFNumber,
   type PDFObject,
+  type PDFPage,
   type PDFPageLeaf,
   type PDFRef,
 } from 'pdf-lib';
@@ -136,24 +137,24 @@ function uprightPlacement(cropBox: Box, pageRotation: number): Placement {
 
 /**
  * Replace a page's old hidden text with a new text-only layer (a one-page PDF from Tesseract),
- * read from a copy of the page straightened by `skew` degrees (0: read as is).
+ * read from a copy of the page straightened by `skew` degrees (0: read as is). `page` is from
+ * `pageList`, never looked up by number in pdf-lib (see pages.ts).
  * Returns the layer's Form XObject, so identical fonts across layers can be shared afterwards.
  */
 export async function graftLayer(
   doc: PDFDocument,
-  pageIndex: number,
+  page: PDFPage,
   layerPdf: Uint8Array,
   skew: number,
   forms: FormMemo,
 ): Promise<PDFRef> {
-  const page = doc.getPage(pageIndex);
   // Own first: cleaning repoints this page's /XObject entries at cleaned copies of its forms, and
   // nothing done to this page may reach a page it shares objects with (a page kept as is above all).
   ownXObjects(doc, page.node);
   ownContents(page.node);
   cleanPage(doc, page.node, forms);
   const [layer] = await doc.embedPdf(layerPdf);
-  if (!layer) throw new Error(`Text layer for page ${pageIndex + 1} is empty`);
+  if (!layer) throw new Error('Text layer is empty');
   await layer.embed();
   const { view, rotation } = displayedPage(page.node);
   const { rotate, ...box } = layerPlacement(view, rotation, skew);

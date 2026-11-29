@@ -1,3 +1,4 @@
+import type { PDFPage } from 'pdf-lib';
 import {
   defaultWorkerCount,
   recognize,
@@ -10,6 +11,7 @@ import { analysePage, existingText, hasRealText } from './classify';
 import { removeUnreachableObjects, saveCompact, shareIdenticalFonts } from './compact';
 import { graftLayer } from './graft';
 import { openForEditing, openForRendering } from './open';
+import { pageList } from './pages';
 import { type FormMemo, prepareForms } from './strip/page';
 import { DEFAULT_LANGUAGES } from './langs/catalog';
 import { modelHash } from './langs/models';
@@ -142,13 +144,17 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
   const unlessAborted = <T>(promise: Promise<T>) => raceAbort(promise, signal);
 
   const results: PageResult[] = [];
+  let pageObjects: PDFPage[] = [];
   let total = 0;
   let restoredPages = 0;
   let job: string | null = null;
   let store: PageStore | null = null;
   try {
     const source = await loadingTask.promise;
-    total = source.numPages;
+    // The pages pdf.js reads, matched to pdf-lib's copy by object: grafting by page number puts text
+    // on the wrong page, or fails, when the two read a damaged page tree differently (ADR 20).
+    pageObjects = await unlessAborted(pageList(source, output));
+    total = pageObjects.length;
     throwIfAborted();
 
     // Resume: reuse results an interrupted run of this exact job saved (same file, models, options).
@@ -223,16 +229,25 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
 
   // Phase 2: assembly.
   const forms: FormMemo = new Map();
-  // Before any page changes: how the document draws its forms (ADR 18).
-  const leaves = output.getPages().map((page) => page.node);
-  const ocrLeaves = results.flatMap((page) =>
-    page.layerPdf && leaves[page.index] ? [leaves[page.index]!] : [],
-  );
+  // Before any page changes: how the document draws its forms (ADR 18). The pages are pageList's
+  // leaves, the very objects grafted below; a page object listed twice is one leaf (ADR 20).
+  const leaves = [...new Set(pageObjects.map((page) => page.node))];
+  const ocrLeaves = [
+    ...new Set(
+      results.flatMap((result) => (result.layerPdf ? [(pageObjects[result.index] as PDFPage).node] : [])),
+    ),
+  ];
   await prepareForms(output, forms, leaves, ocrLeaves, { signal });
   const layers = [];
-  for (const [i, page] of results.entries()) {
+  // A page object listed twice in the page tree is one page: it gets one text layer.
+  const grafted = new Set<PDFPage>();
+  for (const [i, result] of results.entries()) {
     throwIfAborted();
-    if (page.layerPdf) layers.push(await graftLayer(output, page.index, page.layerPdf, page.skew, forms));
+    const page = pageObjects[result.index] as PDFPage;
+    if (result.layerPdf && !grafted.has(page)) {
+      grafted.add(page);
+      layers.push(await graftLayer(output, page, result.layerPdf, result.skew, forms));
+    }
     onProgress({ stage: 'assembling', done: i + 1, total });
   }
 

@@ -397,7 +397,7 @@ describe('inherited invisible text through graftLayer, in pipeline order', () =>
       const memo: FormMemo = new Map();
       const leaves = doc.getPages().map((page) => page.node);
       await prepareForms(doc, memo, leaves, leaves);
-      for (let i = 0; i < 3; i++) await graftLayer(doc, i, await layerPdf(`New${i}`), 0, memo);
+      for (let i = 0; i < 3; i++) await graftLayer(doc, doc.getPage(i), await layerPdf(`New${i}`), 0, memo);
       expect([0, 1, 2].map((i) => drawnText(i).includes(`Hidden${i}`))).toEqual([false, false, false]);
     },
   );
@@ -409,7 +409,7 @@ describe('inherited invisible text through graftLayer, in pipeline order', () =>
       const memo: FormMemo = new Map();
       const leaves = doc.getPages().map((page) => page.node);
       await prepareForms(doc, memo, leaves, [leaves[0]!]);
-      await graftLayer(doc, 0, await layerPdf('New0'), 0, memo);
+      await graftLayer(doc, doc.getPage(0), await layerPdf('New0'), 0, memo);
       // The kept pages still draw their originals.
       expect([0, 1, 2].map((i) => drawnText(i).includes(`Hidden${i}`))).toEqual([false, true, true]);
     },
@@ -466,7 +466,7 @@ describe('inherited invisible text through graftLayer, in pipeline order', () =>
     const memo: FormMemo = new Map();
     const leaves = doc.getPages().map((page) => page.node);
     await prepareForms(doc, memo, leaves, [leaves[0]!]);
-    await graftLayer(doc, 0, await layerPdf('New0'), 0, memo);
+    await graftLayer(doc, doc.getPage(0), await layerPdf('New0'), 0, memo);
     const decode = (ref: PDFObject | undefined) =>
       new TextDecoder().decode(decodeStream(doc.context.lookup(ref)) ?? undefined);
     const onOcrPage = (doc.context.lookup((ocr.node.Resources() as PDFDict).get(XOBJECT)) as PDFDict).get(
@@ -485,7 +485,8 @@ describe('inherited invisible text through graftLayer, in pipeline order', () =>
     const leaves = doc.getPages().map((page) => page.node);
     expect(leaves).toHaveLength(2);
     await prepareForms(doc, memo, leaves, leaves);
-    for (let i = 0; i < leaves.length; i++) await graftLayer(doc, i, await layerPdf(`New${i}`), 0, memo);
+    for (let i = 0; i < leaves.length; i++)
+      await graftLayer(doc, doc.getPage(i), await layerPdf(`New${i}`), 0, memo);
     // ...but G is cleaned too, as a page list built from pdf.js's view would have it.
     const g = doc.context.lookup(PDFRef.of(6, 0)) as PDFPageLeaf;
     const resources = (g.Resources() as PDFDict).clone(doc.context);
