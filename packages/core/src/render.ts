@@ -1,5 +1,6 @@
 import { type PDFDocument, PDFName, PDFNumber, PDFStream } from 'pdf-lib';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
+import type { PixelImage } from './skew';
 
 export const TARGET_DPI = 300;
 /** Keep very large pages under browser canvas limits. */
@@ -162,11 +163,21 @@ async function toPPM(canvas: HTMLCanvasElement): Promise<ArrayBuffer> {
   return out.buffer;
 }
 
+/** The pixels of an image made by `renderPage`, to measure it (ADR 16); null for other bytes. */
+export function renderedPixels(image: ArrayBuffer): PixelImage | null {
+  const bytes = new Uint8Array(image);
+  // The header toPPM writes: "P6\n<width> <height>\n255\n".
+  const header = /^P6\n(\d+) (\d+)\n255\n/.exec(new TextDecoder().decode(bytes.subarray(0, 32)));
+  if (!header) return null;
+  const [text, width, height] = header;
+  return { width: Number(width), height: Number(height), channels: 3, data: bytes.subarray(text.length) };
+}
+
 /**
  * Give the browser a turn (input, paint) before continuing. A MessageChannel round trip rather than
  * setTimeout, which hidden tabs throttle to as little as once a minute.
  */
-function yieldToMain(): Promise<void> {
+export function yieldToMain(): Promise<void> {
   return new Promise((resolve) => {
     const { port1, port2 } = new MessageChannel();
     port1.onmessage = () => {

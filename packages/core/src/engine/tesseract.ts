@@ -1,5 +1,7 @@
 import Tesseract from 'tesseract.js';
 import type { LoadedModel } from '../langs/models';
+import { renderedPixels, yieldToMain } from '../render';
+import { estimateSkew } from '../skew';
 
 export interface TesseractAssets {
   /** tesseract.js worker script (`worker.min.js`). */
@@ -18,6 +20,7 @@ export interface Recognition {
    * How far the page's text is tilted, in degrees counter-clockwise. Tesseract read a straightened
    * copy of the image and built `layerPdf` against it, so the layer must be turned back by this much
    * (around its centre) to line up with the page. 0 when the tilt is under ~0.3 degrees: read as is.
+   * Usually Tesseract's own measurement; for steep tilts it misses, ours (ADR 16).
    */
   skew: number;
 }
@@ -105,6 +108,22 @@ const throwIfStopped = (worker: TesseractWorker) => {
   if (stopped.has(worker)) throw new Error('The OCR worker was stopped');
 };
 
+/**
+ * A page that reads as next to nothing gets a second look (ADR 16): fewer words than this, and the
+ * tilt measured from its pixels is tried.
+ */
+const FEW_WORDS = 3;
+/** Rows sharper than this many times the typical angle's: text lines, not noise or a photo. */
+const MIN_SKEW_CONFIDENCE = 5;
+/** A measured tilt this close to the one Tesseract used would read the same. */
+const MIN_SKEW_DIFFERENCE = 1;
+/**
+ * The second reading is kept only if Tesseract trusts it at least this much (mean word confidence,
+ * the threshold ADR 7 uses; real pages read at 60-93 there). Straightened text reads at 90 or more;
+ * junk read from a photo, texture or drawing would only add invisible words to search and copy.
+ */
+const MIN_RETRY_CONFIDENCE = 50;
+
 /** `image`: encoded image bytes, e.g. the PPM from `renderPage`. */
 export async function recognize(
   worker: TesseractWorker,
@@ -120,11 +139,40 @@ export async function recognize(
   // up, reads a copy of the image rotated straight (same size, around its centre). Only that copy is
   // turned; the page image in the PDF never is. Straight pages cost nothing extra: the layout found
   // while measuring is reused.
-  // Tesseract.js wraps an ArrayBuffer as is (its typings omit it), then copies it to its worker.
-  // A Blob it would first read back with FileReader, which fails in WebKit for very large pages.
+  const first = await read(worker, image, { rotateAuto: true });
+  if (wordCount(first.text) >= FEW_WORDS) return first;
+  // Tesseract finds the tilt from text edges that line up down the page, searching only ~4 degrees
+  // either side of vertical. On steeper pages it finds none, reads the page as straight, and drops
+  // the tilted lines: no text at all (ADR 16). Measure the tilt from the text lines themselves and,
+  // if that finds one Tesseract missed, read a copy turned straight by it. Only near-empty pages
+  // pay for this; on a blank page the measurement finds no ink and stops there.
+  const pixels = renderedPixels(image);
+  const estimate = pixels && (await estimateSkew(pixels, dpi, yieldToMain));
+  if (
+    !estimate ||
+    estimate.confidence < MIN_SKEW_CONFIDENCE ||
+    Math.abs(estimate.degrees - first.skew) < MIN_SKEW_DIFFERENCE
+  ) {
+    return first;
+  }
+  const second = await read(worker, image, { rotateRadians: (estimate.degrees * Math.PI) / 180 });
+  const better = wordCount(second.text) > wordCount(first.text) && second.confidence >= MIN_RETRY_CONFIDENCE;
+  return better ? second : first;
+}
+
+async function read(
+  worker: TesseractWorker,
+  image: ArrayBuffer,
+  rotation: { rotateAuto: true } | { rotateRadians: number },
+): Promise<Recognition> {
+  // The worker may have been stopped while this page waited (e.g. while its tilt was measured).
+  throwIfStopped(worker);
+  // Tesseract.js wraps an ArrayBuffer as is (its typings omit it), then copies it to its worker, so
+  // the same bytes can be read again. A Blob it would first read back with FileReader, which fails in
+  // WebKit for very large pages.
   const { data } = await worker.recognize(
     image as unknown as Tesseract.ImageLike,
-    { pdfTextOnly: true, rotateAuto: true },
+    { pdfTextOnly: true, ...rotation },
     { text: true, pdf: true },
   );
   if (!data.pdf) throw new Error('Tesseract returned no text layer');
@@ -132,6 +180,9 @@ export async function recognize(
     text: data.text ?? '',
     layerPdf: new Uint8Array(data.pdf),
     confidence: data.confidence ?? 0,
+    // The angle the copy Tesseract read was turned by: its own measurement, or the one passed in.
     skew: ((data.rotateRadians ?? 0) * 180) / Math.PI,
   };
 }
+
+const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;

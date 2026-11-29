@@ -72,6 +72,12 @@ The native Tesseract CLI, which does not deskew, scores 13.99% on `skewed` (BENC
 Placement: words on pages tilted +3 and -2 deg land within 3 pt of where they were drawn, at the tilt
 angle (`e2e/ocr.spec.ts`). Without turning the layer back they are 15.7 pt off.
 
+Steeper tilts ([ADR 16](0016-steep-tilt.md), 2026-11-30): pages Tesseract reads as empty because it
+missed the tilt are measured from their pixels and read again. QA pages tilted -15 to +15 deg, which
+came back empty from about 5 deg up, all read in full, with the layer at the tilt angle. The benchmark
+is unchanged (quick set: every category identical to two decimals; no benchmark page reads as empty,
+so none takes the new path).
+
 Speed, back-to-back runs with the order alternated: straight pages are unchanged (all straight categories
 together within 2.5%, inside run-to-run noise; the line finding done to measure the tilt is reused).
 Tilted pages take about a third longer (`skewed`: 59 -> 44 pages per minute) for the second layout pass
@@ -82,9 +88,10 @@ on the straightened copy.
 - The straightened copy is rotated around the image centre without growing, so its corners are cut
   off. On a tilted scan those corners are scanner background outside the turned paper, so no text is
   lost in practice; text pressed right into a page corner could be.
-- Steeper tilts are not solved. In outside testing, pages tilted -5 and +8 deg came back with no text
-  in the app whether deskew was on or off. Ghostscript renders of the same -5 deg page read fine with
-  and without deskew, so the cause is not deskew itself; it is not yet explained. The README claims
-  only what the benchmark covers (up to 3 deg).
+- Tesseract measures the tilt only up to about 4 deg reliably: its layout analysis finds it from text
+  edges aligned down the page and searches only about 4 deg either side of vertical. Beyond that a page
+  often reads as completely empty, deskew on or off (in outside testing, -5 and +8 deg pages did).
+  Such pages are now measured from their pixels and read again straightened
+  ([ADR 16](0016-steep-tilt.md)).
 - `ocrmypdf --redo-ocr` refuses `--deskew`, because its deskew rewrites the page image. ClearScan deskews
   in the equivalent mode without touching the page.
