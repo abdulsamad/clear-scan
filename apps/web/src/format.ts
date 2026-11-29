@@ -12,3 +12,12 @@ export function formatDuration(ms: number): string {
 }
 
 export const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+
+/** A short list of page numbers: "3, 7 and 12", or "3, 7, 12, 19, 20 and 4 more". */
+export function pageList(pages: readonly number[], shown = 5): string {
+  const head = pages.slice(0, shown).map((n) => n.toLocaleString());
+  const rest = pages.length - head.length;
+  if (rest > 0) return `${head.join(', ')} and ${rest} more`;
+  if (head.length < 2) return head.join('');
+  return `${head.slice(0, -1).join(', ')} and ${head.at(-1)}`;
+}

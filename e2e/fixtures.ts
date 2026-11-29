@@ -105,6 +105,14 @@ export async function makeScannedPdf(browserPage: Page, pages: FixturePage[]): P
   return doc.save();
 }
 
+/**
+ * Start converting the file just dropped. A dropped file waits on a review card (where a few pages
+ * can be tried first) until the visitor converts it.
+ */
+export async function convert(page: Page): Promise<void> {
+  await page.locator('.job.ready .convert').click();
+}
+
 /** Append a born-digital page: real, visible text drawn with a font (nothing to OCR). */
 export async function addDigitalPage(pdf: Uint8Array, lines: string[]): Promise<Uint8Array> {
   const doc = await PDFDocument.load(pdf);

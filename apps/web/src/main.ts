@@ -2,10 +2,14 @@ import './styles/tokens.css';
 import './styles/base.css';
 import './styles/components.css';
 
-import type { OcrProgress, OcrResult } from '@clearscan/core';
+import type { OcrProgress, OcrResult, PdfPreview } from '@clearscan/core';
 import { assets, createCanvas } from './assets';
-import { formatDuration, formatSize, plural } from './format';
-import { initLanguagePicker, selectedLanguages } from './languages';
+import { downloadLink } from './download';
+import { formatDuration, formatSize, pageList, plural } from './format';
+import { initLanguagePicker, languageName, selectedLanguages } from './languages';
+// Loaded with the pipeline once a file arrives, so the page itself stays small.
+import type { Review } from './review';
+import type { Summary } from './summary';
 import { countJob } from './usage';
 
 interface Job {
@@ -17,6 +21,10 @@ interface Job {
   bar: HTMLProgressElement;
   actions: HTMLElement;
   cancelButton: HTMLButtonElement;
+  convertButton: HTMLButtonElement;
+  previewButton: HTMLButtonElement;
+  /** Known once the file has been opened for previewing. */
+  pageCount: number | null;
 }
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -31,6 +39,8 @@ const hiddenWarning = byId('hidden-warn');
 const fileInput = byId<HTMLInputElement>('file');
 const dropZone = byId('drop');
 const forceOcr = byId<HTMLInputElement>('force-ocr');
+const batchBar = byId('batch');
+const convertAllButton = byId<HTMLButtonElement>('convert-all');
 
 // Remember the "re-read pages with text" choice per browser.
 try {
@@ -46,6 +56,8 @@ forceOcr.addEventListener('change', () => {
   }
 });
 
+/** Files waiting for the visitor to try a few pages or convert them, in the order they were added. */
+const ready = new Set<Job>();
 const queue: Job[] = [];
 let running = false;
 let wakeLock: WakeLockSentinel | null = null;
@@ -80,15 +92,20 @@ window.addEventListener('drop', (event) => event.preventDefault());
 function addFiles(files: FileList): void {
   if (!files.length) return;
   absorb();
+  let first: Job | null = null;
   for (const [index, file] of [...files].entries()) {
     const job = createJob(file, index);
     if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
       setState(job, 'error', 'Not a PDF file.');
       continue;
     }
-    queue.push(job);
+    ready.add(job);
+    first ??= job;
   }
-  void runQueue();
+  updateBatch();
+  // Show the pages of the first new file straight away, unless another file is being looked at or
+  // converted (each open preview holds two copies of its file); the others open on request.
+  if (first && !previewing && !running) void showPreview(first);
 }
 
 /** Play the drop zone's "took the files" press (restarting it if one is still playing). */
@@ -121,10 +138,19 @@ function createJob(file: File, batchIndex: number): Job {
     bar: q('progress'),
     actions: q('.actions'),
     cancelButton: q('.cancel'),
+    convertButton: q('.convert'),
+    previewButton: q('.preview'),
+    pageCount: null,
   };
   job.bar.setAttribute('aria-label', `Progress for ${file.name}`);
   job.bar.value = 0;
+  el.classList.add('ready');
+  job.cancelButton.textContent = 'Remove';
+  showReady(job);
+  job.convertButton.addEventListener('click', () => convert([job]));
+  job.previewButton.addEventListener('click', () => void showPreview(job));
   job.cancelButton.addEventListener('click', () => {
+    if (ready.has(job)) return removeJob(job);
     job.controller.abort();
     const queued = queue.indexOf(job);
     if (queued >= 0) {
@@ -152,10 +178,12 @@ function reshape(job: Job, update: () => void): void {
 }
 
 function setState(job: Job, state: 'done' | 'error' | 'cancelled', text: string): void {
-  job.el.classList.remove('done', 'error', 'cancelled');
+  job.el.classList.remove('ready', 'done', 'error', 'cancelled');
   job.el.classList.add(state);
   job.status.textContent = text;
   job.cancelButton.remove();
+  job.convertButton.remove();
+  job.previewButton.remove();
 }
 
 /** fraction 0-1, or null for "working, amount unknown" (indeterminate). */
@@ -164,9 +192,184 @@ function setProgress(job: Job, fraction: number | null): void {
   else job.bar.value = fraction;
 }
 
+// --- Before converting: preview, try a few pages, convert ---------------------------------------
+
+interface Previewing {
+  job: Job;
+  /** Set while the file is being opened; `preview` once it is. */
+  opening: Promise<PdfPreview> | null;
+  preview: PdfPreview | null;
+  review: Review | null;
+  abort: AbortController;
+}
+/** The one card whose file is open for previewing: each open preview holds two copies of the file. */
+let previewing: Previewing | null = null;
+/** Settles once every closed preview has let go of its file (one still opening is closed when open). */
+let released: Promise<unknown> = Promise.resolve();
+
+function showReady(job: Job): void {
+  const pages = job.pageCount;
+  job.status.textContent = pages === null ? 'Ready' : `Ready - ${plural(pages, 'page')}`;
+  job.convertButton.textContent =
+    pages === null
+      ? 'Convert'
+      : pages === 1
+        ? 'Convert 1 page'
+        : `Convert all ${pages.toLocaleString()} pages`;
+  job.previewButton.hidden = previewing?.job === job;
+  showDetail(
+    job,
+    previewing?.job === job && previewing.review
+      ? 'Try a few pages to check the result, or convert the whole file.'
+      : '',
+  );
+}
+
+async function showPreview(job: Job): Promise<void> {
+  if (previewing?.job === job || !ready.has(job)) return;
+  closePreview();
+  const current: Previewing = {
+    job,
+    opening: null,
+    preview: null,
+    review: null,
+    abort: new AbortController(),
+  };
+  previewing = current;
+  // The button is about to hide; keep keyboard focus on the card.
+  if (document.activeElement === job.previewButton) job.convertButton.focus({ preventScroll: true });
+  job.previewButton.hidden = true;
+  job.status.textContent = 'Opening PDF';
+  let preview: PdfPreview;
+  let views: typeof import('./review');
+  try {
+    const [core, review] = await Promise.all([import('@clearscan/core'), import('./review')]);
+    views = review;
+    const bytes = new Uint8Array(await job.file.arrayBuffer());
+    if (previewing !== current) return; // closed before it started opening
+    current.opening = core.openPreview(bytes, { assets, createCanvas, signal: current.abort.signal });
+    preview = await current.opening;
+  } catch (error) {
+    if (previewing !== current) return; // closed meanwhile; closePreview let go of it
+    previewing = null;
+    console.error(error);
+    ready.delete(job);
+    updateBatch();
+    const message = error instanceof Error && error.message ? error.message : 'Could not open this PDF.';
+    reshape(job, () => setState(job, 'error', message));
+    return;
+  }
+  if (previewing !== current) return; // closed while opening; closePreview closes it
+  current.preview = preview;
+  let review: Review;
+  try {
+    review = views.createReview({ preview, stem: stem(job.file), runSample });
+  } catch (error) {
+    console.error(error); // the file itself opened fine, so it can still be converted
+    closePreview();
+    showDetail(job, "Couldn't show this file's pages, but it can still be converted.");
+    return;
+  }
+  current.review = review;
+  job.pageCount = preview.pageCount;
+  reshape(job, () => {
+    if (previewing !== current) return; // closed in the frame before this ran
+    job.actions.before(review.element);
+    showReady(job);
+  });
+}
+
+function closePreview(): void {
+  if (!previewing) return;
+  const { job, opening, preview, review, abort } = previewing;
+  previewing = null;
+  abort.abort();
+  review?.dispose();
+  review?.element.remove();
+  // Still opening: let go of it once it is open (an aborted open keeps nothing).
+  const release = preview ? preview.close() : (opening?.then((p) => p.close()) ?? Promise.resolve());
+  released = Promise.all([released, release.catch(() => {})]);
+  if (ready.has(job)) showReady(job);
+}
+
+/** Try OCR on a few pages: the normal pipeline on a small PDF, never saved for resume or counted. */
+async function runSample(
+  pdf: Uint8Array,
+  onProgress: (progress: OcrProgress) => void,
+  signal: AbortSignal,
+): Promise<OcrResult> {
+  const { ocrPdf } = await import('@clearscan/core');
+  return ocrPdf(pdf, {
+    assets,
+    createCanvas,
+    onProgress,
+    signal,
+    languages: selectedLanguages(),
+    forceOcr: forceOcr.checked,
+    resume: false,
+    // Beside a running conversion, one worker: a sample should barely slow it down.
+    ...(running ? { workers: 1 } : {}),
+  });
+}
+
+function convert(jobs: Job[]): void {
+  const focused =
+    jobs.some((job) => job.el.contains(document.activeElement)) || batchBar.contains(document.activeElement);
+  const first = jobs.find((job) => ready.has(job));
+  for (const job of jobs) {
+    if (!ready.delete(job)) continue;
+    if (previewing?.job === job) closePreview();
+    // Applied now, not in a view transition (which runs a frame later and could overwrite the
+    // first progress the queue reports).
+    job.el.classList.remove('ready');
+    job.convertButton.remove();
+    job.previewButton.remove();
+    job.cancelButton.textContent = 'Cancel';
+    job.status.textContent = 'Waiting';
+    showDetail(job, '');
+    queue.push(job);
+  }
+  updateBatch();
+  // The button that was clicked is gone. Keep keyboard focus on the card itself - not on its Cancel
+  // button, where a repeated Enter would stop the job it just started.
+  if (focused && first) {
+    first.el.tabIndex = -1;
+    first.el.focus({ preventScroll: true });
+  }
+  void runQueue();
+}
+
+function removeJob(job: Job): void {
+  ready.delete(job);
+  if (previewing?.job === job) closePreview();
+  // The focused Remove button goes with the card: move focus to a neighbouring card (not one of its
+  // buttons, which a repeated Enter would press), or to the file picker.
+  const hadFocus = job.el.contains(document.activeElement);
+  const neighbour = (job.el.nextElementSibling ?? job.el.previousElementSibling) as HTMLElement | null;
+  job.el.remove();
+  updateBatch();
+  if (!hadFocus) return;
+  if (neighbour) neighbour.tabIndex = -1;
+  (neighbour ?? fileInput).focus();
+}
+
+/** "Convert all files" appears while two or more files are waiting. */
+function updateBatch(): void {
+  batchBar.hidden = ready.size < 2;
+  convertAllButton.textContent = `Convert all ${ready.size} files`;
+}
+convertAllButton.addEventListener('click', () => convert([...ready]));
+
+const stem = (file: File) => file.name.replace(/\.pdf$/i, '');
+
+// --- Converting --------------------------------------------------------------------------------
+
 async function runQueue(): Promise<void> {
   if (running) return;
   running = true;
+  // A conversion is the heavy work: an open preview's copies of a file never sit beside it. (A
+  // preview opened by hand during a conversion is the visitor's choice; samples then use one worker.)
+  closePreview();
   hiddenWarning.hidden = true;
   await keepAwake(true);
   try {
@@ -184,6 +387,7 @@ async function runJob(job: Job): Promise<void> {
   const startedAt = performance.now();
   const languages = selectedLanguages();
   let firstPageAt = 0;
+  let workStartedAt = 0; // after the engine download, for the time per page
   let pageCount = 0; // known once the PDF is open; reported (rounded) to the usage counter
   // From the browser's caches (or a finished preload) the download step takes a moment; it is only
   // shown as a download once it has lasted DOWNLOAD_NOTICE_AFTER, so returning visitors never see it
@@ -201,7 +405,10 @@ async function runJob(job: Job): Promise<void> {
   };
   const onProgress = (progress: OcrProgress) => {
     const { stage, done, total } = progress;
-    if (stage !== 'downloading') clearTimeout(downloadTimer);
+    if (stage !== 'downloading') {
+      clearTimeout(downloadTimer);
+      workStartedAt ||= performance.now();
+    }
     if (stage === 'starting-engine' || stage === 'recognizing') pageCount = total;
     switch (stage) {
       case 'downloading':
@@ -248,8 +455,12 @@ async function runJob(job: Job): Promise<void> {
     job.status.textContent = 'Getting ready';
     setProgress(job, null);
     // The OCR pipeline (pdf.js, pdf-lib, Tesseract.js) is ~900 KB; loaded on first use or by preload().
-    const { ocrPdf, forgetJob } = await import('@clearscan/core');
+    const [{ ocrPdf, forgetJob }, { renderSummary, summarize }] = await Promise.all([
+      import('@clearscan/core'),
+      import('./summary'),
+    ]);
     const bytes = new Uint8Array(await job.file.arrayBuffer());
+    await released; // a preview closed just now may still be letting go of its copies of a file
     const result = await ocrPdf(bytes, {
       assets,
       createCanvas,
@@ -258,8 +469,18 @@ async function runJob(job: Job): Promise<void> {
       languages,
       forceOcr: forceOcr.checked,
     });
-    const elapsed = performance.now() - startedAt;
-    reshape(job, () => finish(job, result, elapsed, forgetJob));
+    const finishedAt = performance.now();
+    const elapsedMs = finishedAt - startedAt;
+    const summarise = () => {
+      const summary = summarize(result, {
+        inputBytes: job.file.size,
+        elapsedMs,
+        workMs: finishedAt - (workStartedAt || startedAt),
+        languages: languages.map(languageName),
+      });
+      return { summary, view: renderSummary(summary, job.file.name) };
+    };
+    reshape(job, () => finish(job, result, elapsedMs, forgetJob, summarise));
     countJob('done', job.file.size, result.pages.length, languages.length);
   } catch (error) {
     const cancelled = error instanceof DOMException && error.name === 'AbortError';
@@ -281,8 +502,9 @@ function finish(
   result: OcrResult,
   elapsedMs: number,
   forgetJob: (key: string) => Promise<void>,
+  summarise: () => { summary: Summary; view: HTMLElement },
 ): void {
-  const stem = job.file.name.replace(/\.pdf$/i, '');
+  const name = stem(job.file);
   const pages = result.pages.length;
   const ocrPages = pages - result.keptPages;
   let note = `Done - ${plural(pages, 'page')} in ${formatDuration(elapsedMs)}`;
@@ -290,11 +512,10 @@ function finish(
     note += '. No text was found on any page - check the PDF is a scan of text.';
   else if (result.emptyPages) note += ` (${plural(result.emptyPages, 'blank page')})`;
   setState(job, 'done', note);
-  showQuality(job, result);
 
   const pdfLink = downloadLink(
     new Blob([result.pdf as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }),
-    `${stem}-ocr.pdf`,
+    `${name}-ocr.pdf`,
     'Searchable PDF',
   );
   pdfLink.classList.add('primary');
@@ -303,32 +524,30 @@ function finish(
   if (jobKey) pdfLink.addEventListener('click', () => void forgetJob(jobKey), { once: true });
   const textLink = downloadLink(
     new Blob([result.text], { type: 'text/plain;charset=utf-8' }),
-    `${stem}-ocr.txt`,
+    `${name}-ocr.txt`,
     'Text file',
   );
   job.actions.append(pdfLink, textLink);
+
+  // The summary comes last: if drawing it fails, the files are still there to download.
+  try {
+    const { summary, view } = summarise();
+    showQuality(job, summary);
+    job.actions.before(view);
+  } catch (error) {
+    console.error(error);
+  }
 }
 
-/** Pages below this mean word confidence are worth a manual check. */
-const LOW_CONFIDENCE = 60;
-
-function showQuality(job: Job, result: OcrResult): void {
-  const read = result.pages
-    .map((page, i) => ({ ...page, number: i + 1 }))
-    .filter((p) => p.ocr && p.confidence !== null && p.text.trim());
+function showQuality(job: Job, summary: Summary): void {
   const parts: string[] = [];
-  if (result.restoredPages)
-    parts.push(`${plural(result.restoredPages, 'page')} restored from an earlier run`);
-  if (result.keptPages) parts.push(`${plural(result.keptPages, 'page')} already had real text, kept as is`);
-  if (read.length) {
-    const average = read.reduce((sum, p) => sum + (p.confidence ?? 0), 0) / read.length;
-    parts.push(`average confidence ${Math.round(average)}%`);
-    const low = read.filter((p) => (p.confidence ?? 0) < LOW_CONFIDENCE).map((p) => p.number);
-    if (low.length) {
-      const shown = low.slice(0, 5).join(', ');
-      const more = low.length > 5 ? ` and ${low.length - 5} more` : '';
-      parts.push(`worth checking: page${low.length === 1 ? '' : 's'} ${shown}${more} (low confidence)`);
-    }
+  if (summary.restored) parts.push(`${plural(summary.restored, 'page')} restored from an earlier run`);
+  if (summary.kept) parts.push(`${plural(summary.kept, 'page')} already had real text, kept as is`);
+  if (summary.averageConfidence !== null) {
+    parts.push(`average confidence ${Math.round(summary.averageConfidence)}%`);
+    const low = summary.lowPages;
+    if (low.length)
+      parts.push(`worth checking: page${low.length === 1 ? '' : 's'} ${pageList(low)} (low confidence)`);
   }
   const text = parts.join(' - ');
   showDetail(job, text && text.charAt(0).toUpperCase() + text.slice(1));
@@ -337,38 +556,6 @@ function showQuality(job: Job, result: OcrResult): void {
 function showDetail(job: Job, text: string): void {
   job.detail.textContent = text;
   job.detail.hidden = !text;
-}
-
-function downloadLink(blob: Blob, filename: string, label: string): HTMLAnchorElement {
-  const a = document.createElement('a');
-  a.className = 'btn';
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  a.append(downloadIcon(), label);
-  a.setAttribute('aria-label', `Download ${label.toLowerCase()}: ${filename}`);
-  return a;
-}
-
-function downloadIcon(): SVGSVGElement {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  for (const [k, v] of Object.entries({
-    width: '15',
-    height: '15',
-    viewBox: '0 0 24 24',
-    fill: 'none',
-    stroke: 'currentColor',
-    'stroke-width': '2.2',
-    'stroke-linecap': 'round',
-    'stroke-linejoin': 'round',
-    'aria-hidden': 'true',
-  })) {
-    svg.setAttribute(k, v);
-  }
-  const path = document.createElementNS(ns, 'path');
-  path.setAttribute('d', 'M12 4v12M7 11l5 5 5-5M5 20h14');
-  svg.append(path);
-  return svg;
 }
 
 // --- Keep the machine awake and the tab open while working -------------------

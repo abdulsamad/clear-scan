@@ -74,37 +74,40 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 
 ### Repository map
 
-| Path                                        | Role                                                                                                                                                        |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/core` (`@clearscan/core`)         | The OCR pipeline. No UI. Entry point: `ocrPdf()` in `src/pipeline.ts`.                                                                                      |
-| `apps/web`                                  | The website: Vite + plain TypeScript, no framework. `index.html`, `src/main.ts` (queue, job cards, progress, downloads), `src/languages.ts`, `src/styles/`. |
-| `apps/web/vite/libs.ts`                     | Build plugin: copies runtime files into versioned `/lib/` folders, fetches and verifies hosted models, fills the CDN URL into the CSP.                      |
-| `apps/web/src/usage.ts`                     | Sends the one anonymous usage event (skipped under Global Privacy Control).                                                                                 |
-| `functions/api/event.ts`                    | The only server code: validates and stores the usage event in Workers Analytics Engine.                                                                     |
-| `e2e/`                                      | Playwright tests on synthetic PDFs built in `e2e/fixtures.ts`.                                                                                              |
-| `tools/bench/`                              | Accuracy benchmark: corpus, runner, scoring, report, per-OS baselines.                                                                                      |
-| `tools/spikes/`, `apps/web/spikes/`         | Measurement spikes behind ADRs 4-9. Harness pages are dev-server only.                                                                                      |
-| `tools/langs/hash-models.ts`                | Maintainer script: rehashes every language model into the manifest (needs `gh`).                                                                            |
-| `scripts/`                                  | Build checks, `THIRD_PARTY_NOTICES.md` generator, brand assets, README screenshots.                                                                         |
-| `test/`                                     | Unit tests for code outside `packages/` (the Pages Function).                                                                                               |
-| `patches/`                                  | pnpm patch for tesseract.js (ADR 11).                                                                                                                       |
-| `brand.json`, `src/styles/tokens.css`       | Single sources for name/links and for colours, radii, motion (`docs/RENAMING.md`).                                                                          |
-| `wrangler.toml`, `apps/web/public/_headers` | Cloudflare Pages config (output dir, Analytics Engine binding) and security/cache headers (CSP).                                                            |
+| Path                                        | Role                                                                                                                                                           |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/core` (`@clearscan/core`)         | The OCR pipeline. No UI. Entry point: `ocrPdf()` in `src/pipeline.ts`.                                                                                         |
+| `apps/web`                                  | The website: Vite + plain TypeScript, no framework. `index.html`, `src/main.ts` (review cards, queue, progress, downloads), `src/languages.ts`, `src/styles/`. |
+| `apps/web/src/review.ts`, `summary.ts`      | Before converting: thumbnails and trying a few pages. After: the summary (stat tiles, size bars, confidence chart). ADR 14.                                    |
+| `apps/web/vite/libs.ts`                     | Build plugin: copies runtime files into versioned `/lib/` folders, fetches and verifies hosted models, fills the CDN URL into the CSP.                         |
+| `apps/web/src/usage.ts`                     | Sends the one anonymous usage event (skipped under Global Privacy Control).                                                                                    |
+| `functions/api/event.ts`                    | The only server code: validates and stores the usage event in Workers Analytics Engine.                                                                        |
+| `e2e/`                                      | Playwright tests on synthetic PDFs built in `e2e/fixtures.ts`.                                                                                                 |
+| `tools/bench/`                              | Accuracy benchmark: corpus, runner, scoring, report, per-OS baselines.                                                                                         |
+| `tools/spikes/`, `apps/web/spikes/`         | Measurement spikes behind ADRs 4-9. Harness pages are dev-server only.                                                                                         |
+| `tools/langs/hash-models.ts`                | Maintainer script: rehashes every language model into the manifest (needs `gh`).                                                                               |
+| `scripts/`                                  | Build checks, `THIRD_PARTY_NOTICES.md` generator, brand assets, README screenshots.                                                                            |
+| `test/`                                     | Unit tests for the Pages Function. The web app's own unit tests are in `apps/web/test/`.                                                                       |
+| `patches/`                                  | pnpm patch for tesseract.js (ADR 11).                                                                                                                          |
+| `brand.json`, `src/styles/tokens.css`       | Single sources for name/links and for colours, radii, motion (`docs/RENAMING.md`).                                                                             |
+| `wrangler.toml`, `apps/web/public/_headers` | Cloudflare Pages config (output dir, Analytics Engine binding) and security/cache headers (CSP).                                                               |
 
 ### Core modules (`packages/core/src`)
 
-| Module                      | Responsibility                                                                                        |
-| --------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `pipeline.ts`               | `ocrPdf()`: orchestration, progress, cancellation, the `PageResult` contract                          |
-| `prepare.ts`, `download.ts` | Engine scripts and models with byte progress; one shared transfer per URL (preload and job can share) |
-| `engine/tesseract.ts`       | Everything Tesseract-specific: core build choice, workers, PSM 3, recognise. No interface (ADR 1)     |
-| `render.ts`                 | pdf.js page -> RGB image at 300 dpi; injected canvas factory; yields to the browser every ~15 ms      |
-| `classify.ts`               | Does the page already have real text? (>= 50 visible glyphs and < 50% image coverage, ADR 12)         |
-| `strip/`                    | Content-stream tokenizer that removes invisible (render mode 3) text, including inside Form XObjects  |
-| `graft.ts`                  | Places a text layer on a page, handling crop boxes and `/Rotate` 0/90/180/270                         |
-| `compact.ts`                | One shared glyph-less font for all layers; removes unreachable objects before saving                  |
-| `store.ts`                  | IndexedDB page results for resume (ADR 4); `PIPELINE_VERSION`                                         |
-| `langs/`                    | `catalog.ts` (`LANGUAGES`, `BUNDLED_LANGUAGES`), `manifest.json` (commit + SHA-256s), verified loader |
+| Module                      | Responsibility                                                                                              |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `pipeline.ts`               | `ocrPdf()`: orchestration, progress, cancellation, the `PageResult` contract                                |
+| `open.ts`                   | Opening a PDF: pdf-lib (editable copy, `OcrError`s) and pdf.js (render copy). Pipeline and preview share it |
+| `preview.ts`, `sample.ts`   | `openPreview()`: page count, page images, and chosen pages cut into a small PDF to try (ADR 14)             |
+| `prepare.ts`, `download.ts` | Engine scripts and models with byte progress; one shared transfer per URL (preload and job can share)       |
+| `engine/tesseract.ts`       | Everything Tesseract-specific: core build choice, workers, PSM 3, recognise. No interface (ADR 1)           |
+| `render.ts`                 | pdf.js page -> RGB image at 300 dpi; injected canvas factory; yields to the browser every ~15 ms            |
+| `classify.ts`               | Does the page already have real text? (>= 50 visible glyphs and < 50% image coverage, ADR 12)               |
+| `strip/`                    | Content-stream tokenizer that removes invisible (render mode 3) text, including inside Form XObjects        |
+| `graft.ts`                  | Places a text layer on a page, handling crop boxes and `/Rotate` 0/90/180/270                               |
+| `compact.ts`                | One shared glyph-less font for all layers; removes unreachable objects before saving                        |
+| `store.ts`                  | IndexedDB page results for resume (ADR 4); `PIPELINE_VERSION`                                               |
+| `langs/`                    | `catalog.ts` (`LANGUAGES`, `BUNDLED_LANGUAGES`), `manifest.json` (commit + SHA-256s), verified loader       |
 
 ### Dependency rules (the main thing to protect)
 
@@ -113,9 +116,10 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 - `core` must not touch `document` or `window` at import time. Browser-only APIs (canvas, `caches`,
   `crypto.subtle`, IndexedDB) are used inside functions or injected (`CanvasFactory`).
 - PDF and OCR logic stays in `core`; UI stays in `apps/web`.
-- `@clearscan/core` has two entry points: `.` (full pipeline, ~900 KB with pdf.js and pdf-lib) and
-  `./langs` (catalog only). Code that runs at page load may only use `import type` from `.`; the
-  pipeline itself is loaded with a dynamic `import()` (see `apps/web/src/main.ts`).
+- `@clearscan/core` has two entry points: `.` (full pipeline and `openPreview`, ~900 KB with pdf.js and
+  pdf-lib) and `./langs` (catalog only). Code that runs at page load may only use `import type` from
+  `.`; the pipeline itself is loaded with a dynamic `import()` (see `apps/web/src/main.ts`). The web
+  app's `review.ts` and `summary.ts` are loaded the same way, so keep `main.ts` importing only their types.
 - Package `exports` point at TypeScript source, which only resolves inside this workspace.
 
 ### The pipeline
@@ -133,6 +137,11 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 
 Recognition produces plain data (`PageResult`); only assembly edits the PDF. Keep it that way: it is
 what makes resume, a future CLI and a second engine possible.
+
+Before any of this, a dropped file waits on a review card (ADR 14). Trying a few pages runs the same
+`ocrPdf` on a small PDF cut from the file, with `resume: false`; it is never saved or counted. Only one
+file's preview is open at a time (each holds two copies of the file); starting a conversion closes it,
+and the conversion waits until its copies are released.
 
 ### Assets, caching, deploy
 
@@ -178,8 +187,8 @@ what makes resume, a future CLI and a second engine possible.
 - **TypeScript, strict**, with `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and
   `verbatimModuleSyntax` (use `import type` for types). ES2022 target, ES modules everywhere.
 - **Prettier:** single quotes, 110-column lines. Run `pnpm format` rather than hand-formatting.
-- **Typecheck covers separate tsconfigs:** core `src` and `test`, the web app (with `spikes/` and
-  `bench/`), the Vite config, and the root project (`e2e`, `functions`, `scripts`, `test`, `tools`).
+- **Typecheck covers separate tsconfigs:** core `src` and `test`, the web app (with `spikes/`, `bench/`
+  and `test/`), the Vite config, and the root project (`e2e`, `functions`, `scripts`, `test`, `tools`).
 - **Scripts run by Node directly** (`node scripts/*.ts`, `node tools/**/*.ts`) use Node's type
   stripping: relative imports need the `.ts` extension, and only erasable syntax is allowed (no
   `enum`, `namespace` or constructor parameter properties).
@@ -189,7 +198,8 @@ what makes resume, a future CLI and a second engine possible.
 - **Errors:** user-facing pipeline failures are `OcrError` with a `code` (`encrypted`, `unreadable`,
   `engine`). Best-effort features (resume, preload, usage) fail silently and never break a job.
 - **No frameworks in `apps/web`.** DOM work goes through `index.html` templates and small helpers.
-- Tests live next to what they protect: `packages/core/test`, `test/`, `tools/**/*.test.ts`, `e2e/`.
+- Tests live next to what they protect: `packages/core/test`, `apps/web/test`, `test/`,
+  `tools/**/*.test.ts`, `e2e/`.
 
 ## Known pitfalls
 

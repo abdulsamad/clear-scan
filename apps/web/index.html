@@ -183,6 +183,10 @@
         This tab was in the background, so processing slowed down. Keep it visible on screen to finish faster.
       </p>
 
+      <div class="batch" id="batch" hidden>
+        <button type="button" class="btn primary" id="convert-all">Convert all files</button>
+      </div>
+
       <ul class="jobs" id="jobs" aria-label="Files"></ul>
     </main>
 
@@ -271,7 +275,38 @@
           <div class="job-status" role="status">Waiting</div>
           <div class="job-detail" hidden></div>
           <progress max="1"></progress>
-          <div class="actions"><button class="link cancel" type="button">Cancel</button></div>
+          <div class="actions">
+            <button class="btn primary convert" type="button">Convert</button>
+            <button class="btn preview" type="button">Preview pages</button>
+            <button class="link cancel" type="button">Cancel</button>
+          </div>
+        </div>
+      </li>
+    </template>
+
+    <!-- Review before converting (review.ts): pick pages from the thumbnails, try them. -->
+    <template id="review-tpl">
+      <div class="review">
+        <div class="thumbs" role="group" aria-label="Pages to try"></div>
+        <p class="picked" aria-live="polite"></p>
+        <div class="review-actions">
+          <button class="btn try" type="button">Try pages</button>
+          <span class="sample-status" role="status"></span>
+        </div>
+        <ol class="samples" aria-label="Pages tried" hidden></ol>
+        <div class="sample-download"></div>
+      </div>
+    </template>
+
+    <template id="sample-tpl">
+      <li class="sample">
+        <img class="sample-image" alt="" width="120" height="156" />
+        <div class="sample-body">
+          <div class="sample-head">
+            <b class="sample-page"></b>
+            <span class="sample-score"></span>
+          </div>
+          <p class="sample-text" role="region" tabindex="0"></p>
         </div>
       </li>
     </template>

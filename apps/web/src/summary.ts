@@ -1,0 +1,380 @@
+// The summary shown when a file is done: stat tiles, plus details (size bars, a confidence chart per
+// page, text totals). Computed and drawn entirely in the page; nothing here is sent anywhere.
+
+import type { OcrResult } from '@clearscan/core';
+import { formatDuration, formatSize, plural } from './format';
+
+/** Pages below this mean word confidence are worth a manual check. */
+export const LOW_CONFIDENCE = 60;
+/** The chart draws at most this many bars; longer files group neighbouring pages into one bar. */
+export const MAX_BARS = 120;
+
+/** read: OCR'd with text; low: read below LOW_CONFIDENCE; blank: OCR'd, no text; kept: real text already. */
+export type PageKind = 'read' | 'low' | 'blank' | 'kept';
+
+export interface PagePoint {
+  /** 1-based page number. */
+  page: number;
+  kind: PageKind;
+  /** Mean word confidence 0-100 for read and low pages, otherwise null. */
+  confidence: number | null;
+}
+
+export interface Summary {
+  bytesBefore: number;
+  bytesAfter: number;
+  pages: number;
+  /** read + blank + kept = pages. Low-confidence pages count as read. */
+  read: number;
+  blank: number;
+  kept: number;
+  restored: number;
+  elapsedMs: number;
+  /** Work time over the pages processed in this run (not restored ones); null if all were restored. */
+  secondsPerPage: number | null;
+  words: number;
+  characters: number;
+  languages: readonly string[];
+  averageConfidence: number | null;
+  /** 1-based numbers of read pages below LOW_CONFIDENCE. */
+  lowPages: number[];
+  series: PagePoint[];
+}
+
+export interface SummaryContext {
+  inputBytes: number;
+  /** From the visitor's click to the finished file, engine download included. */
+  elapsedMs: number;
+  /** The part spent on the file itself (after the engine download), for the time per page. */
+  workMs: number;
+  /** Language names, as shown to the visitor. */
+  languages: readonly string[];
+}
+
+export function summarize(
+  result: Pick<OcrResult, 'pdf' | 'pages' | 'restoredPages'>,
+  context: SummaryContext,
+): Summary {
+  const series: PagePoint[] = result.pages.map((page, i) => {
+    const hasText = Boolean(page.text.trim());
+    if (!page.ocr) return { page: i + 1, kind: 'kept', confidence: null };
+    if (!hasText || page.confidence === null) return { page: i + 1, kind: 'blank', confidence: null };
+    const kind = page.confidence < LOW_CONFIDENCE ? 'low' : 'read';
+    return { page: i + 1, kind, confidence: page.confidence };
+  });
+  const scored = series.filter((p) => p.confidence !== null);
+  const count = (kind: PageKind) => series.filter((p) => p.kind === kind).length;
+  const processed = result.pages.length - result.restoredPages;
+  let words = 0;
+  let characters = 0;
+  for (const { text } of result.pages) {
+    words += text.match(/\S+/g)?.length ?? 0;
+    characters += text.replace(/\s/g, '').length;
+  }
+  return {
+    bytesBefore: context.inputBytes,
+    bytesAfter: result.pdf.byteLength,
+    pages: result.pages.length,
+    read: count('read') + count('low'),
+    blank: count('blank'),
+    kept: count('kept'),
+    restored: result.restoredPages,
+    elapsedMs: context.elapsedMs,
+    secondsPerPage: processed > 0 ? context.workMs / 1000 / processed : null,
+    words,
+    characters,
+    languages: context.languages,
+    averageConfidence: scored.length
+      ? scored.reduce((sum, p) => sum + (p.confidence ?? 0), 0) / scored.length
+      : null,
+    lowPages: series.filter((p) => p.kind === 'low').map((p) => p.page),
+    series,
+  };
+}
+
+export interface Bar {
+  /** First and last page (1-based) in this bar; the same for one page per bar. */
+  from: number;
+  to: number;
+  /** low if any page in it is low, else read if any is read, else blank if any is blank, else kept. */
+  kind: PageKind;
+  /** Mean confidence of its read and low pages, or null if it has none. */
+  confidence: number | null;
+  /** How many of its pages are of each kind (a grouped bar can mix them). */
+  counts: Record<PageKind, number>;
+}
+
+/** One bar per page, or neighbouring pages grouped evenly so there are at most `maxBars`. */
+export function chartBars(series: readonly PagePoint[], maxBars = MAX_BARS): Bar[] {
+  const size = Math.max(1, Math.ceil(series.length / maxBars));
+  const bars: Bar[] = [];
+  for (let i = 0; i < series.length; i += size) {
+    const group = series.slice(i, i + size);
+    const scored = group.filter((p) => p.confidence !== null);
+    const has = (kind: PageKind) => group.some((p) => p.kind === kind);
+    const kind: PageKind = has('low') ? 'low' : has('read') ? 'read' : has('blank') ? 'blank' : 'kept';
+    bars.push({
+      from: group[0]?.page ?? 0,
+      to: group.at(-1)?.page ?? 0,
+      kind,
+      confidence: scored.length
+        ? scored.reduce((sum, p) => sum + (p.confidence ?? 0), 0) / scored.length
+        : null,
+      counts: {
+        read: group.filter((p) => p.kind === 'read').length,
+        low: group.filter((p) => p.kind === 'low').length,
+        blank: group.filter((p) => p.kind === 'blank').length,
+        kept: group.filter((p) => p.kind === 'kept').length,
+      },
+    });
+  }
+  return bars;
+}
+
+/** "-18%", "+4%" or "same size", for the output size against the input. */
+export function sizeChange(before: number, after: number): string {
+  if (!before) return '';
+  const percent = Math.round(((after - before) / before) * 100);
+  if (percent === 0) return 'same size';
+  return `${percent > 0 ? '+' : '-'}${Math.abs(percent)}%`;
+}
+
+// --- Drawing ------------------------------------------------------------------------------------
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function stat(label: string, value: string, sub: string | Node): HTMLElement {
+  const tile = el('div', 'stat');
+  const subLine = el('dd', 'stat-sub');
+  subLine.append(sub);
+  tile.append(el('dt', 'stat-label', label), el('dd', 'stat-value', value), subLine);
+  return tile;
+}
+
+const percent = (value: number) => `${Math.round(value)}%`;
+
+function confidenceSub(summary: Summary): string {
+  if (summary.averageConfidence === null)
+    return summary.blank ? 'no text found on the pages read' : 'no page needed OCR';
+  if (!summary.lowPages.length) return 'average, no pages flagged';
+  return `average - ${plural(summary.lowPages.length, 'page')} worth checking`;
+}
+
+function statTiles(summary: Summary): HTMLElement {
+  const list = el('dl', 'stats');
+  const change = sizeChange(summary.bytesBefore, summary.bytesAfter);
+  const sizeSub = el('span');
+  if (change && change !== 'same size') {
+    const delta = el('b', `delta ${summary.bytesAfter < summary.bytesBefore ? 'down' : 'up'}`, change);
+    sizeSub.append(delta, ` vs ${formatSize(summary.bytesBefore)} original`);
+  } else {
+    sizeSub.append(`same as the ${formatSize(summary.bytesBefore)} original`);
+  }
+
+  const breakdown = [
+    summary.read && `${summary.read.toLocaleString()} read`,
+    summary.kept && `${summary.kept.toLocaleString()} kept`,
+    summary.blank && `${summary.blank.toLocaleString()} blank`,
+  ].filter(Boolean);
+  list.append(
+    stat('Size', formatSize(summary.bytesAfter), sizeSub),
+    stat('Pages', summary.pages.toLocaleString(), breakdown.join(', ')),
+    stat(
+      'Time',
+      formatDuration(summary.elapsedMs),
+      summary.secondsPerPage === null
+        ? 'every page restored'
+        : `${summary.secondsPerPage.toFixed(1)} s per page`,
+    ),
+    stat(
+      'Confidence',
+      summary.averageConfidence === null ? '-' : percent(summary.averageConfidence),
+      confidenceSub(summary),
+    ),
+  );
+  return list;
+}
+
+function sizeMeters(summary: Summary): HTMLElement {
+  const max = Math.max(summary.bytesBefore, summary.bytesAfter, 1);
+  const list = el('div', 'meters');
+  const row = (name: string, bytes: number, kind: string) => {
+    const item = el('div', `meter ${kind}`);
+    const track = el('span', 'meter-track');
+    const fill = el('span', 'meter-fill');
+    fill.style.setProperty('--w', String(bytes / max));
+    track.append(fill);
+    item.append(el('span', 'meter-name', name), track, el('span', 'meter-value', formatSize(bytes)));
+    return item;
+  };
+  list.append(
+    row('Original', summary.bytesBefore, 'before'),
+    row('Searchable PDF', summary.bytesAfter, 'after'),
+  );
+  return list;
+}
+
+const KIND_LABEL: Record<PageKind, string> = {
+  read: 'Read',
+  low: `Below ${LOW_CONFIDENCE}% - worth checking`,
+  kept: 'Already had text, not read',
+  blank: 'No text found',
+};
+/** With neighbouring pages grouped into one bar, a low bar's height is the group's average. */
+const GROUPED_LOW_LABEL = `Includes a page below ${LOW_CONFIDENCE}%`;
+
+function describeBar(bar: Bar): string {
+  if (bar.from === bar.to) {
+    const page = `Page ${bar.from}`;
+    if (bar.kind === 'kept') return `${page}: already had real text, kept as is`;
+    if (bar.confidence === null) return `${page}: no text found`;
+    return `${page}: ${percent(bar.confidence)} confidence`;
+  }
+  // A group of pages: its average, and any pages in it that the bar's colour doesn't show.
+  const { low, blank, kept } = bar.counts;
+  const parts = [
+    bar.confidence === null ? '' : `average ${percent(bar.confidence)} confidence`,
+    low ? `${low} below ${LOW_CONFIDENCE}%` : '',
+    blank ? `${blank} with no text` : '',
+    kept ? `${kept} kept as is` : '',
+  ].filter(Boolean);
+  return `Pages ${bar.from}-${bar.to}: ${parts.join(', ')}`;
+}
+
+function confidenceChart(summary: Summary): HTMLElement {
+  const bars = chartBars(summary.series);
+  const wrap = el('div', 'chart-wrap');
+  const chart = el('div', 'chart');
+  // A slider over the bars: screen readers pass its arrow keys through and read each bar's value.
+  chart.tabIndex = 0;
+  chart.setAttribute('role', 'slider');
+  chart.setAttribute('aria-label', 'Confidence per page');
+  chart.setAttribute('aria-valuemin', '1');
+  chart.setAttribute('aria-valuemax', String(bars.length));
+  if (bars.length > 60) chart.classList.add('dense');
+
+  const threshold = el('div', 'threshold');
+  threshold.style.setProperty('--y', String(LOW_CONFIDENCE / 100));
+  threshold.append(el('span', '', `${LOW_CONFIDENCE}%`));
+  const plot = el('div', 'bars');
+  for (const bar of bars) {
+    const band = el('span', 'bar');
+    band.dataset.kind = bar.kind;
+    const mark = el('i');
+    // Pages kept as they were have no confidence: drawn as an outline, the full height of the chart.
+    const height = bar.kind === 'kept' ? 1 : (bar.confidence ?? 0) / 100;
+    mark.style.setProperty('--h', String(height));
+    band.append(mark);
+    plot.append(band);
+  }
+  chart.append(threshold, plot);
+
+  const hint = 'Point at a bar, or focus the chart and use the arrow keys, to read a page.';
+  const readout = el('p', 'readout', hint);
+  let active = -1;
+  const show = (index: number) => {
+    const bar = bars[index];
+    plot.querySelector('.bar.active')?.classList.remove('active');
+    if (!bar) {
+      active = -1;
+      readout.textContent = hint;
+      return;
+    }
+    active = index;
+    plot.children[index]?.classList.add('active');
+    readout.textContent = describeBar(bar);
+    chart.setAttribute('aria-valuenow', String(index + 1));
+    chart.setAttribute('aria-valuetext', describeBar(bar));
+  };
+  // The slider rests on the first bar; the readout shows the hint until someone points or focuses.
+  chart.setAttribute('aria-valuenow', '1');
+  if (bars[0]) chart.setAttribute('aria-valuetext', describeBar(bars[0]));
+  plot.addEventListener('pointermove', (event) => {
+    const rect = plot.getBoundingClientRect();
+    const index = Math.floor(((event.clientX - rect.left) / rect.width) * bars.length);
+    show(Math.min(bars.length - 1, Math.max(0, index)));
+  });
+  plot.addEventListener('pointerleave', () => {
+    if (document.activeElement !== chart) show(-1);
+  });
+  chart.addEventListener('focus', () => show(Math.max(0, active)));
+  chart.addEventListener('blur', () => show(-1));
+  chart.addEventListener('keydown', (event) => {
+    const last = bars.length - 1;
+    const from = Math.max(0, active);
+    const next = {
+      ArrowRight: from + 1,
+      ArrowUp: from + 1,
+      ArrowLeft: from - 1,
+      ArrowDown: from - 1,
+      PageUp: from + 10,
+      PageDown: from - 10,
+      Home: 0,
+      End: last,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    show(Math.min(last, Math.max(0, next)));
+  });
+
+  wrap.append(chart);
+  // A legend only when there is more than one kind of bar drawn to tell apart.
+  const kinds = (['read', 'low', 'kept', 'blank'] as const).filter((kind) =>
+    bars.some((bar) => bar.kind === kind),
+  );
+  if (kinds.length > 1) {
+    const legend = el('ul', 'legend');
+    for (const kind of kinds) {
+      const item = el('li');
+      item.dataset.kind = kind;
+      const grouped = bars.length < summary.series.length;
+      item.append(el('span', 'swatch'), kind === 'low' && grouped ? GROUPED_LOW_LABEL : KIND_LABEL[kind]);
+      legend.append(item);
+    }
+    wrap.append(legend);
+  }
+  wrap.append(readout);
+  return wrap;
+}
+
+function textTotals(summary: Summary): HTMLElement {
+  const list = el('dl', 'totals');
+  const add = (term: string, value: string) => {
+    const row = el('div');
+    row.append(el('dt', '', term), el('dd', '', value));
+    list.append(row);
+  };
+  add('Words', summary.words.toLocaleString());
+  add('Characters', summary.characters.toLocaleString());
+  add('Languages', summary.languages.join(', '));
+  add('Pages read with OCR', summary.read.toLocaleString());
+  if (summary.kept) add('Kept as is (real text)', summary.kept.toLocaleString());
+  if (summary.blank) add('No text found', summary.blank.toLocaleString());
+  if (summary.restored) add('Restored from an earlier run', summary.restored.toLocaleString());
+  return list;
+}
+
+/** The summary block for a finished file. */
+export function renderSummary(summary: Summary, fileName: string): HTMLElement {
+  const section = el('section', 'summary');
+  section.setAttribute('aria-label', `Summary of ${fileName}`);
+  const details = el('details', 'more');
+  const body = el('div', 'more-body');
+  body.append(el('h4', '', 'File size'), sizeMeters(summary));
+  if (summary.read || summary.blank) {
+    body.append(el('h4', '', 'Confidence per page'), confidenceChart(summary));
+  }
+  body.append(el('h4', '', 'Text'), textTotals(summary));
+  details.append(el('summary', '', 'Details'), body);
+  section.append(statTiles(summary), details);
+  return section;
+}

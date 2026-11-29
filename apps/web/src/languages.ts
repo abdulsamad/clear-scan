@@ -26,6 +26,9 @@ let selected = loadSaved();
 
 export const selectedLanguages = (): readonly string[] => selected;
 
+/** A language's name as the picker shows it ("French" for `fra`). */
+export const languageName = (code: string): string => byCode.get(code)?.name ?? code;
+
 /** `onChange` runs after the visitor picks a different set of languages. */
 export function initLanguagePicker(onChange?: () => void): void {
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -95,7 +98,7 @@ export function initLanguagePicker(onChange?: () => void): void {
     }
   };
   const renderChosen = () => {
-    chosen.textContent = selected.map((c) => byCode.get(c)?.name ?? c).join(', ');
+    chosen.textContent = selected.map(languageName).join(', ');
   };
 
   openButton.addEventListener('click', () => {

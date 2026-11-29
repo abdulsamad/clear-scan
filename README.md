@@ -31,13 +31,19 @@ so the document looks exactly like the original.
 - **123 languages** - 25 widely used ones are hosted on the site; any other `tessdata_fast` language is
   downloaded once on first use, fingerprint-checked and cached. Mix up to 4 per document.
 - **Big files** - tested on a 1,244-page, 116 MB scanned journal.
-- **Batch** - drop several PDFs at once; each gets a searchable PDF and a `.txt` with the text.
+- **Try a few pages first** - a dropped file waits with its pages shown. Tick up to five, see the text
+  read from each with its confidence, and download them as a small searchable PDF to test in your own
+  reader - before committing to the whole file.
+- **Batch** - drop several PDFs at once and convert them all; each gets a searchable PDF and a `.txt`
+  with the text.
+- **A summary for every file** - size before and after, pages read, kept and blank, time per page,
+  words found, and a confidence chart with one bar per page.
 - **Lean output** - files usually come out smaller than they went in (a 116 MB journal became 107.5 MB),
   and pages that already have real text are kept exactly as they are.
 - **Survives a closed tab** - every finished page is saved in your browser; drop the same file again and
   it continues where it stopped.
 - **Tells you where to look** - average OCR confidence per file, and which pages read with low confidence.
-- **Ready when you are** - the page itself is about 21 KB. The OCR engine and your languages (about 4 MB
+- **Ready when you are** - the page itself is about 25 KB. The OCR engine and your languages (about 4 MB
   the first time, cached after) load quietly while you read, unless your browser is saving data; a
   first file that arrives sooner shows the download's progress.
 - **Static site** - plain HTML/JS plus one tiny counter function; nothing to maintain on a server.

@@ -37,6 +37,9 @@ flowchart LR
 ```
 packages/core/        OCR pipeline - no UI, no DOM at import time
   src/pipeline.ts       ocrPdf(): orchestration, progress, cancellation
+  src/open.ts           opening a PDF (pdf-lib + pdf.js), shared by the pipeline and the preview
+  src/preview.ts        openPreview(): page count, page images, sample pages to try (ADR 14)
+  src/sample.ts         cuts chosen pages into a new PDF (pdf-lib copyPages)
   src/render.ts         pdf.js page -> RGB image at 300 dpi (injected canvas factory)
   src/engine/tesseract.ts  everything Tesseract-specific (workers, PSM, recognise)
   src/strip/            content-stream tokenizer that removes invisible text
@@ -46,7 +49,9 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/store.ts          saved page results (IndexedDB) so a job resumes after the tab closes
   src/langs/            language catalog, model manifest (SHA-256s), verified loader
 apps/web/             the website (Vite, plain TypeScript, no framework)
-  src/main.ts           queue, job cards, progress, downloads
+  src/main.ts           review cards, queue, progress, downloads
+  src/review.ts         thumbnails to pick pages from, and the result of trying them (ADR 14)
+  src/summary.ts        the summary of a finished file: stat tiles, size bars, confidence chart
   src/languages.ts      language picker
   src/usage.ts          anonymous usage counter: the one event, skipped under GPC (ADR 13)
   src/styles/           tokens.css (design tokens), base.css, components.css
@@ -68,8 +73,9 @@ patches/              pnpm patches to dependencies (currently one, see ADR 11)
 repo. `tools/` may import from both. Nothing in `core` may touch `document`/`window` at import time -
 browser-only things (canvas, `caches`, `crypto.subtle`) are used inside functions or injected.
 
-`@clearscan/core` has two entry points: `.` (the full pipeline, about 900 KB with pdf.js and pdf-lib,
-loaded lazily on the first file) and `./langs` (catalog only, safe on page load).
+`@clearscan/core` has two entry points: `.` (the full pipeline and `openPreview`, about 900 KB with
+pdf.js and pdf-lib, loaded lazily on the first file) and `./langs` (catalog only, safe on page load). The
+web app's review and summary code loads the same way, with the pipeline.
 
 ## 3. The pipeline
 
@@ -132,6 +138,12 @@ Key details:
 - **Cancellation**: terminating a Tesseract worker leaves its job unresolved, so every wait races
   against an abort promise; cancellation is checked again after saving.
 
+Before converting, a dropped file waits on a review card (ADR 14). `openPreview` opens it the same way
+(`open.ts`), draws page thumbnails on demand, and cuts the pages the visitor picks into a small PDF that
+the unchanged `ocrPdf` reads with `resume: false` (each copied page keeps only the images it draws).
+Only one preview is open at a time; starting a conversion closes it, and the conversion waits until its
+copies of the file are released.
+
 ## 4. Assets, caching and deployment
 
 - npm packages ship the runtime files (workers, WebAssembly cores, pdf.js data). `vite/libs.ts` copies
@@ -152,7 +164,7 @@ Key details:
 | Layer                       | What it catches                                                                                 | Where                                                                         |
 | --------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | Type checking (strict)      | API misuse, nulls                                                                               | `pnpm typecheck` (browser code, Node tools and tests have separate tsconfigs) |
-| Unit tests (Vitest)         | Tokenizer edge cases, rotation math, model verification, scoring, the regression gate           | `packages/core/test`, `tools/**/*.test.ts`                                    |
+| Unit tests (Vitest)         | Tokenizer edge cases, rotation math, model verification, scoring, the regression gate           | `packages/core/test`, `apps/web/test`, `tools/**/*.test.ts`                   |
 | E2E (Playwright, 3 engines) | The real app end to end: OCR, rotated pages, old-layer removal, cancel, languages, CSP blocking | `e2e/`                                                                        |
 | Accuracy benchmark          | Recognition quality per category vs. a committed baseline and the native Tesseract CLI          | `tools/bench/`, [BENCHMARK.md](../BENCHMARK.md)                               |
 | Spikes                      | Measured feasibility before building (memory, storage, CSP, orientation...)                     | `tools/spikes/`, ADRs 4-9                                                     |
@@ -171,7 +183,7 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | Peak memory, 385 MB / 792-page PDF            | Chromium 1.64 GB, Firefox 2.03 GB, WebKit 3.34 GB                                         | ADR 8       |
 | Saving page results to IndexedDB              | 0.24-1.1 ms per page (<0.2% of runtime)                                                   | ADR 4       |
 | Output size                                   | usually smaller than the input: 116.1 MB journal -> 107.5 MB (was 142.4 MB before ADR 12) | ADR 12      |
-| Initial page load                             | ~8 KB JS + CSS; the ~900 KB pipeline loads on first file                                  | M1          |
+| Initial page load                             | ~25 KB compressed (HTML, JS, CSS); the ~900 KB pipeline loads on first file               | ADR 14      |
 
 ## 7. Scaling: where each kind of growth goes
 
@@ -255,3 +267,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [11](adr/0011-language-models.md)           | Language models: hosted + pinned CDN, hash-checked; Tesseract.js patch |
 | [12](adr/0012-output-quality.md)            | Smaller output, digital pages kept as is, confidence surfaced          |
 | [13](adr/0013-anonymous-usage-counter.md)   | Anonymous usage counter: one coarse event per job, own domain          |
+| [14](adr/0014-review-before-converting.md)  | Review before converting: try a few pages first; summary after         |

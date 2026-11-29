@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
-import { type FixturePage, makeScannedPdf } from './fixtures';
+import { convert, type FixturePage, makeScannedPdf } from './fixtures';
 
 const PAGES: FixturePage[] = Array.from({ length: 96 }, (_, i) => ({
   lines: [
@@ -15,6 +15,7 @@ async function drop(page: Page, pdf: Uint8Array) {
     mimeType: 'application/pdf',
     buffer: Buffer.from(pdf),
   });
+  await convert(page);
 }
 
 async function downloadText(page: Page): Promise<string> {

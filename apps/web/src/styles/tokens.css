@@ -26,6 +26,10 @@
   --warn-bg: rgb(255 244 229 / 0.75);
   --warn-ink: #8a4b00;
 
+  /* Charts (summary.ts). Low and accent are checked for colour-blind separation in both modes. */
+  --chart-low: #8a4b00;
+  --chart-muted: rgb(17 18 22 / 0.2);
+
   /* Backdrop colour field */
   --blob-1: #9db8ff;
   --blob-2: #f6b8d1;
@@ -70,6 +74,8 @@
     --err: #ff7b72;
     --warn-bg: rgb(64 42 10 / 0.6);
     --warn-ink: #ffc66d;
+    --chart-low: #d98a1f;
+    --chart-muted: rgb(255 255 255 / 0.24);
     --blob-1: #2a49b8;
     --blob-2: #6e2557;
     --blob-3: #155b50;

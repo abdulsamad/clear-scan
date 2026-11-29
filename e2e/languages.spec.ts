@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { makeScannedPdf } from './fixtures';
+import { convert, makeScannedPdf } from './fixtures';
 
 /** Apply the production Content-Security-Policy (from the built _headers file) to page loads. */
 async function withProductionCsp(page: Page) {
@@ -66,6 +66,7 @@ test('reads French text with the bundled French model', async ({ page }) => {
     mimeType: 'application/pdf',
     buffer: Buffer.from(pdf),
   });
+  await convert(page);
   await expect(page.locator('.job.done')).toBeVisible({ timeout: 120_000 });
   const [download] = await Promise.all([
     page.waitForEvent('download'),
@@ -93,6 +94,7 @@ test('under the production CSP, a CDN language downloads and verifies; other hos
     mimeType: 'application/pdf',
     buffer: Buffer.from(pdf),
   });
+  await convert(page);
   expect((await modelRequest).ok()).toBe(true);
   await expect(page.locator('.job.done')).toBeVisible({ timeout: 120_000 });
 
