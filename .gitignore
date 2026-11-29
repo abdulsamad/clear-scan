@@ -8,3 +8,5 @@ test-results/
 playwright-report/
 *.log
 tools/bench/results/
+.serena/
+.claude/.headroom_*
