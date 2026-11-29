@@ -138,7 +138,10 @@ Key details:
   saving, all text layers share one glyph-less font and unreachable objects are deleted (ADR 12).
 - **Placement** (`graft.ts`) maps the layer, recognised in displayed orientation, back to unrotated user
   space for `/Rotate` 0/90/180/270 and offset crop boxes. A layer read from a straightened copy is first
-  turned back by its `skew` around its centre, so the words sit on the tilted scan (ADR 6).
+  turned back by its `skew` around its centre, so the words sit on the tilted scan (ADR 6). The page
+  first gets its own `/Resources` and `/XObject` dictionaries (shallow copies): pdf-lib adds the layer to
+  whatever dictionary the page uses, and pages often share one, so the next page's clean-up would
+  otherwise strip this page's new layer.
 - **Cancellation**: terminating a Tesseract worker leaves its job unresolved, so every wait races
   against an abort promise; cancellation is checked again after saving.
 

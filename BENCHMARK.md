@@ -101,7 +101,8 @@ pnpm bench:report           # regenerate this file
 ## Known gaps
 
 - **Skew** is tested up to 3 degrees. Tilted pages are read from a straightened copy
-  ([ADR 6](docs/adr/0006-skew-correction.md)); much steeper tilts are not in corpus v1.
+  ([ADR 6](docs/adr/0006-skew-correction.md)); pages tilted about 5 degrees or more are not in
+  corpus v1 and can come back with no text.
 - **Pages scanned sideways** (content rotated without `/Rotate`) are not in corpus v1; detection is
   planned ([ADR 7](docs/adr/0007-orientation-retry.md)).
 - Languages: the corpus covers English, French, German, Spanish and Portuguese. Non-Latin scripts

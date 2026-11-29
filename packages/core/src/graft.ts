@@ -1,5 +1,8 @@
-import { degrees, type PDFDocument, type PDFRef } from 'pdf-lib';
+import { degrees, PDFDict, type PDFDocument, PDFName, type PDFPageLeaf, type PDFRef } from 'pdf-lib';
 import { cleanPage, type FormMemo } from './strip/page';
+
+const RESOURCES = PDFName.of('Resources');
+const XOBJECT = PDFName.of('XObject');
 
 export interface Box {
   x: number;
@@ -70,7 +73,22 @@ export async function graftLayer(
   const [layer] = await doc.embedPdf(layerPdf);
   if (!layer) throw new Error(`Text layer for page ${pageIndex + 1} is empty`);
   await layer.embed();
+  ownXObjects(doc, page.node);
   const { rotate, ...box } = layerPlacement(page.getCropBox(), page.getRotation().angle, skew);
   page.drawPage(layer, { ...box, rotate: degrees(rotate) });
   return layer.ref;
+}
+
+/**
+ * Give the page its own /Resources and /XObject dictionaries before its layer is added. pdf-lib adds
+ * the layer to whatever dictionaries the page uses, and many PDFs share one between pages (directly
+ * or inherited from /Pages): the layer would be listed on every page, and cleaning the next page
+ * would strip it as old invisible text. Shallow copies: entries still point at the same images,
+ * fonts and forms, so the page draws exactly as before.
+ */
+function ownXObjects(doc: PDFDocument, page: PDFPageLeaf): void {
+  const resources = page.Resources()?.clone(doc.context) ?? doc.context.obj({});
+  const xobjects = doc.context.lookup(resources.get(XOBJECT));
+  resources.set(XOBJECT, xobjects instanceof PDFDict ? xobjects.clone(doc.context) : doc.context.obj({}));
+  page.set(RESOURCES, resources);
 }

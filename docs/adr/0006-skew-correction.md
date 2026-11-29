@@ -82,5 +82,9 @@ on the straightened copy.
 - The straightened copy is rotated around the image centre without growing, so its corners are cut
   off. On a tilted scan those corners are scanner background outside the turned paper, so no text is
   lost in practice; text pressed right into a page corner could be.
+- Steeper tilts are not solved. In outside testing, pages tilted -5 and +8 deg came back with no text
+  in the app whether deskew was on or off. Ghostscript renders of the same -5 deg page read fine with
+  and without deskew, so the cause is not deskew itself; it is not yet explained. The README claims
+  only what the benchmark covers (up to 3 deg).
 - `ocrmypdf --redo-ocr` refuses `--deskew`, because its deskew rewrites the page image. ClearScan deskews
   in the equivalent mode without touching the page.

@@ -28,9 +28,9 @@ so the document looks exactly like the original.
   skipped if your browser sends Global Privacy Control. See [ADR 13](docs/adr/0013-anonymous-usage-counter.md).
 - **Same quality as desktop OCR** - it does what `ocrmypdf --redo-ocr --oversample 300` does, with the
   same Tesseract engine and models ([measured](BENCHMARK.md)).
-- **Crooked scans read straight** - a tilted page is read from a straightened copy, and its text layer is
-  turned back to sit exactly on the tilted words. The page itself stays as scanned (`ocrmypdf --redo-ocr`
-  can't deskew without rewriting the page image).
+- **Crooked scans read straight** - a page tilted by a few degrees (benchmarked up to 3) is read from a
+  straightened copy, and its text layer is turned back to sit exactly on the tilted words. The page
+  itself stays as scanned (`ocrmypdf --redo-ocr` can't deskew without rewriting the page image).
 - **123 languages** - 25 widely used ones are hosted on the site; any other `tessdata_fast` language is
   downloaded once on first use, fingerprint-checked and cached. Mix up to 4 per document.
 - **Big files** - tested on a 1,244-page, 116 MB scanned journal.
@@ -103,6 +103,7 @@ hidden or minimized tabs, and the page warns if that happened.
 
 - Benchmarked so far in English, French, German, Spanish and Portuguese; other scripts work but aren't
   measured yet.
+- Scans tilted by about 5 degrees or more can come back with no text; the benchmark covers up to 3.
 - Password-protected / encrypted PDFs aren't supported.
 - Phones will struggle with large files; use a laptop or desktop.
 
