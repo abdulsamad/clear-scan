@@ -114,7 +114,9 @@ export function declaresPdfA1(doc: PDFDocument): boolean {
   try {
     const metadata = doc.context.lookup(doc.catalog.get(PDFName.of('Metadata')));
     if (!(metadata instanceof PDFStream)) return false;
-    xmp = new TextDecoder('latin1').decode(decodeStream(metadata));
+    const bytes = decodeStream(metadata);
+    if (!bytes) return false; // a filter we can't undo: unreadable metadata declares nothing
+    xmp = new TextDecoder('latin1').decode(bytes);
   } catch {
     return false; // unreadable metadata declares nothing
   }
