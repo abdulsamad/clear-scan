@@ -130,8 +130,8 @@ pnpm bench:report           # regenerate this file
 
 ## Known gaps
 
-- **Skewed scans** are the weakest category. Automatic deskew is planned (see
-  [ADR 6](docs/adr/0006-skew-correction.md)).
+- **Skew** is tested up to 3 degrees. Tilted pages are read from a straightened copy
+  ([ADR 6](docs/adr/0006-skew-correction.md)); much steeper tilts are not in corpus v1.
 - **Pages scanned sideways** (content rotated without \`/Rotate\`) are not in corpus v1; detection is
   planned ([ADR 7](docs/adr/0007-orientation-retry.md)).
 - Languages: the corpus covers English, French, German, Spanish and Portuguese. Non-Latin scripts

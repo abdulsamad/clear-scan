@@ -11,6 +11,12 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
+/**
+ * "tilted 2.1°", for a page whose text was tilted and read from a straightened copy (ADR 6). A
+ * no-break space keeps it on one line in narrow layouts.
+ */
+export const formatTilt = (skew: number) => `tilted ${Math.abs(skew).toFixed(1)}°`;
+
 export const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
 
 /** A short list of page numbers: "3, 7 and 12", or "3, 7, 12, 19, 20 and 4 more". */

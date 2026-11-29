@@ -2,14 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { pageList } from '../src/format';
 import { chartBars, LOW_CONFIDENCE, sizeChange, summarize } from '../src/summary';
 
-const page = (text: string, confidence: number | null, ocr = true) => ({ text, confidence, ocr });
+const page = (text: string, confidence: number | null, ocr = true, skew = 0) => ({
+  text,
+  confidence,
+  ocr,
+  skew,
+});
 
 const result = {
   pdf: new Uint8Array(800),
   restoredPages: 1,
   pages: [
     page('The quick brown fox', 92),
-    page('jumps over', LOW_CONFIDENCE - 1),
+    page('jumps over', LOW_CONFIDENCE - 1, true, -2.5), // tilted, read straightened
     page('', 30), // OCR'd, nothing found
     page('Born digital text', null, false),
   ],
@@ -27,6 +32,11 @@ describe('summarize', () => {
     expect(summary).toMatchObject({ pages: 4, read: 2, blank: 1, kept: 1, restored: 1 });
     expect(summary.series.map((p) => p.kind)).toEqual(['read', 'low', 'blank', 'kept']);
     expect(summary.lowPages).toEqual([2]);
+  });
+
+  it("counts pages read from a straightened copy, keeping each page's tilt", () => {
+    expect(summary.straightened).toBe(1);
+    expect(summary.series.map((p) => p.skew)).toEqual([0, -2.5, 0, 0]);
   });
 
   it('averages confidence over pages read with text only', () => {
@@ -62,6 +72,7 @@ describe('chartBars', () => {
     page: i + 1,
     kind: i === 10 ? ('low' as const) : ('read' as const),
     confidence: i === 10 ? 40 : 90,
+    skew: i === 11 ? 1.5 : 0,
   }));
 
   it('draws one bar per page when they fit', () => {
@@ -76,13 +87,14 @@ describe('chartBars', () => {
     expect(bars[3]).toMatchObject({ from: 10, to: 12, kind: 'low' });
     expect(bars[3]?.counts).toEqual({ read: 2, low: 1, blank: 0, kept: 0 });
     expect(bars[3]?.confidence).toBeCloseTo((90 + 40 + 90) / 3);
+    expect(bars.map((b) => b.tilted)).toEqual(bars.map((_, i) => (i === 3 ? 1 : 0)));
     expect(bars.at(-1)).toMatchObject({ from: 298, to: 300 });
   });
 
   it('marks kept and blank groups without a confidence', () => {
     const bars = chartBars([
-      { page: 1, kind: 'kept', confidence: null },
-      { page: 2, kind: 'blank', confidence: null },
+      { page: 1, kind: 'kept', confidence: null, skew: 0 },
+      { page: 2, kind: 'blank', confidence: null, skew: 0 },
     ]);
     expect(bars.map((b) => [b.kind, b.confidence])).toEqual([
       ['kept', null],

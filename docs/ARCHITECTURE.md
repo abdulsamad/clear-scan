@@ -41,9 +41,9 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/preview.ts        openPreview(): page count, page images, sample pages to try (ADR 14)
   src/sample.ts         cuts chosen pages into a new PDF (pdf-lib copyPages)
   src/render.ts         pdf.js page -> RGB image at 300 dpi (injected canvas factory)
-  src/engine/tesseract.ts  everything Tesseract-specific (workers, PSM, recognise)
+  src/engine/tesseract.ts  everything Tesseract-specific (workers, PSM, deskew, recognise)
   src/strip/            content-stream tokenizer that removes invisible text
-  src/graft.ts          places a text layer on a page (crop box, /Rotate)
+  src/graft.ts          places a text layer on a page (crop box, /Rotate, deskew)
   src/classify.ts       decides whether a page needs OCR (visible text vs. image coverage)
   src/compact.ts        shares identical fonts, removes unreachable objects before saving
   src/store.ts          saved page results (IndexedDB) so a job resumes after the tab closes
@@ -97,7 +97,7 @@ sequenceDiagram
     P->>J: render page at 300 dpi
     J-->>P: pixels
     P->>W: recognise (RGB image, dpi)
-    W-->>P: text + text-only PDF layer + confidence
+    W-->>P: text + text-only PDF layer + confidence + skew
   end
   Note over P: Phase 2 - assembly
   loop every page
@@ -124,7 +124,10 @@ Key details:
   hidden tabs do not throttle), keeping input responsive during a run. Images are passed to Tesseract as
   PPM (plain RGB): no alpha channel, no PNG encoding cost.
 - **Recognition** uses Tesseract's own text-only PDF renderer, so word positions, spacing and copy/paste
-  order match what desktop tools produce. Page segmentation mode 3 is set explicitly (ADR 10).
+  order match what desktop tools produce. Page segmentation mode 3 is set explicitly (ADR 10). With
+  `rotateAuto`, Tesseract measures the text's tilt while finding lines and, from about 0.3 degrees, reads a
+  copy of the image rotated straight around its centre (same size); the angle comes back as the page's
+  `skew` (ADR 6). Only that copy is rotated, never the page.
 - **Stripping** (`strip/tokenizer.ts`) is a small PDF content-stream tokenizer: it drops `Tj`, `TJ`, `'`
   and `"` (with their operands) while text render mode is 3, tracking `q`/`Q`, strings, hex strings,
   dictionaries and inline images. It also cleans Form XObjects once each.
@@ -134,7 +137,8 @@ Key details:
 - **Compaction** (`compact.ts`): empty text objects and dead fonts are removed while stripping; before
   saving, all text layers share one glyph-less font and unreachable objects are deleted (ADR 12).
 - **Placement** (`graft.ts`) maps the layer, recognised in displayed orientation, back to unrotated user
-  space for `/Rotate` 0/90/180/270 and offset crop boxes.
+  space for `/Rotate` 0/90/180/270 and offset crop boxes. A layer read from a straightened copy is first
+  turned back by its `skew` around its centre, so the words sit on the tilted scan (ADR 6).
 - **Cancellation**: terminating a Tesseract worker leaves its job unresolved, so every wait races
   against an abort promise; cancellation is checked again after saving.
 
@@ -161,13 +165,13 @@ copies of the file are released.
 
 ## 5. Quality system
 
-| Layer                       | What it catches                                                                                 | Where                                                                         |
-| --------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Type checking (strict)      | API misuse, nulls                                                                               | `pnpm typecheck` (browser code, Node tools and tests have separate tsconfigs) |
-| Unit tests (Vitest)         | Tokenizer edge cases, rotation math, model verification, scoring, the regression gate           | `packages/core/test`, `apps/web/test`, `tools/**/*.test.ts`                   |
-| E2E (Playwright, 3 engines) | The real app end to end: OCR, rotated pages, old-layer removal, cancel, languages, CSP blocking | `e2e/`                                                                        |
-| Accuracy benchmark          | Recognition quality per category vs. a committed baseline and the native Tesseract CLI          | `tools/bench/`, [BENCHMARK.md](../BENCHMARK.md)                               |
-| Spikes                      | Measured feasibility before building (memory, storage, CSP, orientation...)                     | `tools/spikes/`, ADRs 4-9                                                     |
+| Layer                       | What it catches                                                                                            | Where                                                                         |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Type checking (strict)      | API misuse, nulls                                                                                          | `pnpm typecheck` (browser code, Node tools and tests have separate tsconfigs) |
+| Unit tests (Vitest)         | Tokenizer edge cases, rotation math, model verification, scoring, the regression gate                      | `packages/core/test`, `apps/web/test`, `tools/**/*.test.ts`                   |
+| E2E (Playwright, 3 engines) | The real app end to end: OCR, rotated and tilted pages, old-layer removal, cancel, languages, CSP blocking | `e2e/`                                                                        |
+| Accuracy benchmark          | Recognition quality per category vs. a committed baseline and the native Tesseract CLI                     | `tools/bench/`, [BENCHMARK.md](../BENCHMARK.md)                               |
+| Spikes                      | Measured feasibility before building (memory, storage, CSP, orientation...)                                | `tools/spikes/`, ADRs 4-9                                                     |
 
 The benchmark runs in one pinned Chromium with the SIMD (not relaxed-SIMD) Tesseract core, because OCR
 output depends slightly on the browser's image rasteriser (ADR 3). CI: `.github/workflows/ci.yml` (format,
@@ -179,6 +183,7 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | --------------------------------------------- | ----------------------------------------------------------------------------------------- | ----------- |
 | Throughput, 8-core Apple Silicon, visible tab | ~0.7-1 s per page (1,244 pages in ~15-25 min)                                             | M1 full run |
 | Hidden or minimised tab                       | roughly 6x slower                                                                         | ADR 9       |
+| Tilted pages (deskew)                         | about a third slower per tilted page; straight pages unchanged                            | ADR 6       |
 | Peak memory, 116 MB / 1,244-page PDF          | Chromium 1.05 GB, Firefox 1.76 GB, WebKit 1.96 GB (assembly, whole browser)               | ADR 8       |
 | Peak memory, 385 MB / 792-page PDF            | Chromium 1.64 GB, Firefox 2.03 GB, WebKit 3.34 GB                                         | ADR 8       |
 | Saving page results to IndexedDB              | 0.24-1.1 ms per page (<0.2% of runtime)                                                   | ADR 4       |
@@ -259,7 +264,7 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [3](adr/0003-rendering-determinism.md)      | OCR output depends on the browser rasteriser; pin it for benchmarks    |
 | [4](adr/0004-resume-storage.md)             | IndexedDB for resume                                                   |
 | [5](adr/0005-cdn-models-csp.md)             | Path-scoped CSP for CDN models                                         |
-| [6](adr/0006-skew-correction.md)            | Deskew: deferred, to revisit with the benchmark                        |
+| [6](adr/0006-skew-correction.md)            | Deskew: read a straightened copy, turn the text layer back             |
 | [7](adr/0007-orientation-retry.md)          | Sideways pages: low-confidence retry                                   |
 | [8](adr/0008-large-file-memory.md)          | Memory on very large PDFs; incremental save planned                    |
 | [9](adr/0009-background-throttling.md)      | Hidden-tab throttling: warn the user                                   |

@@ -1,11 +1,12 @@
 {
   "set": "pr",
+  "platform": "darwin",
   "corpusVersion": 1,
   "browser": "chromium 159.0.8154.6",
   "tesseractCore": "tesseract.js-core simd-lstm",
   "model": "tessdata_fast eng @ 874164186573",
-  "referenceTesseract": "tesseract 5.5.4",
-  "date": "2026-11-27",
+  "referenceTesseract": "tesseract 5.5.5",
+  "date": "2026-11-29",
   "categories": {
     "clean": {
       "description": "Clean 300 dpi, lossless",
@@ -24,7 +25,7 @@
         "wer": 0.04,
         "pages": 4
       },
-      "pagesPerMinute": 50
+      "pagesPerMinute": 42
     },
     "scan-200": {
       "description": "Typical office scan: 200 dpi JPEG, light noise",
@@ -39,11 +40,11 @@
         "pages": 4
       },
       "reference": {
-        "cer": 2.6,
-        "wer": 10.45,
+        "cer": 2.67,
+        "wer": 10.6,
         "pages": 4
       },
-      "pagesPerMinute": 71
+      "pagesPerMinute": 45
     },
     "lowres-150": {
       "description": "Low resolution: 150 dpi, slight blur, JPEG q75",
@@ -58,11 +59,11 @@
         "pages": 4
       },
       "reference": {
-        "cer": 4.68,
-        "wer": 16.81,
+        "cer": 4.54,
+        "wer": 16.72,
         "pages": 4
       },
-      "pagesPerMinute": 75
+      "pagesPerMinute": 46
     },
     "noisy": {
       "description": "Heavy noise: 2% salt-and-pepper, blur",
@@ -77,30 +78,30 @@
         "pages": 4
       },
       "reference": {
-        "cer": 11.97,
-        "wer": 40.99,
+        "cer": 12.91,
+        "wer": 41.37,
         "pages": 4
       },
-      "pagesPerMinute": 61
+      "pagesPerMinute": 39
     },
     "skewed": {
       "description": "Crooked scan: up to 3 degrees of skew",
       "ocr": {
-        "cer": 19.77,
-        "wer": 25.36,
+        "cer": 2.17,
+        "wer": 9,
         "pages": 4
       },
       "layer": {
-        "cer": 19.76,
-        "wer": 25.4,
+        "cer": 2.16,
+        "wer": 9,
         "pages": 4
       },
       "reference": {
-        "cer": 16.38,
-        "wer": 22.49,
+        "cer": 16.33,
+        "wer": 22.32,
         "pages": 4
       },
-      "pagesPerMinute": 60
+      "pagesPerMinute": 34
     },
     "small-print": {
       "description": "Small print: 8 pt text at 200 dpi",
@@ -115,11 +116,11 @@
         "pages": 4
       },
       "reference": {
-        "cer": 1.57,
-        "wer": 8.05,
+        "cer": 1.42,
+        "wer": 7.87,
         "pages": 4
       },
-      "pagesPerMinute": 41
+      "pagesPerMinute": 33
     },
     "two-column": {
       "description": "Two-column layout (reading order)",
@@ -138,7 +139,7 @@
         "wer": 9.68,
         "pages": 4
       },
-      "pagesPerMinute": 54
+      "pagesPerMinute": 40
     },
     "rotated": {
       "description": "Pages stored with /Rotate 90/180/270",
@@ -153,11 +154,11 @@
         "pages": 4
       },
       "reference": {
-        "cer": 1.76,
-        "wer": 8.01,
+        "cer": 1.81,
+        "wer": 8.09,
         "pages": 4
       },
-      "pagesPerMinute": 56
+      "pagesPerMinute": 39
     },
     "french": {
       "description": "French text (Hugo), 200 dpi scan",
@@ -172,11 +173,11 @@
         "pages": 4
       },
       "reference": {
-        "cer": 1.42,
-        "wer": 6.75,
+        "cer": 1.49,
+        "wer": 6.79,
         "pages": 4
       },
-      "pagesPerMinute": 64
+      "pagesPerMinute": 54
     },
     "german": {
       "description": "German text (Kafka), 200 dpi scan",
@@ -191,11 +192,11 @@
         "pages": 4
       },
       "reference": {
-        "cer": 1.25,
-        "wer": 7.03,
+        "cer": 1.28,
+        "wer": 7.26,
         "pages": 4
       },
-      "pagesPerMinute": 57
+      "pagesPerMinute": 40
     },
     "spanish": {
       "description": "Spanish text (Cervantes), 200 dpi scan",
@@ -210,11 +211,11 @@
         "pages": 4
       },
       "reference": {
-        "cer": 1.94,
+        "cer": 2.14,
         "wer": 7.52,
         "pages": 4
       },
-      "pagesPerMinute": 66
+      "pagesPerMinute": 48
     },
     "portuguese": {
       "description": "Portuguese text (Machado de Assis), 200 dpi scan",
@@ -230,10 +231,10 @@
       },
       "reference": {
         "cer": 1.6,
-        "wer": 7.21,
+        "wer": 7.3,
         "pages": 4
       },
-      "pagesPerMinute": 59
+      "pagesPerMinute": 36
     },
     "historical-1827": {
       "description": "Real 1827 book scan (Wikisource-validated transcription)",
@@ -248,27 +249,27 @@
         "pages": 4
       },
       "reference": {
-        "cer": 0.53,
-        "wer": 2.87,
+        "cer": 0.31,
+        "wer": 1.86,
         "pages": 4
       },
-      "pagesPerMinute": 122
+      "pagesPerMinute": 88
     }
   },
   "overall": {
     "ocr": {
-      "cer": 3.98,
-      "wer": 11.81,
+      "cer": 2.62,
+      "wer": 10.55,
       "pages": 52
     },
     "layer": {
-      "cer": 3.96,
-      "wer": 11.95,
+      "cer": 2.6,
+      "wer": 10.68,
       "pages": 52
     },
     "reference": {
-      "cer": 3.73,
-      "wer": 11.64,
+      "cer": 3.8,
+      "wer": 11.65,
       "pages": 52
     }
   }

@@ -3,7 +3,7 @@
 
 import type { OcrProgress, OcrResult, PdfPreview } from '@clearscan/core';
 import { downloadLink } from './download';
-import { pageList, plural } from './format';
+import { formatTilt, pageList, plural } from './format';
 import { defaultSamplePages, MAX_SAMPLE_PAGES } from './sample';
 import { type Summary, summarize } from './summary';
 
@@ -219,12 +219,13 @@ export function createReview({ preview, stem, runSample }: ReviewOptions): Revie
       const text = rq<HTMLElement>('.sample-text');
       text.setAttribute('aria-label', `Text read from page ${index + 1}`);
       // Labelled the same way as the summary after converting (summarize decides each page's kind).
+      const tilt = point.skew ? `, ${formatTilt(point.skew)}` : '';
       score.textContent =
         point.kind === 'kept'
           ? 'Already had real text, kept as is'
           : point.kind === 'blank'
             ? 'No text found'
-            : `${Math.round(point.confidence ?? 0)}% confidence${point.kind === 'low' ? ' - worth checking' : ''}`;
+            : `${Math.round(point.confidence ?? 0)}% confidence${tilt}${point.kind === 'low' ? ' - worth checking' : ''}`;
       score.classList.toggle('low', point.kind === 'low');
       text.textContent = page.text.trim() || 'No text on this page.';
       samples.append(row);
