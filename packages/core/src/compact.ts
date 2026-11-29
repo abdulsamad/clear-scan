@@ -1,5 +1,6 @@
 // Size clean-up run once, after assembly and before saving.
 import { PDFArray, PDFDict, type PDFDocument, PDFName, type PDFObject, PDFRef, PDFStream } from 'pdf-lib';
+import { decodeStream } from './strip/page';
 
 /** FNV-1a over bytes, as a hex string: cheap and plenty for spotting identical small streams. */
 function fnv1a(bytes: Uint8Array): string {
@@ -88,4 +89,44 @@ export function removeUnreachableObjects(doc: PDFDocument): number {
     }
   }
   return removed;
+}
+
+/**
+ * Serialise the finished document with object streams: the many small dictionaries (pages, fonts,
+ * annotations) and the cross-reference table go into compressed streams, as in most PDFs written
+ * since PDF 1.5. Without them a born-digital file that used them comes out about twice its size,
+ * even with every page kept as is. A file that declares PDF/A-1 is saved without them, as that
+ * standard forbids them (ADR 24).
+ */
+export function saveCompact(doc: PDFDocument, objectStreams = !declaresPdfA1(doc)): Promise<Uint8Array> {
+  return doc.save({ useObjectStreams: objectStreams });
+}
+
+const PDFA_ID_NAMESPACE = 'http://www.aiim.org/pdfa/ns/id/';
+
+/**
+ * Whether the document's XMP metadata (the catalog's /Metadata) declares PDF/A part 1, as
+ * `pdfaid:part="1"` or `<pdfaid:part>1</pdfaid:part>`, under whatever prefix the PDF/A
+ * identification namespace is bound to. Parts 2 and 3 allow object streams.
+ */
+export function declaresPdfA1(doc: PDFDocument): boolean {
+  let xmp: string;
+  try {
+    const metadata = doc.context.lookup(doc.catalog.get(PDFName.of('Metadata')));
+    if (!(metadata instanceof PDFStream)) return false;
+    xmp = new TextDecoder('latin1').decode(decodeStream(metadata));
+  } catch {
+    return false; // unreadable metadata declares nothing
+  }
+  const prefixes = new Set(['pdfaid']);
+  for (const [, prefix, uri] of xmp.matchAll(/xmlns:([\w.-]+)\s*=\s*["']([^"']*)["']/g)) {
+    if (uri === PDFA_ID_NAMESPACE && prefix) prefixes.add(prefix);
+  }
+  for (const prefix of prefixes) {
+    const p = prefix.replace(/\./g, '\\.');
+    const attribute = new RegExp(`\\b${p}:part\\s*=\\s*["']\\s*1\\s*["']`);
+    const element = new RegExp(`<${p}:part(\\s[^>]*)?>\\s*1\\s*</${p}:part>`);
+    if (attribute.test(xmp) || element.test(xmp)) return true;
+  }
+  return false;
 }
