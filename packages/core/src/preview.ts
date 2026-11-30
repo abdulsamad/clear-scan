@@ -1,8 +1,10 @@
 // Looking at a PDF before converting it: page count, page images, and a few pages cut out to try OCR
 // on. Opens the file the same way the pipeline does (open.ts), so what people see is what gets read.
 
+import type { PDFPage } from 'pdf-lib';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { OcrError, openForEditing, openForRendering, unreadable } from './open';
+import { openForEditing, openForRendering, unreadable } from './open';
+import { pageList } from './pages';
 import type { OcrAssets } from './pipeline';
 import { type CanvasFactory, renderPreview } from './render';
 import { extractPages } from './sample';
@@ -51,12 +53,19 @@ export async function openPreview(bytes: Uint8Array, options: PreviewOptions): P
     await loadingTask.destroy();
     throw abortError();
   }
-  // pdf.js and pdf-lib can disagree on a broken file (pdf.js reports 1 page for a file with none);
-  // only pages both can read can be shown and tried.
-  const pageCount = Math.min(doc.numPages, editable.getPageCount());
-  if (!pageCount) {
+  // The same page list the pipeline converts (ADR 20): pdf.js's pages, each matched to pdf-lib's
+  // copy. Throws for a file without pages, or one whose damaged page tree can't be matched up.
+  let pages: PDFPage[];
+  try {
+    pages = await pageList(doc, editable);
+  } catch (error) {
     await loadingTask.destroy();
-    throw new OcrError('This PDF has no pages.', 'unreadable');
+    if (signal?.aborted) throw abortError();
+    throw error;
+  }
+  if (signal?.aborted) {
+    await loadingTask.destroy();
+    throw abortError();
   }
 
   let closed = false;
@@ -64,7 +73,7 @@ export async function openPreview(bytes: Uint8Array, options: PreviewOptions): P
   let turn: Promise<unknown> = Promise.resolve();
 
   return {
-    pageCount,
+    pageCount: pages.length,
     renderPage(index, pixelWidth, signal) {
       const draw = async () => {
         if (closed || signal?.aborted) throw abortError();
@@ -76,7 +85,7 @@ export async function openPreview(bytes: Uint8Array, options: PreviewOptions): P
     },
     extractPages(indices) {
       if (closed) return Promise.reject(abortError());
-      return extractPages(editable, indices);
+      return extractPages(editable, pages, indices);
     },
     async close() {
       if (closed) return;

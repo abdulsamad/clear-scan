@@ -39,6 +39,7 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/pipeline.ts       ocrPdf(): orchestration, progress, cancellation
   src/open.ts           opening a PDF (pdf-lib + pdf.js), shared by the pipeline and the preview
   src/xref.ts           pdf-lib load that resolves objects defined twice through the xref, as pdf.js does (ADR 19)
+  src/pages.ts          the one page list: pdf.js's pages matched to pdf-lib's by object (ADR 20)
   src/preview.ts        openPreview(): page count, page images, sample pages to try (ADR 14)
   src/sample.ts         cuts chosen pages into a new PDF (pdf-lib copyPages)
   src/render.ts         pdf.js page -> RGB image at 300 dpi (injected canvas factory)
@@ -162,6 +163,10 @@ Key details:
   forms and pdf-lib adds the layer to whatever the page uses, and pages often share these, so other pages
   (kept ones included) would change and the next page's clean-up would strip this page's new layer
   (ADR 17).
+- **Pages** (`pages.ts`): preview, recognition and assembly (form analysis included) share one page list, pdf.js's, with each page
+  matched to pdf-lib's copy by object reference, never by number: the two read a damaged page tree
+  differently (a page without `/Type`, one listed twice, a loop). A page listed twice gets one layer
+  (ADR 20).
 - **Cancellation**: terminating a Tesseract worker leaves its job unresolved, so every wait races
   against an abort promise; cancellation is checked again after saving. Workers are stopped with
   `stopWorker`, and `recognize` sends nothing to a stopped one: tesseract.js would turn that call into
@@ -306,6 +311,7 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [17](adr/0017-kept-form.md)                 | Clean shared objects copy-on-write; kept pages draw the originals      |
 | [18](adr/0018-hidden-text-in-forms.md)      | Hidden text in nested forms and inherited render modes                 |
 | [19](adr/0019-dup-objects.md)               | Objects defined twice: pdf-lib uses the copy the xref points at        |
+| [20](adr/0020-one-page-list.md)             | One page list: pdf.js's pages, matched to pdf-lib's copy by object     |
 | [21](adr/0021-page-boxes.md)                | Text layer covers the area pdf.js renders, by pdf.js's box rules       |
 | [24](adr/0024-object-streams.md)            | Save the output with object streams                                    |
 | [25](adr/0025-error-messages.md)            | Error messages: only core's `OcrError`s are shown, the rest is logged  |

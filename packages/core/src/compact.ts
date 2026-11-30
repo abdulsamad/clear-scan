@@ -97,9 +97,12 @@ export function removeUnreachableObjects(doc: PDFDocument): number {
  * since PDF 1.5. Without them a born-digital file that used them comes out about twice its size,
  * even with every page kept as is. A file that declares PDF/A-1 is saved without them, as that
  * standard forbids them (ADR 24).
+ *
+ * No addDefaultPage: it counts the pages with pdf-lib's own page-tree walk, which overflows the stack
+ * on a looping tree, and a file without pages never gets this far (pageList refuses it, ADR 20).
  */
 export function saveCompact(doc: PDFDocument, objectStreams = !declaresPdfA1(doc)): Promise<Uint8Array> {
-  return doc.save({ useObjectStreams: objectStreams });
+  return doc.save({ useObjectStreams: objectStreams, addDefaultPage: false });
 }
 
 const PDFA_ID_NAMESPACE = 'http://www.aiim.org/pdfa/ns/id/';

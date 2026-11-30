@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, type Page, test } from '@playwright/test';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFName } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { type FixturePage, makeScannedPdf, OLD_PAGE_TEXT } from './fixtures';
 
@@ -166,6 +166,41 @@ test('a damaged PDF is reported in plain words', async ({ page }) => {
   await expect(card).toContainText("This PDF can't be read");
   await expect(card).not.toContainText(/invalid|structure|parse|offset/i);
   await expect(page.locator('.job .convert')).toHaveCount(0);
+});
+
+test('a damaged page list: every page viewers show is converted, each with its own text', async ({
+  page,
+}) => {
+  await page.goto('/');
+  // Page 2 lacks /Type /Page (pdf-lib alone skips it) and page 1's object is listed again as page 3
+  // (one object, so one text layer). ADR 20.
+  const doc = await PDFDocument.load(
+    await makeScannedPdf(page, [PAGES[1] as FixturePage, PAGES[2] as FixturePage]),
+  );
+  const [first, second] = doc.getPages();
+  if (!first || !second) throw new Error('fixture failed');
+  second.node.delete(PDFName.of('Type'));
+  doc.catalog.Pages().set(PDFName.of('Kids'), doc.context.obj([first.ref, second.ref, first.ref]));
+  doc.catalog.Pages().set(PDFName.of('Count'), doc.context.obj(3));
+  await drop(page, 'damaged.pdf', await doc.save({ useObjectStreams: false, addDefaultPage: false }));
+
+  const card = page.locator('.job');
+  await expect(card.locator('.job-status')).toHaveText('Ready - 3 pages');
+  await card.getByRole('button', { name: 'Convert all 3 pages' }).click();
+  await expect(page.locator('.job.done')).toContainText('Done - 3 pages', { timeout: 120_000 });
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    card.getByRole('link', { name: /searchable pdf/i }).click(),
+  ]);
+  const after = await pageTexts(new Uint8Array(await readFile(await download.path())));
+  expect(after).toHaveLength(3);
+  expect(after.join(' ')).not.toContain(OLD_PAGE_TEXT);
+  expect(after[0]).toContain('quick brown fox');
+  expect(after[0]?.match(/quick brown fox/g)).toHaveLength(1);
+  expect(after[1]).toContain('five dozen liquor jugs');
+  expect(after[1]).not.toContain('quick brown fox');
+  expect(after[2]).toBe(after[0]);
 });
 
 test('several files wait together: one preview at a time, and convert them all at once', async ({ page }) => {

@@ -53,29 +53,32 @@ function imageTags(doc: PDFDocument): string[] {
   return tags.sort();
 }
 
+/** The pages of a sound file, as pageList would list them. */
+const extract = (source: PDFDocument, indices: number[]) => extractPages(source, source.getPages(), indices);
+
 describe('extractPages', () => {
   it('keeps only the chosen pages, in the order given', async () => {
     const source = await numberedPdf(5);
-    const sample = await PDFDocument.load(await extractPages(source, [3, 1]));
+    const sample = await PDFDocument.load(await extract(source, [3, 1]));
     expect(widths(sample)).toEqual([130, 110]);
   });
 
   it('leaves the source document unchanged', async () => {
     const source = await sharedResourcesPdf();
     const before = await source.save({ useObjectStreams: false });
-    await extractPages(source, [0, 2]);
+    await extract(source, [0, 2]);
     expect(await source.save({ useObjectStreams: false })).toEqual(before);
   });
 
   it('rejects pages outside the document', async () => {
     const source = await numberedPdf(3);
-    await expect(extractPages(source, [3])).rejects.toThrow(RangeError);
-    await expect(extractPages(source, [-1])).rejects.toThrow(RangeError);
+    await expect(extract(source, [3])).rejects.toThrow(RangeError);
+    await expect(extract(source, [-1])).rejects.toThrow(RangeError);
   });
 
   it('leaves out images that only other pages draw', async () => {
     const source = await sharedResourcesPdf();
-    const sample = await PDFDocument.load(await extractPages(source, [1]));
+    const sample = await PDFDocument.load(await extract(source, [1]));
     expect(imageTags(sample)).toEqual(['image-1']);
   });
 
@@ -86,7 +89,7 @@ describe('extractPages', () => {
     for (const page of source.getPages()) page.node.delete(RESOURCES);
     pages.set(RESOURCES, shared as PDFRef);
     pages.set(PDFName.of('Rotate'), PDFNumber.of(90));
-    const sample = await PDFDocument.load(await extractPages(source, [2]));
+    const sample = await PDFDocument.load(await extract(source, [2]));
     expect(sample.getPage(0).getRotation().angle).toBe(90);
     expect(imageTags(sample)).toEqual(['image-2']);
   });
@@ -94,7 +97,7 @@ describe('extractPages', () => {
   it('keeps every image when it cannot be sure which are drawn', async () => {
     // A comment between the name and Do: the scan doesn't follow it, so nothing is removed.
     const source = await sharedResourcesPdf((i) => `q /Im${i} % drawn here\n Do Q`);
-    const sample = await PDFDocument.load(await extractPages(source, [0]));
+    const sample = await PDFDocument.load(await extract(source, [0]));
     expect(imageTags(sample)).toEqual(['image-0', 'image-1', 'image-2']);
   });
 
@@ -156,7 +159,7 @@ describe('extractPages', () => {
       const shared = source.context.lookup(source.getPage(0).node.get(RESOURCES), PDFDict);
       for (const [key, value] of Object.entries(extra(source)))
         shared.set(PDFName.of(key), source.context.obj(value as Record<string, never>));
-      const sample = await PDFDocument.load(await extractPages(source, [0]));
+      const sample = await PDFDocument.load(await extract(source, [0]));
       expect(imageTags(sample)).toEqual(['image-0', 'image-1', 'image-2']);
     });
   }
@@ -164,7 +167,7 @@ describe('extractPages', () => {
   it('reads NUL as whitespace, as PDF does', async () => {
     // "/Im1<NUL>Do" draws Im1; a scan that missed it would drop an image the page shows.
     const source = await sharedResourcesPdf((i) => `q /Im${i}\0Do Q`);
-    const sample = await PDFDocument.load(await extractPages(source, [1]));
+    const sample = await PDFDocument.load(await extract(source, [1]));
     expect(imageTags(sample)).toEqual(['image-1']);
   });
 
@@ -173,7 +176,7 @@ describe('extractPages', () => {
     const page = source.getPage(0).node;
     const broken = source.context.stream('x', { Filter: 'Fl' }); // pdf.js reads it; pdf-lib can't decode it
     page.set(PDFName.of('Contents'), source.context.register(broken));
-    const sample = await PDFDocument.load(await extractPages(source, [0]));
+    const sample = await PDFDocument.load(await extract(source, [0]));
     expect(imageTags(sample)).toEqual(['image-0', 'image-1', 'image-2']);
   });
 
@@ -184,7 +187,7 @@ describe('extractPages', () => {
       PDFName.of('OCProperties'),
       source.context.obj({ OCGs: [layer], D: { OFF: [layer] } }),
     );
-    const sample = await PDFDocument.load(await extractPages(source, [0]));
+    const sample = await PDFDocument.load(await extract(source, [0]));
     const layers = sample.catalog.lookup(PDFName.of('OCProperties'), PDFDict);
     expect(layers.lookup(PDFName.of('D'), PDFDict).lookup(PDFName.of('OFF'), PDFArray).size()).toBe(1);
   });
@@ -200,7 +203,7 @@ describe('extractPages', () => {
       source.context.obj({ Type: 'Annot', Subtype: 'Square', Rect: [0, 0, 1, 1], P: source.getPage(0).ref }),
     );
     page.set(PDFName.of('Annots'), source.context.obj([link, note]));
-    const sample = await PDFDocument.load(await extractPages(source, [0]));
+    const sample = await PDFDocument.load(await extract(source, [0]));
     expect(imageTags(sample)).toEqual(['image-0']);
     const annots = sample.getPage(0).node.lookup(PDFName.of('Annots'), PDFArray);
     expect(annots.size()).toBe(1); // the square stays, as an indirect object
@@ -214,7 +217,7 @@ describe('extractPages', () => {
     );
     const shared = source.context.lookup(source.getPage(0).node.get(RESOURCES), PDFDict);
     shared.lookup(PDFName.of('XObject'), PDFDict).set(PDFName.of('Fm0'), form);
-    const sample = await PDFDocument.load(await extractPages(source, [0]));
+    const sample = await PDFDocument.load(await extract(source, [0]));
     expect(imageTags(sample)).toEqual(['image-0', 'image-1', 'image-2']);
   });
 });
