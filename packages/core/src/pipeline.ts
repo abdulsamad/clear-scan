@@ -2,6 +2,7 @@ import {
   defaultWorkerCount,
   recognize,
   startWorkers,
+  stopWorker,
   type TesseractAssets,
   type TesseractWorker,
 } from './engine/tesseract';
@@ -130,7 +131,7 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
   const loadingTask = openForRendering(bytes.slice(), assets, output, createCanvas);
 
   let workers: TesseractWorker[] = [];
-  const terminateWorkers = () => Promise.allSettled(workers.map((w) => w.terminate()));
+  const terminateWorkers = () => Promise.allSettled(workers.map(stopWorker));
   // Terminating a Tesseract worker leaves its in-flight job unresolved, so every wait below
   // races against the signal to stop promptly on cancel.
   const onAbort = () => void terminateWorkers();
@@ -173,7 +174,7 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
       // If cancelled while workers start, still terminate them once they exist.
       starting.then(
         (started) => {
-          if (signal?.aborted) for (const w of started) void w.terminate();
+          if (signal?.aborted) for (const w of started) void stopWorker(w);
         },
         () => {},
       );

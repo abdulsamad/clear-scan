@@ -196,7 +196,10 @@ and the conversion waits until its copies are released.
   days before proposing a release. Prefer the platform or an existing dependency over a new one.
 - **Comments explain why**, especially for browser quirks and measured trade-offs. Link the ADR.
 - **Errors:** user-facing pipeline failures are `OcrError` with a `code` (`encrypted`, `unreadable`,
-  `engine`). Best-effort features (resume, preload, usage) fail silently and never break a job.
+  `engine`): plain English saying what happened and what to do, with the library's error in `cause`.
+  The web app shows only `OcrError` messages; any other error is logged and replaced by a general one
+  (`apps/web/src/errors.ts`, ADR 25), so never put a message meant for people in a plain `Error`.
+  Best-effort features (resume, preload, usage) fail silently and never break a job.
 - **No frameworks in `apps/web`.** DOM work goes through `index.html` templates and small helpers.
 - Tests live next to what they protect: `packages/core/test`, `apps/web/test`, `test/`,
   `tools/**/*.test.ts`, `e2e/`.
@@ -210,7 +213,8 @@ and the conversion waits until its copies are released.
   never-settling promise - use `raceAbort` in `pipeline.ts`, which drops its listener when the wait
   settles. WebKit keeps pdf.js `ImageBitmap`s alive, so `allowImageBitmaps` turns them off there.
 - **Cancellation:** terminating a Tesseract worker leaves its job unresolved, so every wait must race
-  the abort signal, and cancellation is checked again after saving.
+  the abort signal, and cancellation is checked again after saving. Stop workers with `stopWorker` and
+  never call one after that (tesseract.js turns the call into an unhandled rejection).
 - **Background tabs:** rendering uses `intent: 'print'` and `MessageChannel` yields because
   `requestAnimationFrame` and timers are throttled in hidden tabs. Playwright cannot measure real
   throttling (ADR 9).

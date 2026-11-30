@@ -5,6 +5,7 @@
 import { type ByteProgress, fetchBytes } from './download';
 import { coreScriptUrl } from './engine/tesseract';
 import { type LoadedModel, languageInfo, loadModels } from './langs/models';
+import { OcrError } from './open';
 import type { OcrAssets } from './pipeline';
 
 /**
@@ -38,9 +39,19 @@ export async function prepareEngine(
     onProgress({ loaded, total });
   };
 
-  const [models] = await Promise.all([
-    loadModels(languages, assets.modelsUrl, (code, progress) => report(`model:${code}`, progress)),
-    ...scripts.map((url) => fetchBytes(url, assets.sizes?.[url] ?? 0, (progress) => report(url, progress))),
-  ]);
-  return models;
+  try {
+    const [models] = await Promise.all([
+      loadModels(languages, assets.modelsUrl, (code, progress) => report(`model:${code}`, progress)),
+      ...scripts.map((url) => fetchBytes(url, assets.sizes?.[url] ?? 0, (progress) => report(url, progress))),
+    ]);
+    return models;
+  } catch (error) {
+    // Offline, a dropped connection, an HTTP error or a model that failed its check: the details are
+    // for the console; for people it is one step that can be retried.
+    throw new OcrError(
+      "Couldn't download the OCR engine. Check your internet connection, then try again.",
+      'engine',
+      { cause: error },
+    );
+  }
 }

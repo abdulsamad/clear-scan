@@ -3,6 +3,7 @@
 
 import type { OcrProgress, OcrResult, PdfPreview } from '@clearscan/core';
 import { downloadLink } from './download';
+import { logError, SAMPLE_FAILED, userMessage } from './errors';
 import { formatTilt, pageList, plural } from './format';
 import { defaultSamplePages, MAX_SAMPLE_PAGES } from './sample';
 import { type Summary, summarize } from './summary';
@@ -268,10 +269,9 @@ export function createReview({ preview, stem, runSample }: ReviewOptions): Revie
         average === null ? 'Sample ready' : `Sample ready - average confidence ${Math.round(average)}%`;
     } catch (error) {
       if (run.signal.aborted) return;
-      console.error(error);
+      logError(error);
       status.classList.add('error');
-      status.textContent =
-        error instanceof Error && error.message ? error.message : 'Could not try these pages.';
+      status.textContent = userMessage(error, SAMPLE_FAILED);
     } finally {
       if (sampleRun === run) {
         sampleRun = null;

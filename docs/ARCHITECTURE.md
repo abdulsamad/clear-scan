@@ -147,7 +147,11 @@ Key details:
   whatever dictionary the page uses, and pages often share one, so the next page's clean-up would
   otherwise strip this page's new layer.
 - **Cancellation**: terminating a Tesseract worker leaves its job unresolved, so every wait races
-  against an abort promise; cancellation is checked again after saving.
+  against an abort promise; cancellation is checked again after saving. Workers are stopped with
+  `stopWorker`, and `recognize` sends nothing to a stopped one: tesseract.js would turn that call into
+  an unhandled rejection.
+- **Errors** (ADR 25): a failure written for people is an `OcrError` (plain English, the library's error
+  in `cause`); the web app shows only those and logs everything else behind a general message.
 
 Before converting, a dropped file waits on a review card (ADR 14). `openPreview` opens it the same way
 (`open.ts`), draws page thumbnails on demand, and cuts the pages the visitor picks into a small PDF that
@@ -280,3 +284,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [12](adr/0012-output-quality.md)            | Smaller output, digital pages kept as is, confidence surfaced          |
 | [13](adr/0013-anonymous-usage-counter.md)   | Anonymous usage counter: one coarse event per job, own domain          |
 | [14](adr/0014-review-before-converting.md)  | Review before converting: try a few pages first; summary after         |
+| [25](adr/0025-error-messages.md)            | Error messages: only core's `OcrError`s are shown, the rest is logged  |

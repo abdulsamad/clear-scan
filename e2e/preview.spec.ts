@@ -154,6 +154,20 @@ test('a PDF without pages is reported when dropped', async ({ page }) => {
   await expect(page.locator('.job .convert')).toHaveCount(0);
 });
 
+test('a damaged PDF is reported in plain words', async ({ page }) => {
+  await page.goto('/');
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  const pdf = Buffer.from(await doc.save({ useObjectStreams: false })).toString('latin1');
+  // Cut off before the cross-reference table and trailer (QA file f04). pdf-lib reads what is left;
+  // pdf.js refuses it with "Invalid PDF structure."
+  await drop(page, 'damaged.pdf', Buffer.from(pdf.slice(0, pdf.lastIndexOf('\nxref\n') + 1), 'latin1'));
+  const card = page.locator('.job.error');
+  await expect(card).toContainText("This PDF can't be read");
+  await expect(card).not.toContainText(/invalid|structure|parse|offset/i);
+  await expect(page.locator('.job .convert')).toHaveCount(0);
+});
+
 test('several files wait together: one preview at a time, and convert them all at once', async ({ page }) => {
   await page.goto('/');
   const one = await makeScannedPdf(page, [PAGES[1] as FixturePage]);
