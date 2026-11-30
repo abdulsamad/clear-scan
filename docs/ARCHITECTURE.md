@@ -42,6 +42,7 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/sample.ts         cuts chosen pages into a new PDF (pdf-lib copyPages)
   src/render.ts         pdf.js page -> RGB image at 300 dpi (injected canvas factory)
   src/engine/tesseract.ts  everything Tesseract-specific (workers, PSM, deskew, recognise)
+  src/skew.ts           measures a page's tilt from its pixels, for tilts Tesseract misses (ADR 16)
   src/strip/            content-stream tokenizer that removes invisible text
   src/graft.ts          places a text layer on a page (crop box, /Rotate, deskew)
   src/classify.ts       decides whether a page needs OCR (visible text vs. image coverage)
@@ -131,7 +132,10 @@ Key details:
   order match what desktop tools produce. Page segmentation mode 3 is set explicitly (ADR 10). With
   `rotateAuto`, Tesseract measures the text's tilt while finding lines and, from about 0.3 degrees, reads a
   copy of the image rotated straight around its centre (same size); the angle comes back as the page's
-  `skew` (ADR 6). Only that copy is rotated, never the page.
+  `skew` (ADR 6). Only that copy is rotated, never the page. Tesseract finds the tilt only up to about
+  4 degrees reliably and reads steeper pages as empty; a page with fewer than 3 words therefore has its
+  tilt measured from its pixels (`skew.ts`, Leptonica's projection method) and, if Tesseract missed one,
+  is read again from a copy turned by that angle (ADR 16).
 - **Stripping** (`strip/tokenizer.ts`) is a small PDF content-stream tokenizer: it drops `Tj`, `TJ`, `'`
   and `"` (with their operands) while text render mode is 3, tracking `q`/`Q`, strings, hex strings,
   dictionaries and inline images. It also cleans Form XObjects once each.
@@ -195,6 +199,7 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | Throughput, 8-core Apple Silicon, visible tab | ~0.7-1 s per page (1,244 pages in ~15-25 min)                                             | M1 full run |
 | Hidden or minimised tab                       | roughly 6x slower                                                                         | ADR 9       |
 | Tilted pages (deskew)                         | about a third slower per tilted page; straight pages unchanged                            | ADR 6       |
+| Steeply tilted pages (ADR 16 retry)           | one extra recognition plus measuring the tilt; pages with text unchanged                  | ADR 16      |
 | Peak memory, 116 MB / 1,244-page PDF          | Chromium 1.05 GB, Firefox 1.76 GB, WebKit 1.96 GB (assembly, whole browser)               | ADR 8       |
 | Peak memory, 385 MB / 792-page PDF            | Chromium 1.64 GB, Firefox 2.03 GB, WebKit 3.34 GB                                         | ADR 8       |
 | Saving page results to IndexedDB              | 0.24-1.1 ms per page (<0.2% of runtime)                                                   | ADR 4       |
@@ -284,4 +289,5 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [12](adr/0012-output-quality.md)            | Smaller output, digital pages kept as is, confidence surfaced          |
 | [13](adr/0013-anonymous-usage-counter.md)   | Anonymous usage counter: one coarse event per job, own domain          |
 | [14](adr/0014-review-before-converting.md)  | Review before converting: try a few pages first; summary after         |
+| [16](adr/0016-steep-tilt.md)                | Steep tilts: measure from the pixels when Tesseract reads nothing      |
 | [25](adr/0025-error-messages.md)            | Error messages: only core's `OcrError`s are shown, the rest is logged  |

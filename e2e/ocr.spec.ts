@@ -124,45 +124,51 @@ async function findWord(pdf: Uint8Array, pageNumber: number, word: string) {
   return { x: x as number, y: y as number, angle: (Math.atan2(b as number, a as number) * 180) / Math.PI };
 }
 
-test('reads tilted scans straightened and lays their text over the tilted words', async ({ page }) => {
-  await page.goto('/');
-  const lines = ['Crooked scans are read straight', 'Invoice Number 2718281828'];
-  const skews = [3, -2];
-  const input = await makeScannedPdf(
-    page,
-    skews.map((skew) => ({ lines, skew })),
-  );
-  await page.setInputFiles('#file', {
-    name: 'crooked.pdf',
-    mimeType: 'application/pdf',
-    buffer: Buffer.from(input),
-  });
-  await convert(page);
-  await expect(page.locator('.job.done')).toContainText('Done - 2 pages', { timeout: 120_000 });
-  const tiltedRow = page.locator('.job.done .totals div', { hasText: 'Tilted, read straightened' });
-  await expect(tiltedRow.locator('dd')).toHaveText('2');
+// Tesseract measures tilts itself up to about 4 degrees; steeper ones it misses, and they read as
+// empty unless measured from the pixels (ADR 16).
+for (const [title, skews] of [
+  ['reads tilted scans straightened and lays their text over the tilted words', [3, -2]],
+  ['reads steeply tilted scans and lays their text over the tilted words', [-10, 12]],
+] as const) {
+  test(title, async ({ page }) => {
+    await page.goto('/');
+    const lines = ['Crooked scans are read straight', 'Invoice Number 2718281828'];
+    const input = await makeScannedPdf(
+      page,
+      skews.map((skew) => ({ lines, skew })),
+    );
+    await page.setInputFiles('#file', {
+      name: 'crooked.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(input),
+    });
+    await convert(page);
+    await expect(page.locator('.job.done')).toContainText('Done - 2 pages', { timeout: 120_000 });
+    const tiltedRow = page.locator('.job.done .totals div', { hasText: 'Tilted, read straightened' });
+    await expect(tiltedRow.locator('dd')).toHaveText('2');
 
-  const output = await download(page, /searchable pdf/i);
-  for (const [i, text] of (await pageTexts(output)).entries()) {
-    expect(text, `page ${i + 1}`).toContain('Crooked scans are read straight');
-    expect(text, `page ${i + 1}`).toContain('2718281828');
-  }
-  // The fixture draws the first line's baseline from (72, 692) on the 612 x 792 page, then tilts the
-  // page around its centre (306, 396). The new text must sit on the tilted words, at their angle.
-  for (const [i, skew] of skews.entries()) {
-    const rad = (skew * Math.PI) / 180;
-    const [dx, dy] = [72 - 306, 692 - 396];
-    const expected = {
-      x: 306 + dx * Math.cos(rad) - dy * Math.sin(rad),
-      y: 396 + dx * Math.sin(rad) + dy * Math.cos(rad),
-    };
-    const found = await findWord(output, i + 1, 'Crooked');
-    expect(found, `page ${i + 1}`).not.toBeNull();
-    expect(Math.abs((found?.x ?? 0) - expected.x), `page ${i + 1} x`).toBeLessThan(3);
-    expect(Math.abs((found?.y ?? 0) - expected.y), `page ${i + 1} y`).toBeLessThan(3);
-    expect(Math.abs((found?.angle ?? 0) - skew), `page ${i + 1} angle`).toBeLessThan(0.3);
-  }
-});
+    const output = await download(page, /searchable pdf/i);
+    for (const [i, text] of (await pageTexts(output)).entries()) {
+      expect(text, `page ${i + 1}`).toContain('Crooked scans are read straight');
+      expect(text, `page ${i + 1}`).toContain('2718281828');
+    }
+    // The fixture draws the first line's baseline from (72, 692) on the 612 x 792 page, then tilts the
+    // page around its centre (306, 396). The new text must sit on the tilted words, at their angle.
+    for (const [i, skew] of skews.entries()) {
+      const rad = (skew * Math.PI) / 180;
+      const [dx, dy] = [72 - 306, 692 - 396];
+      const expected = {
+        x: 306 + dx * Math.cos(rad) - dy * Math.sin(rad),
+        y: 396 + dx * Math.sin(rad) + dy * Math.cos(rad),
+      };
+      const found = await findWord(output, i + 1, 'Crooked');
+      expect(found, `page ${i + 1}`).not.toBeNull();
+      expect(Math.abs((found?.x ?? 0) - expected.x), `page ${i + 1} x`).toBeLessThan(3);
+      expect(Math.abs((found?.y ?? 0) - expected.y), `page ${i + 1} y`).toBeLessThan(3);
+      expect(Math.abs((found?.angle ?? 0) - skew), `page ${i + 1} angle`).toBeLessThan(0.3);
+    }
+  });
+}
 
 test('cancel stops a running job', async ({ page }) => {
   // Stopping workers mid-page once left an unhandled rejection in WebKit (a job sent to a worker
