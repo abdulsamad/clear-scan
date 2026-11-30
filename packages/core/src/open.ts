@@ -1,10 +1,11 @@
 // Opening a PDF, shared by the pipeline and the preview so both read files the same way: pdf-lib for
 // the editable copy (and the clearest errors), pdf.js for reading and drawing pages.
 
-import { PDFDocument } from 'pdf-lib';
+import type { PDFDocument } from 'pdf-lib';
 import * as pdfjs from 'pdfjs-dist';
 import type { OcrAssets } from './pipeline';
 import { allowImageBitmaps, type CanvasFactory } from './render';
+import { loadEditable } from './xref';
 
 /**
  * A failure written for the person using the app: its `message` is plain English that says what
@@ -31,10 +32,13 @@ export const unreadable = (cause: unknown): OcrError =>
     { cause },
   );
 
-/** pdf-lib opens the file first: it gives the clearest errors for encrypted or broken PDFs. */
+/**
+ * pdf-lib opens the file first: it gives the clearest errors for encrypted or broken PDFs. Objects
+ * defined more than once resolve the way pdf.js resolves them (see loadEditable, ADR 19).
+ */
 export async function openForEditing(bytes: Uint8Array): Promise<PDFDocument> {
   try {
-    return await PDFDocument.load(bytes, { updateMetadata: false });
+    return await loadEditable(bytes);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (/encrypted/i.test(message)) {

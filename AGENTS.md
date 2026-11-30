@@ -98,6 +98,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | --------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `pipeline.ts`               | `ocrPdf()`: orchestration, progress, cancellation, the `PageResult` contract                                |
 | `open.ts`                   | Opening a PDF: pdf-lib (editable copy, `OcrError`s) and pdf.js (render copy). Pipeline and preview share it |
+| `xref.ts`                   | `loadEditable()`: pdf-lib load where objects defined twice resolve through the xref, as in pdf.js (ADR 19)  |
 | `preview.ts`, `sample.ts`   | `openPreview()`: page count, page images, and chosen pages cut into a small PDF to try (ADR 14)             |
 | `prepare.ts`, `download.ts` | Engine scripts and models with byte progress; one shared transfer per URL (preload and job can share)       |
 | `engine/tesseract.ts`       | Everything Tesseract-specific: core build choice, workers, PSM 3, deskew, recognise. No interface (ADR 1)   |

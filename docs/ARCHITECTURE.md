@@ -38,6 +38,7 @@ flowchart LR
 packages/core/        OCR pipeline - no UI, no DOM at import time
   src/pipeline.ts       ocrPdf(): orchestration, progress, cancellation
   src/open.ts           opening a PDF (pdf-lib + pdf.js), shared by the pipeline and the preview
+  src/xref.ts           pdf-lib load that resolves objects defined twice through the xref, as pdf.js does (ADR 19)
   src/preview.ts        openPreview(): page count, page images, sample pages to try (ADR 14)
   src/sample.ts         cuts chosen pages into a new PDF (pdf-lib copyPages)
   src/render.ts         pdf.js page -> RGB image at 300 dpi (injected canvas factory)
@@ -291,5 +292,6 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [13](adr/0013-anonymous-usage-counter.md)   | Anonymous usage counter: one coarse event per job, own domain          |
 | [14](adr/0014-review-before-converting.md)  | Review before converting: try a few pages first; summary after         |
 | [16](adr/0016-steep-tilt.md)                | Steep tilts: measure from the pixels when Tesseract reads nothing      |
+| [19](adr/0019-dup-objects.md)               | Objects defined twice: pdf-lib uses the copy the xref points at        |
 | [24](adr/0024-object-streams.md)            | Save the output with object streams                                    |
 | [25](adr/0025-error-messages.md)            | Error messages: only core's `OcrError`s are shown, the rest is logged  |
