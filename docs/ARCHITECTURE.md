@@ -143,7 +143,8 @@ Key details:
   with at least 50 visible glyphs and under 50% image coverage already has real text and is kept untouched
   unless `forceOcr` is set (ADR 12).
 - **Compaction** (`compact.ts`): empty text objects and dead fonts are removed while stripping; before
-  saving, all text layers share one glyph-less font and unreachable objects are deleted (ADR 12).
+  saving, all text layers share one glyph-less font and unreachable objects are deleted (ADR 12). The
+  output is saved with object streams, except for PDF/A-1 files (`saveCompact`, ADR 24).
 - **Placement** (`graft.ts`) maps the layer, recognised in displayed orientation, back to unrotated user
   space for `/Rotate` 0/90/180/270 and offset crop boxes. A layer read from a straightened copy is first
   turned back by its `skew` around its centre, so the words sit on the tilted scan (ADR 6). The page
@@ -290,4 +291,5 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [13](adr/0013-anonymous-usage-counter.md)   | Anonymous usage counter: one coarse event per job, own domain          |
 | [14](adr/0014-review-before-converting.md)  | Review before converting: try a few pages first; summary after         |
 | [16](adr/0016-steep-tilt.md)                | Steep tilts: measure from the pixels when Tesseract reads nothing      |
+| [24](adr/0024-object-streams.md)            | Save the output with object streams                                    |
 | [25](adr/0025-error-messages.md)            | Error messages: only core's `OcrError`s are shown, the rest is logged  |

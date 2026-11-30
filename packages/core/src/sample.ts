@@ -43,6 +43,8 @@ export async function extractPages(source: PDFDocument, indices: readonly number
   // hidden in the original would show in the sample.
   const layers = source.catalog.get(OC_PROPERTIES);
   if (layers) sample.catalog.set(OC_PROPERTIES, copier.copy(layers));
+  // Never downloaded: these bytes go straight back into the pipeline, so compressing them is wasted
+  // work. What the user gets is saved by `saveCompact`.
   return sample.save({ useObjectStreams: false });
 }
 

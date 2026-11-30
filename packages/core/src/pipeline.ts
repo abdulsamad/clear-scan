@@ -7,7 +7,7 @@ import {
   type TesseractWorker,
 } from './engine/tesseract';
 import { analysePage, existingText, hasRealText } from './classify';
-import { removeUnreachableObjects, shareIdenticalFonts } from './compact';
+import { removeUnreachableObjects, saveCompact, shareIdenticalFonts } from './compact';
 import { graftLayer } from './graft';
 import { openForEditing, openForRendering } from './open';
 import type { FormMemo } from './strip/page';
@@ -235,7 +235,7 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
   // streams and fonts that stripping left unreferenced).
   shareIdenticalFonts(output, layers);
   removeUnreachableObjects(output);
-  const pdf = await output.save({ useObjectStreams: false });
+  const pdf = await saveCompact(output);
   // Cancelled while saving: never hand back a result the user asked to discard.
   throwIfAborted();
   const pages = results.map(({ text, confidence, layerPdf, skew }) => ({
