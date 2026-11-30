@@ -139,7 +139,9 @@ Key details:
   is read again from a copy turned by that angle (ADR 16).
 - **Stripping** (`strip/tokenizer.ts`) is a small PDF content-stream tokenizer: it drops `Tj`, `TJ`, `'`
   and `"` (with their operands) while text render mode is 3, tracking `q`/`Q`, strings, hex strings,
-  dictionaries and inline images. It also cleans Form XObjects once each.
+  dictionaries and inline images. It also cleans Form XObjects, copy-on-write: a cleaned form is a new
+  object made once and shared by every OCR'd page that draws it; the original stays for pages kept as is
+  and is dropped if nothing draws it any more (ADR 17).
 - **Classification** (`classify.ts`) reads pdf.js's operator list (cached, reused by rendering): a page
   with at least 50 visible glyphs and under 50% image coverage already has real text and is kept untouched
   unless `forceOcr` is set (ADR 12).
@@ -149,11 +151,12 @@ Key details:
 - **Placement** (`graft.ts`) maps the layer, recognised in displayed orientation, back to unrotated user
   space for `/Rotate` 0/90/180/270. It covers the area pdf.js renders (the CropBox clipped to the
   MediaBox, with pdf.js's defaults for missing or unusable boxes), read by pdf.js's rules rather than
-  pdf-lib's (ADR 21). A layer read from a straightened copy is first
-  turned back by its `skew` around its centre, so the words sit on the tilted scan (ADR 6). The page
-  first gets its own `/Resources` and `/XObject` dictionaries (shallow copies): pdf-lib adds the layer to
-  whatever dictionary the page uses, and pages often share one, so the next page's clean-up would
-  otherwise strip this page's new layer.
+  pdf-lib's (ADR 21). A layer read from a straightened copy is first turned back by its `skew` around its
+  centre, so the words sit on the tilted scan (ADR 6). Before it is cleaned, the page gets its own
+  `/Resources` and `/XObject` dictionaries and `/Contents` array (shallow copies): cleaning repoints its
+  forms and pdf-lib adds the layer to whatever the page uses, and pages often share these, so other pages
+  (kept ones included) would change and the next page's clean-up would strip this page's new layer
+  (ADR 17).
 - **Cancellation**: terminating a Tesseract worker leaves its job unresolved, so every wait races
   against an abort promise; cancellation is checked again after saving. Workers are stopped with
   `stopWorker`, and `recognize` sends nothing to a stopped one: tesseract.js would turn that call into
@@ -294,6 +297,7 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [13](adr/0013-anonymous-usage-counter.md)   | Anonymous usage counter: one coarse event per job, own domain          |
 | [14](adr/0014-review-before-converting.md)  | Review before converting: try a few pages first; summary after         |
 | [16](adr/0016-steep-tilt.md)                | Steep tilts: measure from the pixels when Tesseract reads nothing      |
+| [17](adr/0017-kept-form.md)                 | Clean shared objects copy-on-write; kept pages draw the originals      |
 | [19](adr/0019-dup-objects.md)               | Objects defined twice: pdf-lib uses the copy the xref points at        |
 | [21](adr/0021-page-boxes.md)                | Text layer covers the area pdf.js renders, by pdf.js's box rules       |
 | [24](adr/0024-object-streams.md)            | Save the output with object streams                                    |

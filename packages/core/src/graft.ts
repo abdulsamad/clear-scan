@@ -11,6 +11,7 @@ import {
 } from 'pdf-lib';
 import { cleanPage, type FormMemo } from './strip/page';
 
+const CONTENTS = PDFName.of('Contents');
 const RESOURCES = PDFName.of('Resources');
 const XOBJECT = PDFName.of('XObject');
 const PARENT = PDFName.of('Parent');
@@ -146,11 +147,14 @@ export async function graftLayer(
   forms: FormMemo,
 ): Promise<PDFRef> {
   const page = doc.getPage(pageIndex);
+  // Own first: cleaning repoints this page's /XObject entries at cleaned copies of its forms, and
+  // nothing done to this page may reach a page it shares objects with (a page kept as is above all).
+  ownXObjects(doc, page.node);
+  ownContents(page.node);
   cleanPage(doc, page.node, forms);
   const [layer] = await doc.embedPdf(layerPdf);
   if (!layer) throw new Error(`Text layer for page ${pageIndex + 1} is empty`);
   await layer.embed();
-  ownXObjects(doc, page.node);
   const { view, rotation } = displayedPage(page.node);
   const { rotate, ...box } = layerPlacement(view, rotation, skew);
   page.drawPage(layer, { ...box, rotate: degrees(rotate) });
@@ -158,15 +162,27 @@ export async function graftLayer(
 }
 
 /**
- * Give the page its own /Resources and /XObject dictionaries before its layer is added. pdf-lib adds
- * the layer to whatever dictionaries the page uses, and many PDFs share one between pages (directly
- * or inherited from /Pages): the layer would be listed on every page, and cleaning the next page
- * would strip it as old invisible text. Shallow copies: entries still point at the same images,
- * fonts and forms, so the page draws exactly as before.
+ * Give the page its own /Resources and /XObject dictionaries before it is cleaned and its layer is
+ * added. Many PDFs share these between pages (directly or inherited from /Pages). Cleaning points
+ * the page's forms at cleaned copies, and pdf-lib adds the layer to whatever dictionaries the page
+ * uses: in a shared dictionary, other pages (including pages kept as is) would draw the cleaned
+ * forms, the layer would be listed on every page, and cleaning the next page would strip it as old
+ * invisible text. Shallow copies: entries still point at the same images, fonts and forms, so the
+ * page draws exactly as before.
  */
 function ownXObjects(doc: PDFDocument, page: PDFPageLeaf): void {
   const resources = page.Resources()?.clone(doc.context) ?? doc.context.obj({});
   const xobjects = doc.context.lookup(resources.get(XOBJECT));
   resources.set(XOBJECT, xobjects instanceof PDFDict ? xobjects.clone(doc.context) : doc.context.obj({}));
   page.set(RESOURCES, resources);
+}
+
+/**
+ * Give the page its own /Contents array. pdf-lib wraps the page's streams in q/Q and appends the
+ * layer's drawing to that array in place, so an array shared with another page (pages with identical
+ * content) would make that page draw this page's layer too. A shallow copy: the same streams.
+ */
+function ownContents(page: PDFPageLeaf): void {
+  const contents = page.Contents();
+  if (contents instanceof PDFArray) page.set(CONTENTS, contents.clone());
 }
