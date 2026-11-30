@@ -67,7 +67,7 @@ window.spike = {
       const step = Math.max(1, Math.floor(doc.numPages / pages));
       const pageNumber = Math.min(doc.numPages, 1 + (n - 1) * step);
       const { image } = await renderPage(doc, pageNumber, createCanvas);
-      const result = await worker.recognize(image, {}, { text: true });
+      const result = await worker.recognize(new Blob([image]), {}, { text: true });
       const words = (result.data.text ?? '').split(/\s+/).filter((w) => /[A-Za-z0-9]{2,}/.test(w)).length;
       rows.push({ page: pageNumber, conf: Math.round(result.data.confidence ?? 0), words });
     }

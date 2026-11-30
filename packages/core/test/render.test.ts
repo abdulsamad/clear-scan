@@ -80,8 +80,8 @@ const blankCanvas = vi.fn<CanvasFactory>(
 );
 
 /** Width and height from the rendered image's PPM header. */
-async function imageSize(image: Blob): Promise<[number, number]> {
-  const header = new TextDecoder().decode(await image.slice(0, 32).arrayBuffer());
+async function imageSize(image: ArrayBuffer): Promise<[number, number]> {
+  const header = new TextDecoder().decode(image.slice(0, 32));
   const [, width, height] = /^P6\n(\d+) (\d+)\n/.exec(header) ?? [];
   return [Number(width), Number(height)];
 }
@@ -114,5 +114,43 @@ describe('renderPage', () => {
     expect(Math.max(pixelWidth, pixelHeight)).toBeLessThanOrEqual(32767);
     expect(Math.max(pixelWidth, pixelHeight)).toBeGreaterThan(32700);
     expect(dpi).toBe(Math.round((Math.max(pixelWidth, pixelHeight) * 72) / Math.max(width, height)));
+  });
+});
+
+describe('renderPage hand-off to Tesseract', () => {
+  /** A one-page pdf.js document of `size` points square that draws nothing. */
+  const pdfjsDoc = (size: number) =>
+    ({
+      getPage: async () => ({
+        getViewport: ({ scale }: { scale: number }) => ({ width: size * scale, height: size * scale }),
+        render: () => ({ promise: Promise.resolve() }),
+        cleanup: () => {},
+      }),
+    }) as unknown as PDFDocumentProxy;
+
+  /** A canvas whose every pixel reads back as RGBA (10, 20, 30, 255). */
+  const createCanvas: CanvasFactory = (width, height) =>
+    ({
+      width,
+      height,
+      getContext: () => ({
+        getImageData: (_x: number, _y: number, w: number, h: number) => ({
+          data: Uint8ClampedArray.from({ length: w * h * 4 }, (_, i) => [10, 20, 30, 255][i % 4] ?? 0),
+        }),
+      }),
+    }) as unknown as HTMLCanvasElement;
+
+  it('hands over the page as PPM bytes, not a Blob', async () => {
+    // A Blob is read back by Tesseract.js with FileReader, which WebKit cannot do for the ~150 MB
+    // image of a large (A1, A0) page; plain bytes are posted to the worker as they are.
+    const { image, dpi } = await renderPage(pdfjsDoc(72), 1, createCanvas);
+    expect(dpi).toBe(300);
+    expect(image).toBeInstanceOf(ArrayBuffer);
+    const bytes = new Uint8Array(image);
+    const header = 'P6\n300 300\n255\n';
+    expect(new TextDecoder().decode(bytes.subarray(0, header.length))).toBe(header);
+    expect(bytes.length).toBe(header.length + 300 * 300 * 3);
+    expect([...bytes.subarray(header.length, header.length + 6)]).toEqual([10, 20, 30, 10, 20, 30]);
+    expect([...bytes.subarray(-3)]).toEqual([10, 20, 30]);
   });
 });

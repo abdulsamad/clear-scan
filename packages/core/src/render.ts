@@ -67,8 +67,12 @@ function canvasWorks(createCanvas: CanvasFactory, width: number, height: number)
 }
 
 export interface RenderedPage {
-  /** Plain RGB (PPM) image: no alpha channel for Leptonica to trip over, and no PNG encoding cost. */
-  image: Blob;
+  /**
+   * Plain RGB (PPM) image bytes: no alpha channel for Leptonica to trip over, and no PNG encoding
+   * cost. Bytes, not a Blob: a capped page is up to ~150 MB, and WebKit cannot read a Blob that big
+   * back ("File could not be read!"), which Tesseract.js would do before posting it to its worker.
+   */
+  image: ArrayBuffer;
   dpi: number;
 }
 
@@ -137,7 +141,7 @@ export async function renderPreview(
 /** Rows read and converted per step; a 300 dpi letter page is about 13 steps of a few ms each. */
 const BAND_ROWS = 256;
 
-async function toPPM(canvas: HTMLCanvasElement): Promise<Blob> {
+async function toPPM(canvas: HTMLCanvasElement): Promise<ArrayBuffer> {
   const { width, height } = canvas;
   const context = canvas.getContext('2d');
   if (!context) throw new Error('2D canvas is not available');
@@ -155,7 +159,7 @@ async function toPPM(canvas: HTMLCanvasElement): Promise<Blob> {
     }
     await yieldToMain();
   }
-  return new Blob([out]);
+  return out.buffer;
 }
 
 /**

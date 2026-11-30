@@ -58,7 +58,26 @@ Two causes, both only visible in WebKit:
   goes away when the wait settles.
 
 Not the cause: the PPM Blob handed to Tesseract. Passing or transferring an ArrayBuffer instead
-changed nothing once the leaks were fixed, so the Blob stays. Memory measured after a job on Linux
+changed nothing once the leaks were fixed, so the Blob stayed (until the update below). Memory measured after a job on Linux
 can also stay high without being reachable: glibc's adaptive mmap threshold leaves freed page-sized
 buffers in heap arenas (`MALLOC_MMAP_THRESHOLD_=131072` returns them). That is allocator behaviour,
 not something the app holds.
+
+## Update (2026-11-30): page images go to Tesseract as bytes, not a Blob
+
+Pages from about A1 up (A1, A0, posters) failed in WebKit with "File could not be read! Code=0". Such
+a page is rendered at the 50-megapixel cap, a ~150 MB PPM. Tesseract.js reads a Blob back with
+`FileReader` on the main thread before posting the bytes to its worker, and WebKit's network process
+gives up on a Blob that size ("Too much data buffered while waiting for the previous multipart part
+to be handled"). A2 (~105 MB) still worked. Chromium and Firefox read any size.
+
+`renderPage` now returns the PPM as an `ArrayBuffer`, which Tesseract.js wraps without copying and
+posts (copies) to its worker, as it did with the bytes it read from the Blob. Tesseract gets the same
+bytes, so recognition is unchanged: output text is identical before and after for the control files
+in WebKit and Chromium. Memory: one copy fewer per page in flight (no Blob plus a read-back copy), but
+the copy now sits in the page's own heap instead of WebKit's network process.
+Measured in macOS WebKit with the 600-page QA file, alternating builds: peak resident memory 3.45 and
+3.21 GB before, 3.24 and 3.22 GB after, all 600 pages in 130-148 s, so no change in peak or growth.
+
+Rejected: a grayscale (1 byte per pixel) image would also fit, but changes what Tesseract binarises,
+so recognition would have to be proven identical; a lower pixel cap costs accuracy on large pages.

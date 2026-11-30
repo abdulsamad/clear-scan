@@ -69,7 +69,7 @@ async function renderForReference(pageNumber: number) {
   const { image, dpi } = await renderPage(doc, pageNumber, createCanvas);
   await task.destroy();
   // PPM -> canvas -> PNG keeps the pixels identical while shrinking the transfer.
-  const ppm = new Uint8Array(await image.arrayBuffer());
+  const ppm = new Uint8Array(image);
   const header = new TextDecoder().decode(ppm.subarray(0, 40)).match(/^P6\n(\d+) (\d+)\n255\n/);
   if (!header) throw new Error('unexpected image format');
   const [width, height] = [Number(header[1]), Number(header[2])];
