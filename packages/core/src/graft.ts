@@ -1,14 +1,91 @@
-import { degrees, PDFDict, type PDFDocument, PDFName, type PDFPageLeaf, type PDFRef } from 'pdf-lib';
+import {
+  degrees,
+  PDFArray,
+  PDFDict,
+  type PDFDocument,
+  PDFName,
+  PDFNumber,
+  type PDFObject,
+  type PDFPageLeaf,
+  type PDFRef,
+} from 'pdf-lib';
 import { cleanPage, type FormMemo } from './strip/page';
 
 const RESOURCES = PDFName.of('Resources');
 const XOBJECT = PDFName.of('XObject');
+const PARENT = PDFName.of('Parent');
+const MEDIA_BOX = PDFName.of('MediaBox');
+const CROP_BOX = PDFName.of('CropBox');
+const ROTATE = PDFName.of('Rotate');
 
 export interface Box {
   x: number;
   y: number;
   width: number;
   height: number;
+}
+
+type Corners = [number, number, number, number];
+
+/** What pdf.js assumes for a page without a usable /MediaBox: US Letter. */
+const LETTER: Box = { x: 0, y: 0, width: 612, height: 792 };
+
+/**
+ * The page as pdf.js renders it, so as Tesseract reads it: the area of user space the image shows
+ * (`view`) and the page's /Rotate. The layer must cover exactly that area, so this follows pdf.js's
+ * rules (`Page.view`, `mediaBox`, `cropBox` and `rotate` in pdf.js 6.5) rather than pdf-lib's
+ * `getCropBox()`, which takes the boxes as written: it does not swap inverted corners, does not clip
+ * the CropBox to the MediaBox, keeps zero-size boxes and throws when no /MediaBox is found.
+ *
+ * pdf.js reads each entry from the page or its nearest ancestor that has it (even if that value is
+ * unusable). A box is usable when it is four numbers with a positive width and height once its
+ * corners are put in order. No usable /MediaBox: Letter. No usable /CropBox: the MediaBox. A CropBox
+ * that does not overlap the MediaBox with a positive area: the MediaBox. /Rotate that is not a multiple
+ * of 90: 0.
+ */
+export function displayedPage(page: PDFPageLeaf): { view: Box; rotation: number } {
+  const media = usableBox(page, MEDIA_BOX) ?? LETTER;
+  const crop = usableBox(page, CROP_BOX) ?? media;
+  const rotate = inherited(page, ROTATE);
+  const angle = rotate instanceof PDFNumber ? rotate.asNumber() : 0;
+  return { view: intersect(crop, media) ?? media, rotation: angle % 90 === 0 ? angle : 0 };
+}
+
+/** The value of an inheritable page entry, from the page or its nearest ancestor that has it. */
+function inherited(page: PDFPageLeaf, key: PDFName): PDFObject | undefined {
+  const seen = new Set<PDFDict>(); // a /Parent loop must not hang
+  for (let node: PDFObject | undefined = page; node instanceof PDFDict && !seen.has(node);) {
+    seen.add(node);
+    const value = node.get(key);
+    if (value !== undefined) return page.context.lookup(value);
+    node = page.context.lookup(node.get(PARENT));
+  }
+  return undefined;
+}
+
+/** An inheritable box entry, if pdf.js can use it: corners in order, positive width and height. */
+function usableBox(page: PDFPageLeaf, key: PDFName): Box | undefined {
+  const value = inherited(page, key);
+  if (!(value instanceof PDFArray) || value.size() !== 4) return undefined;
+  const items = value.asArray().map((item) => page.context.lookup(item));
+  if (!items.every((item) => item instanceof PDFNumber)) return undefined;
+  const [x1, y1, x2, y2] = items.map((item) => item.asNumber()) as Corners;
+  return positive(Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2));
+}
+
+function intersect(a: Box, b: Box): Box | undefined {
+  return positive(
+    Math.max(a.x, b.x),
+    Math.max(a.y, b.y),
+    Math.min(a.x + a.width, b.x + b.width),
+    Math.min(a.y + a.height, b.y + b.height),
+  );
+}
+
+function positive(left: number, bottom: number, right: number, top: number): Box | undefined {
+  return right > left && top > bottom
+    ? { x: left, y: bottom, width: right - left, height: top - bottom }
+    : undefined;
 }
 
 export interface Placement extends Box {
@@ -74,7 +151,8 @@ export async function graftLayer(
   if (!layer) throw new Error(`Text layer for page ${pageIndex + 1} is empty`);
   await layer.embed();
   ownXObjects(doc, page.node);
-  const { rotate, ...box } = layerPlacement(page.getCropBox(), page.getRotation().angle, skew);
+  const { view, rotation } = displayedPage(page.node);
+  const { rotate, ...box } = layerPlacement(view, rotation, skew);
   page.drawPage(layer, { ...box, rotate: degrees(rotate) });
   return layer.ref;
 }
