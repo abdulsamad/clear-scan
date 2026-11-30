@@ -59,6 +59,11 @@ export interface StripResult {
   bytes: Uint8Array | null;
   /** Whether any text (a text object, a font selection or a text-showing operator) is left. */
   textRemains: boolean;
+  /**
+   * Each XObject drawn (`/Name Do`, name without the slash) with the render mode in effect there,
+   * which a form inherits. Absent when the stream could not be read for sure.
+   */
+  draws?: { name: string; renderMode: number }[];
 }
 
 type Span = readonly [start: number, end: number];
@@ -112,6 +117,7 @@ export function stripInvisibleText(
   const objects: TextObject[] = [];
   const invisible = new Set<number>();
   const modes: number[] = [];
+  const draws: NonNullable<StripResult['draws']> = [];
   let mode = initialRenderMode;
   let current = -1;
   for (const [i, op] of ops.entries()) {
@@ -119,6 +125,7 @@ export function stripInvisibleText(
     else if (op.name === 'Q') mode = modes.pop() ?? initialRenderMode;
     else if (op.name === 'Tr' && NUMBER.test(lastOperand(op))) mode = Number.parseFloat(lastOperand(op));
     else if (op.name === 'BT') current = objects.push({ bt: i, et: -1, clips: false }) - 1;
+    else if (op.name === 'Do') draws.push({ name: lastOperand(op).replace(/^\//, ''), renderMode: mode });
     objectOf[i] = current;
     const object = objects[current];
     if (object && mode >= FIRST_CLIP_MODE) object.clips = true;
@@ -141,7 +148,9 @@ export function stripInvisibleText(
     else penNeeded = true;
     if (op.name === "'" || op.name === '"') penNeeded = false;
   }
-  if (!removable.size) return { bytes: null, textRemains: textRemains(ops, objects, new Set(), new Map()) };
+  if (!removable.size) {
+    return { bytes: null, textRemains: textRemains(ops, objects, new Set(), new Map()), draws };
+  }
 
   // Text objects left with no text are dropped, unless ET could change the clip or a TD is malformed.
   const dropped = new Set<number>();
@@ -237,8 +246,9 @@ export function stripInvisibleText(
 
   // Fail-safe: everything that is not text must be exactly as it was, or the original stays.
   const after = tokenize(out);
-  if (!after || skeleton(after, out) !== skeleton(ops, bytes)) return { bytes: null, textRemains: true };
-  return { bytes: out, textRemains: textRemains(ops, objects, dropped, settings, removable) };
+  if (!after || skeleton(after, out) !== skeleton(ops, bytes))
+    return { bytes: null, textRemains: true, draws };
+  return { bytes: out, textRemains: textRemains(ops, objects, dropped, settings, removable), draws };
 }
 
 /** Convenience wrapper: the cleaned stream, or `null` when nothing changed. */

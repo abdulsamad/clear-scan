@@ -145,6 +145,8 @@ Key details:
   15): a dropped text object keeps the state set inside it, invisible text that visible text continues
   from stays, PNG/TIFF predictors are undone (`strip/predictor.ts`), and when unsure (an inline image's
   end, an unsupported predictor, a rewrite whose non-text operators differ) the stream is left as it is.
+  Forms are cleaned at any depth, and text a form shows in the render mode it inherits is stripped when
+  every use draws it invisibly (`strip/page.ts`, ADR 18).
 - **Classification** (`classify.ts`) reads pdf.js's operator list (cached, reused by rendering): a page
   with at least 50 visible glyphs and under 50% image coverage already has real text and is kept untouched
   unless `forceOcr` is set (ADR 12).
@@ -302,6 +304,7 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [15](adr/0015-strip-visible.md)             | Stripping old text never changes what the page looks like              |
 | [16](adr/0016-steep-tilt.md)                | Steep tilts: measure from the pixels when Tesseract reads nothing      |
 | [17](adr/0017-kept-form.md)                 | Clean shared objects copy-on-write; kept pages draw the originals      |
+| [18](adr/0018-hidden-text-in-forms.md)      | Hidden text in nested forms and inherited render modes                 |
 | [19](adr/0019-dup-objects.md)               | Objects defined twice: pdf-lib uses the copy the xref points at        |
 | [21](adr/0021-page-boxes.md)                | Text layer covers the area pdf.js renders, by pdf.js's box rules       |
 | [24](adr/0024-object-streams.md)            | Save the output with object streams                                    |

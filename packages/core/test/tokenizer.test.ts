@@ -155,3 +155,14 @@ describe('stripInvisibleText().textRemains', () => {
     expect(remains('q 100 0 0 100 0 0 cm /Im0 Do Q')).toBe(false);
   });
 });
+
+describe('stripInvisibleText().draws', () => {
+  it('lists each XObject drawn with the render mode it inherits', () => {
+    const { draws } = stripInvisibleText(enc('/Im0 Do q 3 Tr /Fm0 Do Q BT 3 Tr ET /Fm#31 Do'));
+    expect(draws).toEqual([
+      { name: 'Im0', renderMode: 0 },
+      { name: 'Fm0', renderMode: 3 },
+      { name: 'Fm#31', renderMode: 3 },
+    ]);
+  });
+});

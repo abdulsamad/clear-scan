@@ -10,7 +10,7 @@ import { analysePage, existingText, hasRealText } from './classify';
 import { removeUnreachableObjects, saveCompact, shareIdenticalFonts } from './compact';
 import { graftLayer } from './graft';
 import { openForEditing, openForRendering } from './open';
-import type { FormMemo } from './strip/page';
+import { type FormMemo, prepareForms } from './strip/page';
 import { DEFAULT_LANGUAGES } from './langs/catalog';
 import { modelHash } from './langs/models';
 import { prepareEngine } from './prepare';
@@ -223,6 +223,12 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
 
   // Phase 2: assembly.
   const forms: FormMemo = new Map();
+  // Before any page changes: how the document draws its forms (ADR 18).
+  const leaves = output.getPages().map((page) => page.node);
+  const ocrLeaves = results.flatMap((page) =>
+    page.layerPdf && leaves[page.index] ? [leaves[page.index]!] : [],
+  );
+  await prepareForms(output, forms, leaves, ocrLeaves, { signal });
   const layers = [];
   for (const [i, page] of results.entries()) {
     throwIfAborted();
