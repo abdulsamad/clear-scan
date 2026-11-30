@@ -74,7 +74,8 @@ function drawnXObjectsOnly(doc: PDFDocument, page: PDFPageLeaf): PDFDict | null 
   const xobjects = resources && doc.context.lookup(resources.get(XOBJECT));
   if (!resources || !(xobjects instanceof PDFDict)) return null;
   if (drawsWithPageResourcesElsewhere(doc, resources)) return null;
-  const drawn = drawnNames(pageContent(doc, page));
+  const content = pageContent(doc, page);
+  const drawn = content && drawnNames(content);
   if (!drawn) return null;
 
   const kept = doc.context.obj({});
@@ -167,7 +168,8 @@ function registerAnnotations(doc: PDFDocument, page: PDFPageLeaf): void {
   }
 }
 
-function pageContent(doc: PDFDocument, page: PDFPageLeaf): Uint8Array {
+/** The page's content, or null when a stream cannot be read reliably. */
+function pageContent(doc: PDFDocument, page: PDFPageLeaf): Uint8Array | null {
   const contents = doc.context.lookup(page.get(CONTENTS));
   const streams: unknown[] = [];
   if (contents instanceof PDFArray) {
@@ -175,7 +177,8 @@ function pageContent(doc: PDFDocument, page: PDFPageLeaf): Uint8Array {
   } else if (contents) {
     streams.push(contents);
   }
-  return concat(streams.map(decodeStream), 10);
+  const decoded = streams.map(decodeStream);
+  return decoded.every((d) => d !== null) ? concat(decoded as Uint8Array[], 10) : null;
 }
 
 // PDF whitespace (NUL, tab, line feed, form feed, carriage return, space) - not JavaScript's \s.

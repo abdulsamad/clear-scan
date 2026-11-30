@@ -55,7 +55,7 @@ async function scannedDoc(sharing: Sharing): Promise<PDFDocument> {
 }
 
 const text = (doc: PDFDocument, form: PDFRef) =>
-  new TextDecoder().decode(decodeStream(doc.context.lookup(form)));
+  new TextDecoder().decode(decodeStream(doc.context.lookup(form)) ?? undefined);
 const xobjectRefs = (doc: PDFDocument, pageIndex: number) => {
   const resources = doc.getPage(pageIndex).node.Resources() as PDFDict;
   const xobjects = doc.context.lookup(resources.get(XOBJECT)) as PDFDict;
@@ -102,7 +102,7 @@ function pageGraph(doc: PDFDocument, pageIndex: number): string {
       return `${key}=${show(doc.context.lookup(object))}`;
     }
     if (object instanceof PDFStream) {
-      return `${show(object.dict)} stream(${new TextDecoder().decode(decodeStream(object))})`;
+      return `${show(object.dict)} stream(${new TextDecoder().decode(decodeStream(object) ?? undefined)})`;
     }
     if (object instanceof PDFDict) {
       const entries = object.entries().filter(([key]) => key.toString() !== '/Parent');

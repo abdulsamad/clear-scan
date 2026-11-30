@@ -7,7 +7,9 @@ import {
   type PDFPageLeaf,
   PDFRawStream,
   PDFRef,
+  PDFStream,
 } from 'pdf-lib';
+import { predictorOf, undoPredictor } from './predictor';
 import { concat, stripInvisibleText } from './tokenizer';
 
 /** A Form XObject as cleaned pages should draw it. */
@@ -27,6 +29,7 @@ export type FormMemo = Map<string, CleanedForm>;
 
 const FONT = PDFName.of('Font');
 const RESOURCES = PDFName.of('Resources');
+const XOBJECT = PDFName.of('XObject');
 
 /**
  * Removes the old invisible OCR text from a page's content streams and from the Form XObjects it
@@ -48,8 +51,15 @@ export function cleanPage(doc: PDFDocument, page: PDFPageLeaf, forms: FormMemo):
     streams.push(contents);
   }
   let pageTextRemains = false;
-  if (streams.length) {
-    const result = stripInvisibleText(concat(streams.map(decodeStream), 10));
+  const decoded = streams.map(decodeStream);
+  if (decoded.some((d) => !d)) {
+    pageTextRemains = true; // a stream we cannot read reliably: leave the page's content alone
+  } else if (decoded.length) {
+    const result = stripInvisibleText(
+      concat(decoded as Uint8Array[], 10),
+      0,
+      drawsForm(doc, page.Resources()),
+    );
     pageTextRemains = result.textRemains;
     if (result.bytes) {
       page.set(PDFName.of('Contents'), doc.context.register(doc.context.flateStream(result.bytes)));
@@ -99,8 +109,10 @@ function cleanForm(doc: PDFDocument, ref: PDFRef): CleanedForm {
   if (!(xobject instanceof PDFRawStream) || xobject.dict.get(PDFName.of('Subtype'))?.toString() !== '/Form') {
     return { ref, borrowsPageResources: false };
   }
-  const result = stripInvisibleText(decodeStream(xobject));
   const ownResources = doc.context.lookup(xobject.dict.get(RESOURCES));
+  const content = decodeStream(xobject);
+  if (!content) return { ref, borrowsPageResources: !(ownResources instanceof PDFDict) };
+  const result = stripInvisibleText(content, 0, drawsForm(doc, ownResources));
   const borrowsPageResources = !(ownResources instanceof PDFDict) && result.textRemains;
   if (!result.bytes) return { ref, borrowsPageResources };
 
@@ -114,14 +126,38 @@ function cleanForm(doc: PDFDocument, ref: PDFRef): CleanedForm {
   return { ref: doc.context.register(replacement), borrowsPageResources };
 }
 
+/**
+ * For the tokenizer: does `name Do` draw a form (which inherits the text state)? Only names known to
+ * be images answer no.
+ */
+function drawsForm(doc: PDFDocument, resources: unknown): (name: string) => boolean {
+  const images = new Set<string>();
+  const xobjects = resources instanceof PDFDict ? doc.context.lookup(resources.get(XOBJECT)) : undefined;
+  if (xobjects instanceof PDFDict) {
+    for (const [name, ref] of xobjects.entries()) {
+      const xobject = doc.context.lookup(ref);
+      if (xobject instanceof PDFStream && xobject.dict.get(PDFName.of('Subtype'))?.toString() === '/Image') {
+        images.add(name.toString());
+      }
+    }
+  }
+  return (name) => !images.has(name);
+}
+
 function withoutFonts(doc: PDFDocument, resources: PDFDict): PDFDict {
   const copy = resources.clone(doc.context);
   copy.delete(FONT);
   return copy;
 }
 
-export function decodeStream(stream: unknown): Uint8Array {
-  if (stream instanceof PDFRawStream) return decodePDFRawStream(stream).decode();
+/** A stream's decoded bytes, or `null` when they cannot be read reliably (an unsupported predictor). */
+export function decodeStream(stream: unknown): Uint8Array | null {
+  if (stream instanceof PDFRawStream) {
+    const predictor = predictorOf(stream.dict);
+    if (predictor === null) return null;
+    const decoded = decodePDFRawStream(stream).decode();
+    return predictor ? undoPredictor(decoded, predictor) : decoded;
+  }
   if (stream && typeof (stream as { getContents?: unknown }).getContents === 'function') {
     return (stream as { getContents(): Uint8Array }).getContents();
   }

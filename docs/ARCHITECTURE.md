@@ -141,7 +141,10 @@ Key details:
   and `"` (with their operands) while text render mode is 3, tracking `q`/`Q`, strings, hex strings,
   dictionaries and inline images. It also cleans Form XObjects, copy-on-write: a cleaned form is a new
   object made once and shared by every OCR'd page that draws it; the original stays for pages kept as is
-  and is dropped if nothing draws it any more (ADR 17).
+  and is dropped if nothing draws it any more (ADR 17). It never changes what the page looks like (ADR
+  15): a dropped text object keeps the state set inside it, invisible text that visible text continues
+  from stays, PNG/TIFF predictors are undone (`strip/predictor.ts`), and when unsure (an inline image's
+  end, an unsupported predictor, a rewrite whose non-text operators differ) the stream is left as it is.
 - **Classification** (`classify.ts`) reads pdf.js's operator list (cached, reused by rendering): a page
   with at least 50 visible glyphs and under 50% image coverage already has real text and is kept untouched
   unless `forceOcr` is set (ADR 12).
@@ -296,6 +299,7 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [12](adr/0012-output-quality.md)            | Smaller output, digital pages kept as is, confidence surfaced          |
 | [13](adr/0013-anonymous-usage-counter.md)   | Anonymous usage counter: one coarse event per job, own domain          |
 | [14](adr/0014-review-before-converting.md)  | Review before converting: try a few pages first; summary after         |
+| [15](adr/0015-strip-visible.md)             | Stripping old text never changes what the page looks like              |
 | [16](adr/0016-steep-tilt.md)                | Steep tilts: measure from the pixels when Tesseract reads nothing      |
 | [17](adr/0017-kept-form.md)                 | Clean shared objects copy-on-write; kept pages draw the originals      |
 | [19](adr/0019-dup-objects.md)               | Objects defined twice: pdf-lib uses the copy the xref points at        |

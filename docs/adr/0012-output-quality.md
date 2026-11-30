@@ -15,7 +15,8 @@ had real text (born-digital pages) were OCR'd anyway, putting their text in the 
 **Smaller output** (`packages/core/src/compact.ts`, `strip/`):
 
 - When stripping leaves no text-showing operator in a stream, the now-empty text objects are removed too
-  (only then: text state set in one text object carries over to later ones).
+  (only then: text state set in one text object carries over to later ones). Refined by ADR 15: a
+  dropped text object now keeps the effect of the state set inside it.
 - Font resources nothing uses any more are dropped - from a copy of the resource dictionary, never a
   shared one, and never when a form without its own resources might borrow the page's fonts.
 - All text layers share one copy of the (byte-identical) glyph-less font, matched by a structural
