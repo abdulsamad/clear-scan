@@ -4,20 +4,23 @@
 
 import { type ByteProgress, fetchBytes } from './download';
 import { coreScriptUrl } from './engine/tesseract';
+import { modelsFor } from './langs/catalog';
 import { type LoadedModel, languageInfo, loadModels } from './langs/models';
 import { OcrError } from './open';
 import type { OcrAssets } from './pipeline';
 
 /**
- * Download (or find in the browser caches) the engine scripts and the given languages' models.
- * Scripts land in the HTTP cache, where the workers' own requests find them; models are verified
- * and returned. `onProgress` reports bytes across all of them.
+ * Download (or find in the browser caches) the engine scripts and the given languages' models, a
+ * language's vertical model included (`modelsFor`, ADR 31). Scripts land in the HTTP cache, where the
+ * workers' own requests find them; models are verified and returned. `onProgress` reports bytes across
+ * all of them.
  */
 export async function prepareEngine(
   assets: OcrAssets,
   languages: readonly string[],
   onProgress?: (progress: ByteProgress) => void,
 ): Promise<LoadedModel[]> {
+  const codes = modelsFor(languages);
   const scripts = [
     assets.tesseract.workerUrl,
     coreScriptUrl(assets.tesseract.coreUrl),
@@ -26,7 +29,7 @@ export async function prepareEngine(
   // Seed every part with its expected size so the percentage doesn't jump as parts start.
   const parts = new Map<string, ByteProgress>();
   for (const url of scripts) parts.set(url, { loaded: 0, total: assets.sizes?.[url] ?? 0 });
-  for (const code of languages) parts.set(`model:${code}`, { loaded: 0, total: languageInfo(code).bytes });
+  for (const code of codes) parts.set(`model:${code}`, { loaded: 0, total: languageInfo(code).bytes });
   const report = (key: string, progress: ByteProgress) => {
     parts.set(key, progress);
     if (!onProgress) return;
@@ -41,7 +44,7 @@ export async function prepareEngine(
 
   try {
     const [models] = await Promise.all([
-      loadModels(languages, assets.modelsUrl, (code, progress) => report(`model:${code}`, progress)),
+      loadModels(codes, assets.modelsUrl, (code, progress) => report(`model:${code}`, progress)),
       ...scripts.map((url) => fetchBytes(url, assets.sizes?.[url] ?? 0, (progress) => report(url, progress))),
     ]);
     return models;

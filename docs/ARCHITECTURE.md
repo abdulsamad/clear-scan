@@ -329,3 +329,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [28](adr/0028-page-failures.md)             | A page that fails is kept as it was; the rest of the file is delivered |
 | [29](adr/0029-repeated-visible-text.md)     | A page whose OCR only repeats its visible text is kept as is           |
 | [30](adr/0030-right-to-left-layer.md)       | Right-to-left words written in visual order, as other PDFs write them  |
+| [31](adr/0031-vertical-models.md)           | Japanese and Traditional Chinese load their vertical models too        |

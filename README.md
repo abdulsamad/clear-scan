@@ -32,7 +32,8 @@ so the document looks exactly like the original.
   from a straightened copy, and its text layer is turned back to sit exactly on the tilted words. The page
   itself stays as scanned (`ocrmypdf --redo-ocr` can't deskew without rewriting the page image).
 - **123 languages** - 25 widely used ones are hosted on the site; any other `tessdata_fast` language is
-  downloaded once on first use, fingerprint-checked and cached. Mix up to 4 per document.
+  downloaded once on first use, fingerprint-checked and cached. Mix up to 4 per document. Japanese and
+  Traditional Chinese also read vertical columns (their vertical models load with them, hosted too).
 - **Big files** - tested on a 1,244-page, 116 MB scanned journal.
 - **Try a few pages first** - a dropped file waits with its pages shown. Tick up to five, see the text
   read from each with its confidence, and download them as a small searchable PDF to test in your own

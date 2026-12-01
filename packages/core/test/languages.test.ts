@@ -1,7 +1,13 @@
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { BUNDLED_LANGUAGES, DEFAULT_LANGUAGES, LANGUAGES } from '../src/langs/catalog';
+import {
+  BUNDLED_LANGUAGES,
+  DEFAULT_LANGUAGES,
+  LANGUAGES,
+  modelsFor,
+  VERTICAL_MODELS,
+} from '../src/langs/catalog';
 import manifest from '../src/langs/manifest.json' with { type: 'json' };
 import { allLanguages, languageInfo, MODEL_CDN_URL, modelUrl, verifyModel } from '../src/langs/models';
 
@@ -52,5 +58,22 @@ describe('verifyModel', () => {
     tampered[0] = 0;
     expect(await verifyModel(tampered, sha(data))).toBeNull();
     expect(await verifyModel(data.subarray(0, 5), sha(data))).toBeNull();
+  });
+});
+
+describe('modelsFor (ADR 31)', () => {
+  it('loads Japanese and Traditional Chinese with their vertical models', () => {
+    expect(modelsFor(['jpn'])).toEqual(['jpn', 'jpn_vert']);
+    expect(modelsFor(['eng', 'chi_tra'])).toEqual(['eng', 'chi_tra', 'chi_tra_vert']);
+  });
+  it('leaves other languages, and a vertical model already chosen, as they are', () => {
+    expect(modelsFor(['eng', 'chi_sim', 'kor'])).toEqual(['eng', 'chi_sim', 'kor']);
+    expect(modelsFor(['jpn_vert', 'jpn'])).toEqual(['jpn_vert', 'jpn']);
+  });
+  it('hosts every paired vertical model with its language, so choosing it fetches nothing else', () => {
+    for (const [code, vertical] of Object.entries(VERTICAL_MODELS)) {
+      expect(BUNDLED_LANGUAGES, code).toContain(code);
+      expect(BUNDLED_LANGUAGES, vertical).toContain(vertical);
+    }
   });
 });

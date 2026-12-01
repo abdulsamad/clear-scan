@@ -177,7 +177,10 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
     // Resume: reuse results an interrupted run of this exact job saved (same file, models, options).
     if (options.resume !== false) {
       job = await unlessAborted(
-        jobKey(bytes, { modelHashes: languages.map(modelHash), forceOcr: Boolean(options.forceOcr) }),
+        jobKey(bytes, {
+          modelHashes: models.map(({ code }) => modelHash(code)),
+          forceOcr: Boolean(options.forceOcr),
+        }),
       );
       store = await unlessAborted(openPageStore(job));
       for (const saved of (await store?.saved()) ?? []) {

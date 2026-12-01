@@ -278,6 +278,52 @@ for (const { language, font, lines } of [
   });
 }
 
+// Japanese set in vertical columns reads only with Tesseract's vertical model, which now loads with
+// Japanese (ADR 31): picked alone, Japanese read such a page as garbage.
+test('reads vertical Japanese with Japanese chosen', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('ocr-languages', JSON.stringify(['jpn'])));
+  await page.goto('/');
+  const columns = [
+    '吾輩は猫である。名前はまだ無い。',
+    'どこで生れたかとんと見当がつかぬ。',
+    '何でも薄暗いじめじめした所で泣いていた。',
+    '吾輩はここで始めて人間というものを見た。',
+  ];
+  const png = await page.evaluate(async (lines) => {
+    const canvas = Object.assign(document.createElement('canvas'), { width: 1700, height: 2200 });
+    const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#000';
+    ctx.font = '48px "Hiragino Mincho ProN", "IPAMincho", "IPAGothic", serif';
+    await document.fonts.load(ctx.font, lines.join(''));
+    // Columns from right to left, characters from top to bottom.
+    for (const [i, line] of lines.entries()) {
+      for (const [j, ch] of [...line].entries()) ctx.fillText(ch, 1500 - i * 110, 200 + j * 56);
+    }
+    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b as Blob), 'image/png'));
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = '';
+    for (const b of bytes) binary += String.fromCharCode(b);
+    return btoa(binary);
+  }, columns);
+  const doc = await PDFDocument.create();
+  const image = await doc.embedPng(Buffer.from(png, 'base64'));
+  doc.addPage([612, 792]).drawImage(image, { x: 0, y: 0, width: 612, height: 792 });
+  await page.setInputFiles('#file', {
+    name: 'vertical.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from(await doc.save()),
+  });
+  await convert(page);
+  await expect(page.locator('.job.done')).toContainText('Done - 1 page', { timeout: 120_000 });
+  const sidecar = new TextDecoder().decode(await download(page, /text file/i)).replace(/\s/g, '');
+  expect(sidecar).toContain('名前はまだ');
+  expect(sidecar).toContain('見当がつか');
+  const [copied] = await pageTexts(await download(page, /searchable pdf/i));
+  expect(copied?.replace(/\s/g, '')).toContain('名前はまだ');
+});
+
 test('cancel stops a running job', async ({ page }) => {
   // Stopping workers mid-page once left an unhandled rejection in WebKit (a job sent to a worker
   // that had just been terminated).
