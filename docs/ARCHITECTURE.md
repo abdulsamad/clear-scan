@@ -154,7 +154,8 @@ Key details:
   end, an unsupported predictor, a rewrite whose non-text operators differ) the stream is left as it is.
   Forms are cleaned at any depth, and text a form shows in the render mode it inherits is stripped when
   every use draws it invisibly (`strip/page.ts`, ADR 18). Annotation appearances on a read page are cleaned
-  the same way, unless a page kept as is shows the annotation too (ADR 32).
+  the same way, unless a page kept as is shows the annotation too (ADR 32) Visible text the page draws before an
+  opaque image that covers the whole page goes too (ADR 33).
 - **Classification** (`classify.ts`) reads pdf.js's operator list (cached, reused by rendering): a page
   with at least 50 visible glyphs and under 50% image coverage already has real text and is kept untouched
   unless `forceOcr` is set (ADR 12). It and rendering read the page the same way, without form fields
@@ -332,3 +333,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [30](adr/0030-right-to-left-layer.md)       | Right-to-left words written in visual order, as other PDFs write them  |
 | [31](adr/0031-vertical-models.md)           | Japanese and Traditional Chinese load their vertical models too        |
 | [32](adr/0032-annotation-hidden-text.md)    | Old hidden text is removed from annotation appearances too             |
+| [33](adr/0033-text-under-images.md)         | Text under an opaque full-page image is old hidden text too            |

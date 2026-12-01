@@ -146,12 +146,12 @@ export async function graftLayer(
   // nothing done to this page may reach a page it shares objects with (a page kept as is above all).
   ownXObjects(doc, page.node);
   ownContents(page.node);
-  cleanPage(doc, page.node, forms);
+  const displayed = displayedPage(page.node);
+  cleanPage(doc, page.node, forms, displayed.view);
   const [layer] = await doc.embedPdf(layerPdf);
   if (!layer) throw new Error('Text layer is empty');
   await layer.embed();
   // An image turned clockwise is what the page renders as with that much more /Rotate.
-  const displayed = displayedPage(page.node);
   const { rotate, ...box } = layerPlacement(displayed.view, displayed.rotation + rotation, skew);
   page.drawPage(layer, { ...box, rotate: degrees(rotate) });
   return layer.ref;
