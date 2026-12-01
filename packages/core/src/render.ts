@@ -153,12 +153,10 @@ async function toPPM(canvas: HTMLCanvasElement): Promise<ArrayBuffer> {
   const { width, height } = canvas;
   const context = canvas.getContext('2d');
   if (!context) throw new Error('2D canvas is not available');
-  const header = new TextEncoder().encode(`P6\n${width} ${height}\n255\n`);
-  const out = new Uint8Array(header.length + width * height * 3);
-  out.set(header);
+  const { out, offset } = ppm(width, height);
   // In bands rather than one getImageData of the whole page (~100 ms at 300 dpi), yielding between
   // them. The bytes are identical either way.
-  for (let y = 0, d = header.length; y < height; y += BAND_ROWS) {
+  for (let y = 0, d = offset; y < height; y += BAND_ROWS) {
     const rgba = context.getImageData(0, y, width, Math.min(BAND_ROWS, height - y)).data;
     for (let s = 0; s < rgba.length; s += 4, d += 3) {
       out[d] = rgba[s] ?? 0;
@@ -178,6 +176,72 @@ export function renderedPixels(image: ArrayBuffer): PixelImage | null {
   if (!header) return null;
   const [text, width, height] = header;
   return { width: Number(width), height: Number(height), channels: 3, data: bytes.subarray(text.length) };
+}
+
+/** Quarter turns a page image can be read in (ADR 7), clockwise like a page's /Rotate. */
+export type Rotation = 0 | 90 | 180 | 270;
+
+/**
+ * An image made by `renderPage`, turned `degrees` clockwise, as the same page with that much more
+ * /Rotate would render. Yields to the browser between bands of rows, as rendering does.
+ */
+export async function turnImage(image: ArrayBuffer, degrees: Exclude<Rotation, 0>): Promise<ArrayBuffer> {
+  const { width: w, height: h, data } = pixelsOf(image);
+  const [width, height] = degrees === 180 ? [w, h] : [h, w];
+  const { out, offset } = ppm(width, height);
+  // Where source pixel (x, y) lands: offset + start + x * across + y * down, in bytes.
+  const layout: Record<typeof degrees, [number, number, number]> = {
+    90: [(h - 1) * 3, width * 3, -3],
+    180: [((h - 1) * width + w - 1) * 3, -3, -width * 3],
+    270: [(w - 1) * width * 3, -width * 3, 3],
+  };
+  const [start, across, down] = layout[degrees];
+  for (let y = 0, s = 0; y < h; y++) {
+    for (let x = 0, d = offset + start + y * down; x < w; x++, s += 3, d += across) {
+      out[d] = data[s] ?? 0;
+      out[d + 1] = data[s + 1] ?? 0;
+      out[d + 2] = data[s + 2] ?? 0;
+    }
+    if (y % BAND_ROWS === BAND_ROWS - 1) await yieldToMain();
+  }
+  return out.buffer;
+}
+
+/** An image made by `renderPage` at half its resolution (each pixel the mean of a 2 x 2 block). */
+export async function halveImage(image: ArrayBuffer): Promise<ArrayBuffer> {
+  const { width: w, height: h, data } = pixelsOf(image);
+  const [width, height] = [Math.floor(w / 2), Math.floor(h / 2)];
+  const { out, offset } = ppm(width, height);
+  for (let y = 0, d = offset; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const top = (2 * y * w + 2 * x) * 3;
+      const bottom = top + w * 3;
+      for (let c = 0; c < 3; c++, d++) {
+        const sum =
+          (data[top + c] ?? 0) +
+          (data[top + 3 + c] ?? 0) +
+          (data[bottom + c] ?? 0) +
+          (data[bottom + 3 + c] ?? 0);
+        out[d] = (sum + 2) >> 2;
+      }
+    }
+    if (y % BAND_ROWS === BAND_ROWS - 1) await yieldToMain();
+  }
+  return out.buffer;
+}
+
+function pixelsOf(image: ArrayBuffer): PixelImage {
+  const pixels = renderedPixels(image);
+  if (!pixels) throw new Error('Not a rendered page image');
+  return pixels;
+}
+
+/** An empty PPM image of this size, and where its pixels start. */
+function ppm(width: number, height: number): { out: Uint8Array<ArrayBuffer>; offset: number } {
+  const header = new TextEncoder().encode(`P6\n${width} ${height}\n255\n`);
+  const out = new Uint8Array(header.length + width * height * 3);
+  out.set(header);
+  return { out, offset: header.length };
 }
 
 /**

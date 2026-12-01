@@ -20,3 +20,21 @@ Upright documents pay nothing; each sideways page costs about 4-5 s.
 
 Tesseract's own orientation detection (OSD) was not used: it needs a 10.5 MB model and the larger
 non-LSTM engine build.
+
+## Implementation (2026-12-01)
+
+Built as decided, in `recognize` (`packages/core/src/engine/tesseract.ts`):
+
+- After the first reading (with deskew, ADR 6 and 16), a page with a mean confidence under 50 and at
+  least 20 words is read text-only in all four quarter turns at about 150 dpi (a 300 dpi page is
+  halved first). The turn with the highest confidence is read again in full (deskew included), and that
+  reading is kept only if Tesseract trusts it more than the first. Upright pages pay nothing.
+- The image is turned clockwise in memory (`turnImage` in `render.ts`); the page is never changed.
+  Turning the image clockwise by T is exactly what the page renders as with T more `/Rotate`, so the
+  layer is placed by the existing `/Rotate` placement with `/Rotate + rotation`, then turned back by
+  `skew` as before. Results carry `rotation` (`PIPELINE_VERSION` 5).
+- Measured end to end (`e2e/ocr.spec.ts`): pages whose text runs bottom to top or upside down are read
+  turned; text running top to bottom Tesseract already reads itself (PSM 3 finds vertical lines), at
+  95% confidence, so it is read as is. All three get their text over the words at the right angle.
+- The summary counts pages read turned ("Sideways or upside down, read turned"), and a page's readout
+  says "read sideways" or "read upside down".

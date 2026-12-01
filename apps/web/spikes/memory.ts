@@ -48,7 +48,8 @@ window.spike = {
 
     const forms = new Map();
     const layers = [];
-    for (const page of output.getPages()) layers.push(await graftLayer(output, page, layerPdf, skew, forms));
+    for (const page of output.getPages())
+      layers.push(await graftLayer(output, page, layerPdf, skew, 0, forms));
     mark('grafted');
     shareIdenticalFonts(output, layers);
     removeUnreachableObjects(output);

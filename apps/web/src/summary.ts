@@ -2,7 +2,7 @@
 // page, text totals). Computed and drawn entirely in the page; nothing here is sent anywhere.
 
 import type { OcrResult } from '@clearscan/core';
-import { formatDuration, formatSize, formatTilt, plural } from './format';
+import { formatDuration, formatSize, formatTilt, formatTurn, plural } from './format';
 
 /** Pages below this mean word confidence are worth a manual check. */
 export const LOW_CONFIDENCE = 60;
@@ -23,6 +23,8 @@ export interface PagePoint {
   confidence: number | null;
   /** Degrees the page's text was tilted and straightened for reading; 0 if it was read as is. */
   skew: number;
+  /** Degrees clockwise the page was turned for reading (sideways or upside down text); 0 if not. */
+  rotation: number;
 }
 
 export interface Summary {
@@ -36,6 +38,8 @@ export interface Summary {
   failed: number;
   /** Pages whose text was tilted and read from a straightened copy. */
   straightened: number;
+  /** Pages whose text ran sideways or upside down and was read from a turned copy. */
+  turned: number;
   restored: number;
   elapsedMs: number;
   /** Work time over the pages processed in this run (not restored ones); null if all were restored. */
@@ -67,12 +71,12 @@ export function summarize(
 ): Summary {
   const series: PagePoint[] = result.pages.map((page, i) => {
     const hasText = Boolean(page.text.trim());
-    if (page.failed) return { page: i + 1, kind: 'failed', confidence: null, skew: 0 };
-    if (!page.ocr) return { page: i + 1, kind: 'kept', confidence: null, skew: 0 };
+    if (page.failed) return { page: i + 1, kind: 'failed', confidence: null, skew: 0, rotation: 0 };
+    if (!page.ocr) return { page: i + 1, kind: 'kept', confidence: null, skew: 0, rotation: 0 };
     if (!hasText || page.confidence === null)
-      return { page: i + 1, kind: 'blank', confidence: null, skew: 0 };
+      return { page: i + 1, kind: 'blank', confidence: null, skew: 0, rotation: 0 };
     const kind = page.confidence < LOW_CONFIDENCE ? 'low' : 'read';
-    return { page: i + 1, kind, confidence: page.confidence, skew: page.skew };
+    return { page: i + 1, kind, confidence: page.confidence, skew: page.skew, rotation: page.rotation };
   });
   const scored = series.filter((p) => p.confidence !== null);
   const count = (kind: PageKind) => series.filter((p) => p.kind === kind).length;
@@ -92,6 +96,7 @@ export function summarize(
     kept: count('kept'),
     failed: count('failed'),
     straightened: series.filter((p) => p.skew !== 0).length,
+    turned: series.filter((p) => p.rotation !== 0).length,
     restored: result.restoredPages,
     elapsedMs: context.elapsedMs,
     secondsPerPage: processed > 0 ? context.workMs / 1000 / processed : null,
@@ -267,8 +272,11 @@ function describeBar(bar: Bar, series: readonly PagePoint[]): string {
     if (bar.kind === 'failed') return `${page}: couldn't be read, kept as it was`;
     if (bar.kind === 'kept') return `${page}: already had real text, kept as is`;
     if (bar.confidence === null) return `${page}: no text found`;
-    const skew = series[bar.from - 1]?.skew ?? 0;
-    return `${page}: ${percent(bar.confidence)} confidence${skew ? `, ${formatTilt(skew)}` : ''}`;
+    const { skew = 0, rotation = 0 } = series[bar.from - 1] ?? {};
+    const how = [rotation ? `read ${formatTurn(rotation)}` : '', skew ? formatTilt(skew) : ''].filter(
+      Boolean,
+    );
+    return `${page}: ${[`${percent(bar.confidence)} confidence`, ...how].join(', ')}`;
   }
   // A group of pages: its average, and any pages in it that the bar's colour doesn't show.
   const { low, blank, kept, failed } = bar.counts;
@@ -392,6 +400,7 @@ function textTotals(summary: Summary): HTMLElement {
   add('Pages read with OCR', summary.read.toLocaleString());
   // Only the copy Tesseract reads is straightened; the pages in the file stay exactly as scanned.
   if (summary.straightened) add('Tilted, read straightened', summary.straightened.toLocaleString());
+  if (summary.turned) add('Sideways or upside down, read turned', summary.turned.toLocaleString());
   if (summary.kept) add('Kept as is (real text)', summary.kept.toLocaleString());
   if (summary.blank) add('No text found', summary.blank.toLocaleString());
   if (summary.failed) add("Couldn't be read, kept as they were", summary.failed.toLocaleString());

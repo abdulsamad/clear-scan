@@ -17,6 +17,9 @@ export function formatDuration(ms: number): string {
  */
 export const formatTilt = (skew: number) => `tilted ${Math.abs(skew).toFixed(1)}°`;
 
+/** How a page read in a quarter turn (ADR 7) was turned: degrees clockwise, 90, 180 or 270. */
+export const formatTurn = (rotation: number) => (rotation === 180 ? 'upside down' : 'sideways');
+
 export const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
 
 /** A short list of page numbers: "3, 7 and 12", or "3, 7, 12, 19, 20 and 4 more". */

@@ -2,11 +2,19 @@ import { describe, expect, it } from 'vitest';
 import { pageList } from '../src/format';
 import { chartBars, LOW_CONFIDENCE, sizeChange, summarize } from '../src/summary';
 
-const page = (text: string, confidence: number | null, ocr = true, skew = 0, failed = false) => ({
+const page = (
+  text: string,
+  confidence: number | null,
+  ocr = true,
+  skew = 0,
+  failed = false,
+  rotation = 0,
+) => ({
   text,
   confidence,
   ocr,
   skew,
+  rotation: rotation as 0 | 90 | 180 | 270,
   failed,
 });
 
@@ -14,7 +22,7 @@ const result = {
   pdf: new Uint8Array(800),
   restoredPages: 1,
   pages: [
-    page('The quick brown fox', 92),
+    page('The quick brown fox', 92, true, 0, false, 180), // upside down, read turned (ADR 7)
     page('jumps over', LOW_CONFIDENCE - 1, true, -2.5), // tilted, read straightened
     page('', 30), // OCR'd, nothing found
     page('Born digital text', null, false),
@@ -37,8 +45,10 @@ describe('summarize', () => {
     expect(summary.failedPages).toEqual([5]);
   });
 
-  it("counts pages read from a straightened copy, keeping each page's tilt", () => {
+  it("counts pages read from a straightened or turned copy, keeping each page's tilt and turn", () => {
     expect(summary.straightened).toBe(1);
+    expect(summary.turned).toBe(1);
+    expect(summary.series.map((p) => p.rotation)).toEqual([180, 0, 0, 0, 0]);
     expect(summary.series.map((p) => p.skew)).toEqual([0, -2.5, 0, 0, 0]);
   });
 
@@ -76,6 +86,7 @@ describe('chartBars', () => {
     kind: i === 10 ? ('low' as const) : ('read' as const),
     confidence: i === 10 ? 40 : 90,
     skew: i === 11 ? 1.5 : 0,
+    rotation: 0,
   }));
 
   it('draws one bar per page when they fit', () => {
@@ -97,9 +108,9 @@ describe('chartBars', () => {
   it('shows a group with a page that could not be read as failed, above a low page', () => {
     const bars = chartBars(
       [
-        { page: 1, kind: 'low', confidence: 40, skew: 0 },
-        { page: 2, kind: 'failed', confidence: null, skew: 0 },
-        { page: 3, kind: 'read', confidence: 90, skew: 0 },
+        { page: 1, kind: 'low', confidence: 40, skew: 0, rotation: 0 },
+        { page: 2, kind: 'failed', confidence: null, skew: 0, rotation: 0 },
+        { page: 3, kind: 'read', confidence: 90, skew: 0, rotation: 0 },
       ],
       1,
     );
@@ -110,8 +121,8 @@ describe('chartBars', () => {
 
   it('marks kept and blank groups without a confidence', () => {
     const bars = chartBars([
-      { page: 1, kind: 'kept', confidence: null, skew: 0 },
-      { page: 2, kind: 'blank', confidence: null, skew: 0 },
+      { page: 1, kind: 'kept', confidence: null, skew: 0, rotation: 0 },
+      { page: 2, kind: 'blank', confidence: null, skew: 0, rotation: 0 },
     ]);
     expect(bars.map((b) => [b.kind, b.confidence])).toEqual([
       ['kept', null],
