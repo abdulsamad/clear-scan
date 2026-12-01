@@ -22,9 +22,13 @@ closes, drop the same file again to continue", although dropping the same file a
   damaged, no pages, a part that can't be processed), `engine` (downloading or starting the OCR engine).
 - **Every other error is internal.** The web app logs it to the console and shows its own general message
   for what the person was doing (`apps/web/src/errors.ts`: `userMessage(error, fallback)`): converting
-  ("Couldn't convert this file. It may be damaged or use something that isn't supported yet. ...") or
-  trying pages ("Couldn't try these pages. ..."). Previewing already had its own ("Couldn't show this
-  file's pages, but it can still be converted.").
+  ("Something went wrong while converting this file. Try again. If it keeps failing, open it in a PDF
+  reader, save a new copy from there and try that.") or trying pages ("Couldn't try these pages. ...").
+  Previewing already had its own ("Couldn't show this file's pages, but it can still be converted.").
+  The conversion message first said "Couldn't convert this file. It may be damaged or use something
+  that isn't supported yet. ...". It was changed on 2026-12-01 because it blamed the file, although
+  the cause is as often a bug or a passing one (memory, a stopped worker), and saved pages make a
+  second try cheap.
 - Core's own `OcrError` messages no longer embed a library's message: an unreadable file says "This PDF
   can't be read: the file is damaged or isn't really a PDF. If it opens in a PDF reader, save a new copy
   from there and try that." Engine download failures (offline, HTTP errors, a model failing its check)
@@ -32,7 +36,8 @@ closes, drop the same file again to continue", although dropping the same file a
   again."
 - **The resume hint belongs to work in progress.** A card that finishes, fails or is cancelled drops it.
   After a cancel with pages already read it says "Progress is saved: drop the same file again to
-  continue." After a failure it says nothing about trying again: the same file fails the same way.
+  continue." After a failure it does not add that hint: only the general message (above) suggests
+  trying again, since a file with a known problem fails the same way.
   Progress reported after a job was cancelled or failed (a page that was still finishing) is ignored,
   so it can't write over the card's final state.
 
@@ -49,7 +54,7 @@ are unbounded and change between versions; an allow list by type cannot leak the
 
 - A library's message can never reach a card, whatever version of pdf-lib, pdf.js or Tesseract.js is in
   use. The cost is that a readable plain `Error` from core is hidden too, until it becomes an `OcrError`.
-- The general conversion message is deliberately vague: it covers bugs as well as files ClearScan can't
-  handle. Specific cases get their own `OcrError` as they are understood.
+- The general conversion message is deliberately vague: it covers bugs, passing failures and files
+  ClearScan can't handle. Specific cases get their own `OcrError` as they are understood.
 - Tests: `apps/web/test/errors.test.ts` (which errors are shown), `packages/core/test/errors.test.ts`
   (core's messages and causes), `e2e/preview.spec.ts` (a damaged file's card).
