@@ -1124,6 +1124,12 @@ footer {
   height: 3px;
   background: var(--chart-muted);
 }
+.bar[data-kind='failed'] i {
+  /* Not read at all: a dashed outline in the warning colour, unlike a kept page's plain one. */
+  background: transparent;
+  outline: 1px dashed var(--chart-low);
+  outline-offset: -1px;
+}
 .bar.active {
   background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
@@ -1177,6 +1183,11 @@ footer {
 .legend [data-kind='blank'] .swatch {
   height: 3px;
   background: var(--chart-muted);
+}
+.legend [data-kind='failed'] .swatch {
+  background: transparent;
+  outline: 1px dashed var(--chart-low);
+  outline-offset: -1px;
 }
 .readout {
   margin: 6px 0 0;

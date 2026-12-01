@@ -2,11 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { pageList } from '../src/format';
 import { chartBars, LOW_CONFIDENCE, sizeChange, summarize } from '../src/summary';
 
-const page = (text: string, confidence: number | null, ocr = true, skew = 0) => ({
+const page = (text: string, confidence: number | null, ocr = true, skew = 0, failed = false) => ({
   text,
   confidence,
   ocr,
   skew,
+  failed,
 });
 
 const result = {
@@ -17,6 +18,7 @@ const result = {
     page('jumps over', LOW_CONFIDENCE - 1, true, -2.5), // tilted, read straightened
     page('', 30), // OCR'd, nothing found
     page('Born digital text', null, false),
+    page('', null, false, 0, true), // couldn't be read, kept as it was (ADR 28)
   ],
 };
 
@@ -28,15 +30,16 @@ describe('summarize', () => {
     languages: ['English'],
   });
 
-  it('splits pages into read, blank and kept', () => {
-    expect(summary).toMatchObject({ pages: 4, read: 2, blank: 1, kept: 1, restored: 1 });
-    expect(summary.series.map((p) => p.kind)).toEqual(['read', 'low', 'blank', 'kept']);
+  it('splits pages into read, blank, kept and failed', () => {
+    expect(summary).toMatchObject({ pages: 5, read: 2, blank: 1, kept: 1, failed: 1, restored: 1 });
+    expect(summary.series.map((p) => p.kind)).toEqual(['read', 'low', 'blank', 'kept', 'failed']);
     expect(summary.lowPages).toEqual([2]);
+    expect(summary.failedPages).toEqual([5]);
   });
 
   it("counts pages read from a straightened copy, keeping each page's tilt", () => {
     expect(summary.straightened).toBe(1);
-    expect(summary.series.map((p) => p.skew)).toEqual([0, -2.5, 0, 0]);
+    expect(summary.series.map((p) => p.skew)).toEqual([0, -2.5, 0, 0, 0]);
   });
 
   it('averages confidence over pages read with text only', () => {
@@ -45,7 +48,7 @@ describe('summarize', () => {
 
   it('times only the pages processed in this run, without the engine download', () => {
     expect(summary.elapsedMs).toBe(9000);
-    expect(summary.secondsPerPage).toBe(2); // 6 s of work over 3 pages (1 restored)
+    expect(summary.secondsPerPage).toBe(1.5); // 6 s of work over 4 pages (1 restored)
   });
 
   it('counts words and non-space characters of all pages', () => {
@@ -83,12 +86,26 @@ describe('chartBars', () => {
     const bars = chartBars(series, 120);
     expect(bars).toHaveLength(100); // 3 pages per bar
     expect(bars[0]).toMatchObject({ from: 1, to: 3, kind: 'read', confidence: 90 });
-    expect(bars[0]?.counts).toEqual({ read: 3, low: 0, blank: 0, kept: 0 });
+    expect(bars[0]?.counts).toEqual({ read: 3, low: 0, blank: 0, kept: 0, failed: 0 });
     expect(bars[3]).toMatchObject({ from: 10, to: 12, kind: 'low' });
-    expect(bars[3]?.counts).toEqual({ read: 2, low: 1, blank: 0, kept: 0 });
+    expect(bars[3]?.counts).toEqual({ read: 2, low: 1, blank: 0, kept: 0, failed: 0 });
     expect(bars[3]?.confidence).toBeCloseTo((90 + 40 + 90) / 3);
     expect(bars.map((b) => b.tilted)).toEqual(bars.map((_, i) => (i === 3 ? 1 : 0)));
     expect(bars.at(-1)).toMatchObject({ from: 298, to: 300 });
+  });
+
+  it('shows a group with a page that could not be read as failed, above a low page', () => {
+    const bars = chartBars(
+      [
+        { page: 1, kind: 'low', confidence: 40, skew: 0 },
+        { page: 2, kind: 'failed', confidence: null, skew: 0 },
+        { page: 3, kind: 'read', confidence: 90, skew: 0 },
+      ],
+      1,
+    );
+    expect(bars).toHaveLength(1);
+    expect(bars[0]).toMatchObject({ kind: 'failed', confidence: 65 });
+    expect(bars[0]?.counts).toEqual({ read: 1, low: 1, blank: 0, kept: 0, failed: 1 });
   });
 
   it('marks kept and blank groups without a confidence', () => {

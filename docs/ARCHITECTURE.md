@@ -101,6 +101,7 @@ sequenceDiagram
     J-->>P: pixels
     P->>W: recognise (RGB image, dpi)
     W-->>P: text + text-only PDF layer + confidence + skew
+    Note over P,W: a page that fails is kept as it was, its worker replaced (ADR 28)
   end
   Note over P: Phase 2 - assembly
   loop every page
@@ -318,3 +319,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [25](adr/0025-error-messages.md)            | Error messages: only core's `OcrError`s are shown, the rest is logged  |
 | [26](adr/0026-form-fields-not-read.md)      | Form fields are not read: OCR and classification skip their values     |
 | [27](adr/0027-parent-loops.md)              | `/Parent` loops: pages get pdf.js's inherited values, the loop is cut  |
+| [28](adr/0028-page-failures.md)             | A page that fails is kept as it was; the rest of the file is delivered |

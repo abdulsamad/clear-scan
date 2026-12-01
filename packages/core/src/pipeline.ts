@@ -77,10 +77,16 @@ export interface OcrResult {
   pdf: Uint8Array;
   /** All page texts, separated by form feeds (like `ocrmypdf --sidecar`). */
   text: string;
-  pages: { text: string; confidence: number | null; ocr: boolean; skew: number }[];
+  /** `failed`: the page couldn't be read; it is in the PDF as it was, and its text is empty. */
+  pages: { text: string; confidence: number | null; ocr: boolean; skew: number; failed: boolean }[];
+  /**
+   * Pages that couldn't be read (0-based), with what each failed with, for the console (ADR 28). The
+   * job only fails when every page does.
+   */
+  failures: { index: number; error: unknown }[];
   /** OCR'd pages on which no text was found. */
   emptyPages: number;
-  /** Pages that already had real text and were left exactly as they were. */
+  /** Pages that already had real text and were left exactly as they were (failed pages not included). */
   keptPages: number;
   /** Pages whose results were restored from an earlier, interrupted run. */
   restoredPages: number;
@@ -144,6 +150,7 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
   const unlessAborted = <T>(promise: Promise<T>) => raceAbort(promise, signal);
 
   const results: PageResult[] = [];
+  const failures: OcrResult['failures'] = [];
   let pageObjects: PDFPage[] = [];
   let total = 0;
   let restoredPages = 0;
@@ -198,25 +205,55 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
       done++;
       onProgress({ stage: 'recognizing', done, total, restored: restoredPages });
     };
-    const work = async (worker: TesseractWorker) => {
+    const read = async (index: number, worker: TesseractWorker): Promise<PageResult> => {
+      if (!options.forceOcr) {
+        const page = await unlessAborted(source.getPage(index + 1));
+        if (hasRealText(await unlessAborted(analysePage(page)))) {
+          // Born-digital page: its text is already real. Keep the page exactly as it is.
+          const text = await unlessAborted(existingText(page));
+          return { index, text, layerPdf: null, confidence: null, skew: 0 };
+        }
+      }
+      const { image, dpi } = await unlessAborted(renderPage(source, index + 1, createCanvas));
+      return { index, ...(await unlessAborted(recognize(worker, image, dpi))) };
+    };
+    // A page that fails is kept as it was, and the other pages are still read (ADR 28). It isn't
+    // saved, so a run of the same job tries it again. Its worker is replaced: after a failure inside
+    // Tesseract (out of memory, an abort in its WebAssembly) a worker may fail every later page.
+    const replaceWorker = async (slot: number) => {
+      void stopWorker(workers[slot] as TesseractWorker).catch(() => {});
+      const starting = startWorkers(1, assets.tesseract, models);
+      starting.then(
+        (started) => {
+          if (signal?.aborted) for (const w of started) void stopWorker(w);
+        },
+        () => {},
+      );
+      const [fresh] = await unlessAborted(starting);
+      workers[slot] = fresh as TesseractWorker;
+    };
+    const work = async (slot: number) => {
       while (next < pending.length) {
         throwIfAborted();
         const index = pending[next++] as number;
-        if (!options.forceOcr) {
-          const page = await unlessAborted(source.getPage(index + 1));
-          if (hasRealText(await unlessAborted(analysePage(page)))) {
-            // Born-digital page: its text is already real. Keep the page exactly as it is.
-            const text = await unlessAborted(existingText(page));
-            await finish({ index, text, layerPdf: null, confidence: null, skew: 0 });
-            continue;
-          }
+        let result: PageResult;
+        try {
+          result = await read(index, workers[slot] as TesseractWorker);
+        } catch (error) {
+          if (signal?.aborted) throw abortError();
+          failures.push({ index, error });
+          results[index] = { index, text: '', layerPdf: null, confidence: null, skew: 0 };
+          done++;
+          onProgress({ stage: 'recognizing', done, total, restored: restoredPages });
+          await replaceWorker(slot);
+          continue;
         }
-        const { image, dpi } = await unlessAborted(renderPage(source, index + 1, createCanvas));
-        const recognition = await unlessAborted(recognize(worker, image, dpi));
-        await finish({ index, ...recognition });
+        await finish(result);
       }
     };
-    await Promise.all(workers.map(work));
+    await Promise.all(workers.map((_, slot) => work(slot)));
+    // Nothing to deliver: fail as before, with the first page's error.
+    if (failures.length === total) throw failures.sort((a, b) => a.index - b.index)[0]?.error;
   } catch (error) {
     if (signal?.aborted) throw abortError();
     throw error;
@@ -259,18 +296,21 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
   const pdf = await saveCompact(output);
   // Cancelled while saving: never hand back a result the user asked to discard.
   throwIfAborted();
-  const pages = results.map(({ text, confidence, layerPdf, skew }) => ({
+  const failed = new Set(failures.map(({ index }) => index));
+  const pages = results.map(({ index, text, confidence, layerPdf, skew }) => ({
     text,
     confidence,
     ocr: layerPdf !== null,
     skew,
+    failed: failed.has(index),
   }));
   return {
     pdf,
     text: pages.map((p) => p.text).join('\f'),
     pages,
     emptyPages: pages.filter((p) => p.ocr && !p.text.trim()).length,
-    keptPages: pages.filter((p) => !p.ocr).length,
+    keptPages: pages.filter((p) => !p.ocr && !p.failed).length,
+    failures: failures.sort((a, b) => a.index - b.index),
     restoredPages,
     jobKey: job,
     seconds: (performance.now() - started) / 1000,
