@@ -9,9 +9,9 @@ import type { PageResult } from './pipeline';
 // 2: deskew (ADR 6) - pages carry `skew`, layers differ. 3: steeply tilted pages that read as empty
 // are read again straightened by a measured tilt (ADR 16). 4: form fields are not read (ADR 26).
 // 5: sideways and upside-down pages are read turned (ADR 7) - pages carry `rotation`. 6: pages whose
-// OCR repeats their visible text are kept as is (ADR 29).
+// OCR repeats their visible text are kept as is (ADR 29). 7: right-to-left words in visual order (ADR 30).
 /** Bump when a change to the pipeline would make previously saved page results differ. */
-export const PIPELINE_VERSION = 6;
+export const PIPELINE_VERSION = 7;
 /** Saved results nobody came back for are deleted after this long. */
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 /** Brand-neutral database name, so a rename never orphans saved work. */

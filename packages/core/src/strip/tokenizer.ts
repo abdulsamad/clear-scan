@@ -66,9 +66,9 @@ export interface StripResult {
   draws?: { name: string; renderMode: number }[];
 }
 
-type Span = readonly [start: number, end: number];
+export type Span = readonly [start: number, end: number];
 
-interface Op {
+export interface Op {
   name: string;
   /** First byte of the operands, or of the operator when it has none. */
   start: number;
@@ -319,7 +319,7 @@ function skeleton(ops: readonly Op[], b: Uint8Array): string {
 }
 
 /** Splits a content stream into operators; `null` when an inline image's end cannot be found for sure. */
-function tokenize(b: Uint8Array): Op[] | null {
+export function tokenize(b: Uint8Array): Op[] | null {
   const ops: Op[] = [];
   let operands: Span[] = [];
   let i = 0;
@@ -489,7 +489,7 @@ function components(cs: string[] | undefined): number {
   return Number.NaN; // a named colour space from the resources: size unknown here
 }
 
-function latin1(b: Uint8Array, start: number, end: number): string {
+export function latin1(b: Uint8Array, start: number, end: number): string {
   let s = '';
   for (let k = start; k < end; k++) s += String.fromCharCode(b[k] ?? 0);
   return s;
