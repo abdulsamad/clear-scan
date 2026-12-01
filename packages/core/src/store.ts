@@ -7,9 +7,9 @@
 import type { PageResult } from './pipeline';
 
 // 2: deskew (ADR 6) - pages carry `skew`, layers differ. 3: steeply tilted pages that read as empty
-// are read again straightened by a measured tilt (ADR 16).
+// are read again straightened by a measured tilt (ADR 16). 4: form fields are not read (ADR 26).
 /** Bump when a change to the pipeline would make previously saved page results differ. */
-export const PIPELINE_VERSION = 3;
+export const PIPELINE_VERSION = 4;
 /** Saved results nobody came back for are deleted after this long. */
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 /** Brand-neutral database name, so a rename never orphans saved work. */
