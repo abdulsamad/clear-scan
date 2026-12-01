@@ -107,7 +107,9 @@ hidden or minimized tabs, and the page warns if that happened.
   measured yet.
 - Tilted scans are benchmarked up to 3 degrees and tested up to 15. From about 20 degrees, text pushed
   into the page's corners by the tilt can be missed.
-- Password-protected / encrypted PDFs aren't supported.
+- PDFs that need a password to open aren't supported. PDFs that only restrict what can be done with them
+  (an owner password) convert and keep their protection, unless their owner forbids changes or copying
+  text.
 - Phones will struggle with large files; use a laptop or desktop.
 
 ## Run locally

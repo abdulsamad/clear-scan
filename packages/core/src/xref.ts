@@ -25,17 +25,51 @@ import {
   PDFNumber,
   type PDFObject,
   PDFObjectParser,
+  PDFObjectStreamParser,
   PDFParser,
   PDFRawStream,
   PDFRef,
   PDFXRefStreamParser,
 } from 'pdf-lib';
+import {
+  decryptObjects,
+  type Encryption,
+  openEncryption,
+  ProtectedPdfError,
+  setEncryption,
+} from './encryption';
 
-/** What `PDFDocument.load(bytes, { updateMetadata: false })` returns, with duplicates resolved by the xref. */
+/**
+ * What `PDFDocument.load(bytes, { updateMetadata: false })` returns, with duplicates resolved by the
+ * xref, and, for a file protected only by an owner password, decrypted (ADR 35): its encryption is kept
+ * with the document (`encryptionOf`) for saving. Throws `ProtectedPdfError` for a protected file that
+ * can't be opened, or whose owner forbids changing it or copying its text.
+ */
 export async function loadEditable(bytes: Uint8Array): Promise<PDFDocument> {
-  const parser = new RecordingParser(bytes);
-  const context = await parser.parseDocument();
+  // An encrypted file's object streams can only be read once the trailer is known: set them aside.
+  const mayBeEncrypted = contains(bytes, ENCRYPT);
+  let parser = new RecordingParser(bytes, mayBeEncrypted ? { keepObjectStreams: true } : {});
+  let context = await parser.parseDocument();
   parser.stopRecording();
+  if (context.trailerInfo.Encrypt) {
+    const encryption = await openEncryption(context);
+    if (!encryption.allowsChanges) throw new ProtectedPdfError('permissions');
+    // Parsed again, each object stream decrypted before its objects are read. Duplicates are not
+    // resolved through the xref here (the xref reader can't decrypt object streams).
+    parser = new RecordingParser(bytes, { decrypt: encryption, lengths: context });
+    context = await parser.parseDocument();
+    parser.stopRecording();
+    await decryptObjects(context, encryption, parser.fromObjectStreams);
+    const doc = new (PDFDocument as unknown as DocumentConstructor)(context, true, false);
+    setEncryption(doc, encryption);
+    return doc;
+  }
+  if (mayBeEncrypted) {
+    // Not encrypted after all ("/Encrypt" appeared in its data): read it as any other file.
+    parser = new RecordingParser(bytes);
+    context = await parser.parseDocument();
+    parser.stopRecording();
+  }
   if (parser.redefined.size > 0) useXrefCopies(bytes, context, parser.redefined);
   // PDFDocument.load is this parse plus this constructor call; the constructor is private only in the
   // type declarations. It still throws pdf-lib's EncryptedPDFError for encrypted files.
@@ -48,19 +82,95 @@ type DocumentConstructor = new (
   updateMetadata: boolean,
 ) => PDFDocument;
 
-/** pdf-lib's own parser (same speed and options as PDFDocument.load), noting refs assigned more than once. */
+const ENCRYPT = [...'/Encrypt'].map((c) => c.charCodeAt(0));
+const ENDOBJ = [...'endobj'].map((c) => c.charCodeAt(0));
+const LENGTH = PDFName.of('Length');
+const OBJ_STM = PDFName.of('ObjStm');
+const XREF = PDFName.of('XRef');
+
+function contains(bytes: Uint8Array, word: readonly number[]): boolean {
+  for (let i = bytes.indexOf(word[0] as number); i >= 0; i = bytes.indexOf(word[0] as number, i + 1)) {
+    if (word.every((b, k) => bytes[i + k] === b)) return true;
+  }
+  return false;
+}
+
+/** The parts of pdf-lib's parser that object streams are read with (private in its types). */
+interface ParserInternals {
+  parseIndirectObject(): Promise<PDFRef>;
+  parseIndirectObjectHeader(): PDFRef;
+  parseObject(): PDFObject;
+  parseDict(): PDFDict;
+  skipWhitespaceAndComments(): void;
+  matchKeyword(keyword: number[]): boolean;
+}
+
+/**
+ * pdf-lib's own parser (same speed and options as PDFDocument.load), noting refs assigned more than
+ * once. For encrypted files (ADR 35), object streams are either kept as they are, unread
+ * (`keepObjectStreams`), or decrypted before their objects are read (`decrypt`); the refs that came out
+ * of them are noted, since their strings and streams are no longer encrypted. `lengths`, a first parse
+ * of the same file, gives the streams whose /Length is a reference their length.
+ */
 class RecordingParser extends PDFParser {
   readonly redefined = new Set<PDFRef>();
+  readonly fromObjectStreams = new Set<PDFRef>();
   private readonly originalAssign: PDFContext['assign'];
+  private inObjectStream = false;
 
-  constructor(bytes: Uint8Array) {
+  constructor(
+    bytes: Uint8Array,
+    options: { keepObjectStreams?: boolean; decrypt?: Encryption; lengths?: PDFContext } = {},
+  ) {
     super(bytes, ParseSpeeds.Slow);
-    const { context, redefined } = this;
+    const { context, redefined, fromObjectStreams } = this;
     const assign = (this.originalAssign = context.assign);
     // Top-level objects and object-stream members both go through context.assign, in file order.
     context.assign = (ref: PDFRef, object: PDFObject) => {
       if (context.lookup(ref) !== undefined) redefined.add(ref);
+      // The copy read last is the one kept: an update can redefine an object stream's object outside it.
+      if (this.inObjectStream) fromObjectStreams.add(ref);
+      else fromObjectStreams.delete(ref);
       assign.call(context, ref, object);
+    };
+    if (!options.keepObjectStreams && !options.decrypt) return;
+    // pdf-lib's parseIndirectObject, but for what it does with an object stream.
+    const self = this as unknown as ParserInternals;
+    self.parseIndirectObject = async () => {
+      const ref = self.parseIndirectObjectHeader();
+      self.skipWhitespaceAndComments();
+      const object = self.parseObject();
+      self.skipWhitespaceAndComments();
+      self.matchKeyword(ENDOBJ);
+      const type = object instanceof PDFRawStream ? object.dict.lookup(PDFName.of('Type')) : undefined;
+      if (object instanceof PDFRawStream && type === OBJ_STM && options.decrypt) {
+        const contents = await options.decrypt.decrypt(object.contents, ref, 'stream');
+        this.inObjectStream = true;
+        try {
+          await PDFObjectStreamParser.forStream(PDFRawStream.of(object.dict, contents)).parseIntoContext();
+        } finally {
+          this.inObjectStream = false;
+        }
+      } else if (object instanceof PDFRawStream && type === XREF) {
+        PDFXRefStreamParser.forStream(object).parseIntoContext();
+      } else {
+        context.assign(ref, object);
+      }
+      return ref;
+    };
+    const { lengths } = options;
+    if (!lengths) return;
+    // pdf-lib reads a stream to its /Length only when that is a number. Otherwise it looks for
+    // "endstream" and drops the end of line before it, taking encrypted data that ends in a CR (before
+    // an LF) for a CRLF: the stream lost its last byte, and AES its last block. Given the number,
+    // pdf-lib reads that many bytes, and still looks for "endstream" if they aren't followed by it.
+    const parseDict = self.parseDict.bind(self);
+    self.parseDict = () => {
+      const dict = parseDict();
+      const length = dict.get(LENGTH);
+      const known = length instanceof PDFRef ? lengths.lookup(length) : undefined;
+      if (known instanceof PDFNumber) dict.set(LENGTH, known);
+      return dict;
     };
   }
 

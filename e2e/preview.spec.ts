@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 // Before converting: a dropped file waits on a review card that shows its pages, a few pages can be
 // tried (the sample is a real searchable PDF), and trying sends and saves nothing. After converting,
 // the card shows a summary. ADR 0014.
@@ -137,12 +138,22 @@ test('an encrypted PDF is reported before anything is converted', async ({ page 
   await page.goto('/');
   const doc = await PDFDocument.create();
   doc.addPage();
-  // The marker is enough: a file whose trailer names an /Encrypt dictionary is refused.
+  // An /Encrypt dictionary the empty user password doesn't open (here it has no /U) is refused.
   doc.context.trailerInfo.Encrypt = doc.context.register(
     doc.context.obj({ Filter: 'Standard', V: 1, R: 2, P: -4 }),
   );
   await drop(page, 'locked.pdf', await doc.save({ useObjectStreams: false }));
   await expect(page.locator('.job.error')).toContainText('password-protected or encrypted');
+  await expect(page.locator('.job .convert')).toHaveCount(0);
+});
+
+test('a PDF whose owner forbids changes is reported before anything is converted', async ({ page }) => {
+  await page.goto('/');
+  const locked = readFileSync(
+    new URL('../packages/core/test/fixtures/encrypted/no-modify.pdf', import.meta.url),
+  );
+  await drop(page, 'no-changes.pdf', new Uint8Array(locked));
+  await expect(page.locator('.job.error')).toContainText("owner doesn't allow changing it");
   await expect(page.locator('.job .convert')).toHaveCount(0);
 });
 

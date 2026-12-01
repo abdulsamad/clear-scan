@@ -39,13 +39,15 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/pipeline.ts       ocrPdf(): orchestration, progress, cancellation
   src/open.ts           opening a PDF (pdf-lib + pdf.js), shared by the pipeline and the preview
   src/xref.ts           pdf-lib load that resolves objects defined twice through the xref, as pdf.js does (ADR 19)
+  src/encryption.ts     owner-password PDFs: decrypted on opening, encrypted again on saving (ADR 35; crypto.ts)
   src/pages.ts          the one page list: pdf.js's pages matched to pdf-lib's by object (ADR 20)
   src/preview.ts        openPreview(): page count, page images, sample pages to try (ADR 14)
   src/sample.ts         cuts chosen pages into a new PDF (pdf-lib copyPages)
   src/render.ts         pdf.js page -> RGB image at 300 dpi (injected canvas factory)
-  src/engine/tesseract.ts  everything Tesseract-specific (workers, PSM, deskew, recognise)
+  src/engine/tesseract.ts  everything Tesseract-specific (workers, PSM, deskew, turned pages, recognise)
+  src/engine/layer.ts   Tesseract's layer with right-to-left words in visual order (ADR 30)
   src/skew.ts           measures a page's tilt from its pixels, for tilts Tesseract misses (ADR 16)
-  src/strip/            content-stream tokenizer that removes invisible text
+  src/strip/            content-stream tokenizer that removes old hidden text (ADRs 15, 18, 32-34)
   src/graft.ts          places a text layer on a page (crop box, /Rotate, deskew)
   src/classify.ts       decides whether a page needs OCR (visible text vs. image coverage)
   src/compact.ts        shares identical fonts, removes unreachable objects before saving
@@ -336,3 +338,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [32](adr/0032-annotation-hidden-text.md)    | Old hidden text is removed from annotation appearances too             |
 | [33](adr/0033-text-under-images.md)         | Text under an opaque full-page image is old hidden text too            |
 | [34](adr/0034-clip-only-text.md)            | Clip-only text (mode 7) goes where its clip changes nothing            |
+| [35](adr/0035-owner-password-files.md)      | Owner-password PDFs convert, and stay protected the same way           |
