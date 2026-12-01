@@ -51,6 +51,10 @@ const OPERATORS = new Set([
   ...['w', 'W', 'W*', 'y'],
 ]);
 const INVISIBLE = 3;
+/** Clip only: adds the glyphs to the clipping path and paints nothing. */
+const CLIP_ONLY = 7;
+/** Operators that paint (text that paints is told apart by its render mode). */
+const PAINTING = new Set(['f', 'F', 'f*', 'B', 'B*', 'b', 'b*', 'S', 's', 'sh', 'Do', 'BI']);
 /** Render modes 4-7 add the text to the clipping path at ET. */
 const FIRST_CLIP_MODE = 4;
 
@@ -106,17 +110,22 @@ interface Setting {
 /**
  * Removes invisible text from a content stream. `initialRenderMode` is the text render mode in
  * effect when the stream starts (0 for pages). `drawsForm(name)` says whether `name Do` draws a Form
- * XObject (which inherits the text state); unknown names should answer `true`.
+ * XObject (which inherits the text state); unknown names should answer `true`. `type3Font(name)` says
+ * whether the font `name Tf` selects may be a Type 3 font, whose glyphs pdf.js paints in every render
+ * mode but 3; unknown names, and `undefined` for a font the stream shows text in without selecting it,
+ * should answer `true`.
  *
  * Text-showing operators drawn in render mode 3 are dropped with their operands. A text object left
  * with no text is dropped too, keeping the effect of every state setting made inside it. With
  * `covers`, text filled or stroked (render modes 0-2) before a draw that hides everything is dropped
  * the same way (ADR 33): an opaque image over the whole page, as some scanners put over their text.
+ * Clip-only text (mode 7) goes too where nothing is painted through the clip it sets (ADR 34).
  */
 export function stripInvisibleText(
   bytes: Uint8Array,
   initialRenderMode = 0,
   drawsForm: (name: string) => boolean = () => true,
+  type3Font: (name: string | undefined) => boolean = () => true,
   covers?: Covers,
 ): StripResult {
   const ops = tokenize(bytes);
@@ -133,10 +142,12 @@ export function stripInvisibleText(
   const draws: NonNullable<StripResult['draws']> = [];
   let mode = initialRenderMode;
   let current = -1;
-  // For `covers`: the CTM, and whether anything could make a draw partly transparent or hidden.
-  const states: { ctm: Matrix; plain: boolean }[] = [];
+  // For `covers`: the CTM, and whether anything could make a draw partly transparent or hidden. For
+  // clip-only text: the font selected (`undefined` until the stream selects one).
+  const states: { ctm: Matrix; plain: boolean; font: string | undefined }[] = [];
   let ctm: Matrix = [1, 0, 0, 1, 0, 0];
   let plain = true;
+  let font: string | undefined;
   // Per open marked-content section, whether it is optional content; and how many of those are open.
   const optional: boolean[] = [];
   let optionalOpen = 0;
@@ -145,10 +156,10 @@ export function stripInvisibleText(
   for (const [i, op] of ops.entries()) {
     if (op.name === 'q') {
       modes.push(mode);
-      states.push({ ctm, plain });
+      states.push({ ctm, plain, font });
     } else if (op.name === 'Q') {
       mode = modes.pop() ?? initialRenderMode;
-      ({ ctm, plain } = states.pop() ?? { ctm: [1, 0, 0, 1, 0, 0], plain: false });
+      ({ ctm, plain, font } = states.pop() ?? { ctm: [1, 0, 0, 1, 0, 0], plain: false, font: undefined });
     } else if (op.name === 'cm') {
       const m = op.operands.map((span) => Number(text(span)));
       if (m.length === 6 && m.every(Number.isFinite)) ctm = multiply(m as Matrix, ctm);
@@ -160,6 +171,7 @@ export function stripInvisibleText(
       if (oc) optionalOpen++;
     } else if (op.name === 'EMC' && optional.pop()) optionalOpen--;
     else if (op.name === 'Tr' && NUMBER.test(lastOperand(op))) mode = Number.parseFloat(lastOperand(op));
+    else if (op.name === 'Tf') font = op.operands.length === 2 ? text(op.operands[0]) : undefined;
     else if (op.name === 'BT') current = objects.push({ bt: i, et: -1, clips: false }) - 1;
     else if (op.name === 'Do') {
       const name = lastOperand(op).replace(/^\//, '');
@@ -176,10 +188,13 @@ export function stripInvisibleText(
       if (object.clips) plain = false;
     }
     if (TEXT_SHOW.has(op.name) && mode === INVISIBLE) invisible.add(i);
-    else if (TEXT_SHOW.has(op.name)) shownIn.set(i, mode);
+    // pdf.js paints Type 3 glyphs in clip-only mode too: such text paints, and clips, as in mode 4.
+    else if (TEXT_SHOW.has(op.name))
+      shownIn.set(i, mode === CLIP_ONLY && type3Font(font) ? FIRST_CLIP_MODE : mode);
   }
   // Filled or stroked text under the covering draw is hidden as surely as mode 3 text.
   for (const [i, shown] of shownIn) if (i < coveredBefore && shown >= 0 && shown <= 2) invisible.add(i);
+  clipOnlyText(ops, objects, objectOf, shownIn, invisible);
 
   // Backward: an invisible show can go unless a kept show on the same line starts where it ends.
   // Td, TD, Tm, T*, ' and " start from the line matrix and BT resets everything, so they cut the chain.
@@ -303,6 +318,60 @@ export function stripInvisibleTextOps(bytes: Uint8Array, initialRenderMode = 0):
 
 function setting(param: TextParam, text: string | null): Setting {
   return { param, text, keep: true };
+}
+
+/**
+ * Clip-only text (mode 7) whose clip nothing is painted through (ADR 34): from the ET that sets the
+ * clip to the Q that undoes it (the end of the stream if none does, which a form's own end or the q/Q
+ * that assembly wraps a page's content in also bounds), no fill, stroke, shading, image, XObject or
+ * text that paints. Its shows count as invisible, and its text object no longer counts as clipping,
+ * so it is dropped when nothing else is left in it.
+ */
+function clipOnlyText(
+  ops: readonly Op[],
+  objects: TextObject[],
+  objectOf: readonly number[],
+  shownIn: ReadonlyMap<number, number>,
+  invisible: Set<number>,
+): void {
+  // The clip-only shows of each text object.
+  const clipOnly = new Map<number, number[]>();
+  for (const [i, mode] of shownIn) {
+    const k = objectOf[i] ?? -1;
+    if (mode !== CLIP_ONLY || k < 0) continue;
+    const shows = clipOnly.get(k);
+    if (shows) shows.push(i);
+    else clipOnly.set(k, [i]);
+  }
+  if (!clipOnly.size) return;
+  // The first painting operator at or after each one, and the Q matching each q.
+  const nextPaint: number[] = Array(ops.length + 1).fill(ops.length);
+  for (let i = ops.length - 1; i >= 0; i--) {
+    const mode = shownIn.get(i);
+    const paints =
+      PAINTING.has((ops[i] as Op).name) || (mode !== undefined && mode !== INVISIBLE && mode !== CLIP_ONLY);
+    nextPaint[i] = paints ? i : (nextPaint[i + 1] as number);
+  }
+  const closes = new Map<number, number>();
+  const openAt: (number | undefined)[] = [];
+  const open: number[] = [];
+  for (const [i, op] of ops.entries()) {
+    openAt[i] = open.at(-1);
+    if (op.name === 'q') open.push(i);
+    else if (op.name === 'Q') {
+      const q = open.pop();
+      if (q !== undefined) closes.set(q, i);
+    }
+  }
+  for (const [k, shows] of clipOnly) {
+    const object = objects[k] as TextObject;
+    if (object.et < 0) continue;
+    const q = openAt[object.et];
+    const end = q === undefined ? ops.length : (closes.get(q) ?? ops.length);
+    if ((nextPaint[object.et + 1] as number) < end) continue; // something is painted through the clip
+    for (const i of shows) invisible.add(i);
+    object.clips = false;
+  }
 }
 
 /** `m` applied after `ctm`: the CTM after `m cm`. */

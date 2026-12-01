@@ -155,7 +155,8 @@ Key details:
   Forms are cleaned at any depth, and text a form shows in the render mode it inherits is stripped when
   every use draws it invisibly (`strip/page.ts`, ADR 18). Annotation appearances on a read page are cleaned
   the same way, unless a page kept as is shows the annotation too (ADR 32) Visible text the page draws before an
-  opaque image that covers the whole page goes too (ADR 33).
+  opaque image that covers the whole page goes too (ADR 33), and so does clip-only text (mode 7) whose
+  clip nothing is painted through (ADR 34).
 - **Classification** (`classify.ts`) reads pdf.js's operator list (cached, reused by rendering): a page
   with at least 50 visible glyphs and under 50% image coverage already has real text and is kept untouched
   unless `forceOcr` is set (ADR 12). It and rendering read the page the same way, without form fields
@@ -334,3 +335,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [31](adr/0031-vertical-models.md)           | Japanese and Traditional Chinese load their vertical models too        |
 | [32](adr/0032-annotation-hidden-text.md)    | Old hidden text is removed from annotation appearances too             |
 | [33](adr/0033-text-under-images.md)         | Text under an opaque full-page image is old hidden text too            |
+| [34](adr/0034-clip-only-text.md)            | Clip-only text (mode 7) goes where its clip changes nothing            |
