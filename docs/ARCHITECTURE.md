@@ -155,7 +155,9 @@ Key details:
 - **Classification** (`classify.ts`) reads pdf.js's operator list (cached, reused by rendering): a page
   with at least 50 visible glyphs and under 50% image coverage already has real text and is kept untouched
   unless `forceOcr` is set (ADR 12). It and rendering read the page the same way, without form fields
-  (`READ_ANNOTATIONS`, ADR 26), so the operator list stays shared.
+  (`READ_ANNOTATIONS`, ADR 26), so the operator list stays shared. A page with real text over a
+  full-page image is read, then kept as is if at least 80% of what OCR read is text it already shows
+  (`repeatsVisibleText`, ADR 29).
 - **Compaction** (`compact.ts`): empty text objects and dead fonts are removed while stripping; before
   saving, all text layers share one glyph-less font and unreachable objects are deleted (ADR 12). The
   output is saved with object streams, except for PDF/A-1 files (`saveCompact`, ADR 24).
@@ -323,3 +325,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [26](adr/0026-form-fields-not-read.md)      | Form fields are not read: OCR and classification skip their values     |
 | [27](adr/0027-parent-loops.md)              | `/Parent` loops: pages get pdf.js's inherited values, the loop is cut  |
 | [28](adr/0028-page-failures.md)             | A page that fails is kept as it was; the rest of the file is delivered |
+| [29](adr/0029-repeated-visible-text.md)     | A page whose OCR only repeats its visible text is kept as is           |

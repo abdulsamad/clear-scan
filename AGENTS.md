@@ -105,7 +105,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `engine/tesseract.ts`       | Everything Tesseract-specific: core build choice, workers, PSM 3, deskew, turned pages, recognise (ADR 1, 7) |
 | `skew.ts`                   | A page's tilt measured from its pixels (Leptonica's method), for tilts Tesseract misses (ADR 16)             |
 | `render.ts`                 | pdf.js page -> RGB image at 300 dpi (form fields left out); turning and halving that image; yields ~15 ms    |
-| `classify.ts`               | Does the page already have real text? (>= 50 visible glyphs and < 50% image coverage, ADR 12)                |
+| `classify.ts`               | Does the page already have real text? (>= 50 visible glyphs, < 50% images; or OCR repeats it, ADR 12, 29)    |
 | `strip/`                    | Content-stream tokenizer that removes invisible (render mode 3) text, including inside Form XObjects         |
 | `graft.ts`                  | Places a text layer on a page: crop boxes, `/Rotate` 0/90/180/270, deskewed layers (ADR 6)                   |
 | `compact.ts`                | One shared glyph-less font for all layers; removes unreachable objects before saving                         |
