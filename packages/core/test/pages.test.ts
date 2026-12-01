@@ -5,6 +5,7 @@ import { graftLayer } from '../src/graft';
 import { removeUnreachableObjects, saveCompact } from '../src/compact';
 import { OcrError, openForEditing } from '../src/open';
 import { pageList } from '../src/pages';
+import { extractPages } from '../src/sample';
 import { type FormMemo, prepareForms } from '../src/strip/page';
 
 const TYPE = PDFName.of('Type');
@@ -177,7 +178,7 @@ describe('pageList', () => {
     expect(pages.map((page) => page.getRotation().angle)).toEqual([0, 90]);
   });
 
-  it('refuses a page whose /Parent links loop, instead of overflowing the stack', async () => {
+  it('reads a page whose /Parent links loop, and saves a tree that no longer loops (ADR 27)', async () => {
     const bytes = await damagedPdf(2, (doc, root, rootRef, [first, second]) => {
       const middle = doc.context.register(
         doc.context.obj({ Type: 'Pages', Parent: rootRef, Kids: [second as PDFRef], Count: 1 }),
@@ -186,11 +187,57 @@ describe('pageList', () => {
       (doc.context.lookup(second as PDFRef) as PDFDict).set(PARENT, middle);
       root.set(KIDS, doc.context.obj([first as PDFRef, middle]));
     });
+    // pdf-lib alone overflows the stack reading page 2's size: its climb never stops.
+    const alone = await PDFDocument.load(bytes);
+    expect(() => alone.getPage(1).getSize()).toThrow(RangeError);
+    const { widths, refs, output } = await convert(bytes);
+    expect(widths).toEqual([100, 101]);
+    expect(refs).toEqual(await pdfjsRefs(bytes));
+    expect(await pageTexts(output)).toEqual(['Width100', 'Width101']);
+    // The saved tree has no loop left: pdf-lib can now walk it on its own.
+    expect((await PDFDocument.load(output)).getPages().map((page) => page.getWidth())).toEqual([100, 101]);
+  });
+
+  it('gives each page on a /Parent loop what pdf.js inherits for it, wherever it joins the loop', async () => {
+    // root -> middle -> root, with a CropBox on root and a Rotate on middle. pdf.js climbs page 1
+    // through root then middle, page 2 through middle then root, so both get both. Cutting the loop
+    // leaves each page only the first node of its climb: they must have their values by then.
+    const bytes = await damagedPdf(2, (doc, root, rootRef, [first, second]) => {
+      const middle = doc.context.register(
+        doc.context.obj({ Type: 'Pages', Parent: rootRef, Kids: [second as PDFRef], Count: 1, Rotate: 90 }),
+      );
+      (doc.context.lookup(second as PDFRef) as PDFDict).set(PARENT, middle);
+      root.set(KIDS, doc.context.obj([first as PDFRef, middle]));
+      root.set(PARENT, middle);
+      root.set(PDFName.of('CropBox'), doc.context.obj([0, 0, 50, 60]));
+    });
+    const displayed = async (pdf: Uint8Array) => {
+      const { source, close } = await open(pdf);
+      const pages = [];
+      for (let n = 1; n <= source.numPages; n++) {
+        const { rotate, view } = await source.getPage(n);
+        pages.push({ rotate, view });
+      }
+      await close();
+      return pages;
+    };
+    const expected = [
+      { rotate: 90, view: [0, 0, 50, 60] },
+      { rotate: 90, view: [0, 0, 50, 60] },
+    ];
+    expect(await displayed(bytes)).toEqual(expected);
     const { source, editable, close } = await open(bytes);
-    const result = pageList(source, editable);
-    await expect(result).rejects.toThrow(OcrError);
-    await expect(result).rejects.toThrow(/list of pages is damaged/);
+    const pages = await pageList(source, editable);
     await close();
+    expect(pages.map((page) => [page.getRotation().angle, page.getCropBox()])).toEqual([
+      [90, { x: 0, y: 0, width: 50, height: 60 }],
+      [90, { x: 0, y: 0, width: 50, height: 60 }],
+    ]);
+    // A sample cut from the file copies its pages, which climbs /Parent too.
+    expect(await displayed(await extractPages(editable, pages, [0, 1]))).toEqual(expected);
+    const { output } = await convert(bytes);
+    expect(await displayed(output)).toEqual(expected);
+    expect(await pageTexts(output)).toEqual(['Width100', 'Width101']);
   });
 
   it('ends the /Parent climb at a missing object or null, as pdf.js does', async () => {

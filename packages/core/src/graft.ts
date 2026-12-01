@@ -10,12 +10,12 @@ import {
   type PDFPageLeaf,
   type PDFRef,
 } from 'pdf-lib';
+import { inheritedEntry } from './pages';
 import { cleanPage, type FormMemo } from './strip/page';
 
 const CONTENTS = PDFName.of('Contents');
 const RESOURCES = PDFName.of('Resources');
 const XOBJECT = PDFName.of('XObject');
-const PARENT = PDFName.of('Parent');
 const MEDIA_BOX = PDFName.of('MediaBox');
 const CROP_BOX = PDFName.of('CropBox');
 const ROTATE = PDFName.of('Rotate');
@@ -54,16 +54,8 @@ export function displayedPage(page: PDFPageLeaf): { view: Box; rotation: number 
 }
 
 /** The value of an inheritable page entry, from the page or its nearest ancestor that has it. */
-function inherited(page: PDFPageLeaf, key: PDFName): PDFObject | undefined {
-  const seen = new Set<PDFDict>(); // a /Parent loop must not hang
-  for (let node: PDFObject | undefined = page; node instanceof PDFDict && !seen.has(node);) {
-    seen.add(node);
-    const value = node.get(key);
-    if (value !== undefined) return page.context.lookup(value);
-    node = page.context.lookup(node.get(PARENT));
-  }
-  return undefined;
-}
+const inherited = (page: PDFPageLeaf, key: PDFName): PDFObject | undefined =>
+  page.context.lookup(inheritedEntry(page, key));
 
 /** An inheritable box entry, if pdf.js can use it: corners in order, positive width and height. */
 function usableBox(page: PDFPageLeaf, key: PDFName): Box | undefined {

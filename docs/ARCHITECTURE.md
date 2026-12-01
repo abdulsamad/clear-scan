@@ -167,7 +167,7 @@ Key details:
 - **Pages** (`pages.ts`): preview, recognition and assembly (form analysis included) share one page list, pdf.js's, with each page
   matched to pdf-lib's copy by object reference, never by number: the two read a damaged page tree
   differently (a page without `/Type`, one listed twice, a loop). A page listed twice gets one layer
-  (ADR 20).
+  (ADR 20). A `/Parent` loop is cut once each page on it holds what pdf.js inherits for it (ADR 27).
 - **Cancellation**: terminating a Tesseract worker leaves its job unresolved, so every wait races
   against an abort promise; cancellation is checked again after saving. Workers are stopped with
   `stopWorker`, and `recognize` sends nothing to a stopped one: tesseract.js would turn that call into
@@ -317,3 +317,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [24](adr/0024-object-streams.md)            | Save the output with object streams                                    |
 | [25](adr/0025-error-messages.md)            | Error messages: only core's `OcrError`s are shown, the rest is logged  |
 | [26](adr/0026-form-fields-not-read.md)      | Form fields are not read: OCR and classification skip their values     |
+| [27](adr/0027-parent-loops.md)              | `/Parent` loops: pages get pdf.js's inherited values, the loop is cut  |
