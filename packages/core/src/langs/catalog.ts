@@ -156,6 +156,27 @@ export const BUNDLED_LANGUAGES: readonly string[] = [
   'vie',
   'tha',
   'ind',
+  // Loaded with Japanese and Traditional Chinese (VERTICAL_MODELS), so hosted with them.
+  'jpn_vert',
+  'chi_tra_vert',
 ];
 
 export const DEFAULT_LANGUAGES: readonly string[] = ['eng'];
+
+/**
+ * Vertical-text models loaded with these languages, which are often set in vertical columns (ADR 31).
+ * Measured on one page each: with the vertical model too, horizontal text read the same and vertical
+ * text went from unreadable to 16.5% (Japanese) and 24% (Traditional Chinese) character errors. Not
+ * paired: Simplified Chinese (its vertical model made horizontal text much worse, 17.7% -> 42.7%) and
+ * Korean (still 73% on vertical text, rarely set vertically).
+ */
+export const VERTICAL_MODELS: Readonly<Record<string, string>> = { jpn: 'jpn_vert', chi_tra: 'chi_tra_vert' };
+
+/** The models to load for `languages`: each language's own, and its vertical model when it has one. */
+export function modelsFor(languages: readonly string[]): string[] {
+  return [
+    ...new Set(
+      languages.flatMap((code) => [code, ...(VERTICAL_MODELS[code] ? [VERTICAL_MODELS[code]] : [])]),
+    ),
+  ];
+}

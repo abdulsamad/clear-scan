@@ -80,7 +80,8 @@
     },
     "chi_tra_vert": {
       "sha256": "1df02a4b210e5c217b783819538b63e9dfe6904e2b5e53b62664f1b9f7a989d0",
-      "bytes": 1824756
+      "bytes": 1824756,
+      "bundled": true
     },
     "chr": {
       "sha256": "a4da60d844ebb9dbaeb8843a92290083c1fd275b167fc9c9686d790ccd311fab",
@@ -250,7 +251,8 @@
     },
     "jpn_vert": {
       "sha256": "bf1e2640954691797e2dc14f38533e601b59ee37958698ae0f0b81dc6f09c71b",
-      "bytes": 3037480
+      "bytes": 3037480,
+      "bundled": true
     },
     "kan": {
       "sha256": "bd31e6b6ae93271e3bcf5383d306d8eefbb91542937cd6d735a5930c970e61d8",
