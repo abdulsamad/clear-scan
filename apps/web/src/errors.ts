@@ -3,9 +3,12 @@
 // internal checks, a stack overflow - says nothing useful to the person whose file it was: it goes
 // to the console, and the card shows the general message for what they were doing instead.
 
-/** Shown when converting a file fails for a reason core did not describe. */
+/**
+ * Shown when converting a file fails for a reason core did not describe. It does not blame the file:
+ * the cause may as well be ours, or a passing one such as memory, so trying again comes first (ADR 25).
+ */
 export const CONVERT_FAILED =
-  "Couldn't convert this file. It may be damaged or use something that isn't supported yet. If it opens in a PDF reader, save a new copy from there and try that.";
+  'Something went wrong while converting this file. Try again. If it keeps failing, open it in a PDF reader, save a new copy from there and try that.';
 
 /** Shown when trying a few pages fails for a reason core did not describe. */
 export const SAMPLE_FAILED = "Couldn't try these pages. Pick others to try, or convert the whole file.";
