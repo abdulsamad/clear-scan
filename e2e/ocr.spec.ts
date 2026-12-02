@@ -227,6 +227,57 @@ test('reads sideways and upside-down pages turned, and lays their text over the 
   }
 });
 
+// Tesseract writes right-to-left words mirrored, which viewers copied backwards (ADR 30): every word
+// a viewer copies must be spelled as Tesseract read it. (pdf.js lists the words of a line from left
+// to right, as it does for any right-to-left PDF; PDFKit, checked by hand, gives whole lines.)
+for (const { language, font, lines } of [
+  {
+    language: 'heb',
+    font: '"SF Hebrew", "Arial Hebrew", FreeSans, "DejaVu Sans", sans-serif',
+    lines: [
+      'שלום עולם, זהו מבחן של זיהוי טקסט',
+      'הספר נמצא על השולחן בחדר העבודה',
+      'מספר החשבונית הוא 4815162342',
+    ],
+  },
+  {
+    language: 'ara',
+    font: '"Geeza Pro", "SF Arabic", FreeSans, "DejaVu Sans", sans-serif',
+    lines: [
+      'مرحبا بالعالم، هذا اختبار للتعرف على النص',
+      'الكتاب موجود على الطاولة في المكتب',
+      'رقم الفاتورة هو 4815162342',
+    ],
+  },
+]) {
+  test(`copies right-to-left text (${language}) in reading order`, async ({ page }) => {
+    await page.addInitScript(
+      (code) => localStorage.setItem('ocr-languages', JSON.stringify([code])),
+      language,
+    );
+    await page.goto('/');
+    const input = await makeScannedPdf(page, [{ lines, font, direction: 'rtl' }]);
+    await page.setInputFiles('#file', {
+      name: `${language}.pdf`,
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(input),
+    });
+    await convert(page);
+    await expect(page.locator('.job.done')).toContainText('Done - 1 page', { timeout: 120_000 });
+    const sidecar = new TextDecoder().decode(await download(page, /text file/i));
+    const [copied] = await pageTexts(await download(page, /searchable pdf/i));
+    // Directional marks Tesseract adds (around digits in Arabic text) are invisible; viewers drop them.
+    const words = (text: string) =>
+      text
+        .replace(/[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069]/g, '')
+        .split(/\s+/)
+        .filter(Boolean);
+    expect(words(sidecar).length).toBeGreaterThan(10);
+    expect(words(copied ?? '').sort()).toEqual(words(sidecar).sort());
+    expect(copied).toContain('4815162342');
+  });
+}
+
 test('cancel stops a running job', async ({ page }) => {
   // Stopping workers mid-page once left an unhandled rejection in WebKit (a job sent to a worker
   // that had just been terminated).

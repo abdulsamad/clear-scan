@@ -32,6 +32,9 @@ export interface FixturePage {
    * sideways or upside down), with no /Rotate to put it right: what `rotate` corrects, left as is.
    */
   turned?: 90 | 180 | 270;
+  /** CSS font list for the text (Georgia otherwise), and its direction: right-to-left lines end at the right margin. */
+  font?: string;
+  direction?: 'ltr' | 'rtl';
 }
 
 /** Wrong text the old, bad OCR layer contains. It must be gone from the output. */
@@ -44,9 +47,15 @@ const PAGE = { width: 612, height: 792 };
  * Rasterise lines of text in the browser and return PNG bytes (200 dpi, black on white). Line i's
  * baseline starts at (72, 100 + 32 i) points from the top-left, before any `skew` turns it.
  */
-async function renderTextImage(page: Page, lines: string[], skew = 0): Promise<Uint8Array> {
+async function renderTextImage(
+  page: Page,
+  lines: string[],
+  skew = 0,
+  font = 'Georgia, "Times New Roman", serif',
+  direction: 'ltr' | 'rtl' = 'ltr',
+): Promise<Uint8Array> {
   const base64 = await page.evaluate(
-    async ([textLines, skewDeg]) => {
+    async ([textLines, skewDeg, family, dir]) => {
       const scale = 200 / 72;
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(612 * scale);
@@ -60,8 +69,12 @@ async function renderTextImage(page: Page, lines: string[], skew = 0): Promise<U
       ctx.rotate((-skewDeg * Math.PI) / 180);
       ctx.translate(-canvas.width / 2, -canvas.height / 2);
       ctx.fillStyle = '#000';
-      ctx.font = `${Math.round(16 * scale)}px Georgia, "Times New Roman", serif`;
-      for (const [i, line] of textLines.entries()) ctx.fillText(line, 72 * scale, (100 + i * 32) * scale);
+      ctx.font = `${Math.round(16 * scale)}px ${family}`;
+      await document.fonts.load(ctx.font, textLines.join(''));
+      ctx.direction = dir;
+      ctx.textAlign = dir === 'rtl' ? 'right' : 'left';
+      const x = dir === 'rtl' ? 612 - 72 : 72;
+      for (const [i, line] of textLines.entries()) ctx.fillText(line, x * scale, (100 + i * 32) * scale);
       const blob = await new Promise<Blob>((resolve) =>
         canvas.toBlob((b) => resolve(b as Blob), 'image/png'),
       );
@@ -70,7 +83,7 @@ async function renderTextImage(page: Page, lines: string[], skew = 0): Promise<U
       for (const b of bytes) binary += String.fromCharCode(b);
       return btoa(binary);
     },
-    [lines, skew] as const,
+    [lines, skew, font, direction] as const,
   );
   return Uint8Array.from(Buffer.from(base64, 'base64'));
 }
@@ -107,10 +120,12 @@ export async function makeScannedPdf(browserPage: Page, pages: FixturePage[]): P
     const page = doc.addPage(quarter ? [PAGE.height, PAGE.width] : [PAGE.width, PAGE.height]);
     page.setRotation(degrees(spec.rotate ?? 0));
     // Pages with the same text share one rendered image (keeps big fixtures quick to build).
-    const key = `${spec.skew ?? 0}\n${spec.lines.join('\n')}`;
+    const key = `${spec.skew ?? 0}\n${spec.font}\n${spec.direction}\n${spec.lines.join('\n')}`;
     let image = images.get(key);
     if (!image) {
-      image = await doc.embedPng(await renderTextImage(browserPage, spec.lines, spec.skew));
+      image = await doc.embedPng(
+        await renderTextImage(browserPage, spec.lines, spec.skew, spec.font, spec.direction),
+      );
       images.set(key, image);
     }
     // Pre-rotate the content counter-clockwise so the viewer's clockwise /Rotate shows it upright.

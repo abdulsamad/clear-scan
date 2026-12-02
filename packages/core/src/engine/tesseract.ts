@@ -1,6 +1,7 @@
 import Tesseract from 'tesseract.js';
 import type { LoadedModel } from '../langs/models';
 import { halveImage, renderedPixels, type Rotation, turnImage, yieldToMain } from '../render';
+import { readableRightToLeft } from './layer';
 import { estimateSkew } from '../skew';
 
 export interface TesseractAssets {
@@ -226,9 +227,11 @@ async function read(
     { text: true, pdf: true },
   );
   if (!data.pdf) throw new Error('Tesseract returned no text layer');
+  const text = data.text ?? '';
   return {
-    text: data.text ?? '',
-    layerPdf: new Uint8Array(data.pdf),
+    text,
+    // Right-to-left words come out of Tesseract mirrored, and viewers copy them backwards (ADR 30).
+    layerPdf: await readableRightToLeft(new Uint8Array(data.pdf), text),
     confidence: data.confidence ?? 0,
     // The angle the copy Tesseract read was turned by: its own measurement, or the one passed in.
     skew: ((data.rotateRadians ?? 0) * 180) / Math.PI,

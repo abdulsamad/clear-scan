@@ -142,6 +142,8 @@ Key details:
   and at least 20 words may be sideways or upside down: it is read quickly at 150 dpi in each quarter
   turn and in full in the one Tesseract trusts most, kept if it reads better (ADR 7). The layer of a page
   read turned `rotation` degrees clockwise is placed as if the page had that much more `/Rotate`.
+  Tesseract writes right-to-left words mirrored, which viewers copy backwards; `engine/layer.ts` writes
+  them in visual order over the same boxes, as other PDFs do (ADR 30).
 - **Stripping** (`strip/tokenizer.ts`) is a small PDF content-stream tokenizer: it drops `Tj`, `TJ`, `'`
   and `"` (with their operands) while text render mode is 3, tracking `q`/`Q`, strings, hex strings,
   dictionaries and inline images. It also cleans Form XObjects, copy-on-write: a cleaned form is a new
@@ -326,3 +328,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [27](adr/0027-parent-loops.md)              | `/Parent` loops: pages get pdf.js's inherited values, the loop is cut  |
 | [28](adr/0028-page-failures.md)             | A page that fails is kept as it was; the rest of the file is delivered |
 | [29](adr/0029-repeated-visible-text.md)     | A page whose OCR only repeats its visible text is kept as is           |
+| [30](adr/0030-right-to-left-layer.md)       | Right-to-left words written in visual order, as other PDFs write them  |
