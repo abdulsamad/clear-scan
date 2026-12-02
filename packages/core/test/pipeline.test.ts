@@ -1,6 +1,6 @@
 // ocrPdf end to end in Node: real pdf.js (legacy build), classification and assembly; the engine
 // download, rendering and Tesseract are stand-ins, so a page's recognition can be made to fail.
-import { PDFDocument, PDFName } from 'pdf-lib';
+import { PDFDocument, PDFName, StandardFonts } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Recognition, TesseractWorker } from '../src/engine/tesseract';
@@ -62,8 +62,11 @@ async function pageTexts(bytes: Uint8Array): Promise<string[]> {
   return texts;
 }
 
-/** Workers are plain objects; `recognize` reads page n as "Page<n>", except the pages in `failing`. */
-function fakeEngine(failing: Map<number, Error>) {
+/**
+ * Workers are plain objects; `recognize` reads page n as `read(n)` ("Page<n>" by default), except the
+ * pages in `failing`.
+ */
+function fakeEngine(failing: Map<number, Error>, read = (page: number) => `Page${page}`) {
   let made = 0;
   engine.startWorkers.mockImplementation(async (count: number) =>
     Array.from({ length: count }, () => ({ id: ++made }) as unknown as TesseractWorker),
@@ -73,9 +76,10 @@ function fakeEngine(failing: Map<number, Error>) {
     async (_worker: TesseractWorker, page: number): Promise<Recognition> => {
       const error = failing.get(page);
       if (error) throw error;
+      const text = read(page);
       return {
-        text: `Page${page}`,
-        layerPdf: await layerPdf(`Page${page}`),
+        text,
+        layerPdf: await layerPdf(text),
         confidence: 90,
         skew: 0,
         rotation: 0,
@@ -117,5 +121,54 @@ describe('ocrPdf when a page fails (ADR 28)', () => {
     await expect(
       ocrPdf(await scannedPdf(2), { assets, createCanvas, workers: 2, resume: false }),
     ).rejects.toBe(first);
+  });
+});
+
+describe('ocrPdf on real text over a full-page image (ADR 29)', () => {
+  afterEach(() => vi.clearAllMocks());
+
+  const REPORT = 'Quarterly report for the board, prepared by the finance team in March.';
+  /** A 1 x 1 white PNG. */
+  const PNG = Uint8Array.from(
+    atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC'),
+    (c) => c.charCodeAt(0),
+  );
+
+  /** One page: an image covering all of it (a background), and REPORT drawn over it as real text. */
+  async function backgroundPdf(): Promise<Uint8Array> {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([612, 792]);
+    page.drawImage(await doc.embedPng(PNG), { x: 0, y: 0, width: 612, height: 792 });
+    page.drawText(REPORT, { x: 40, y: 700, size: 11, font: await doc.embedFont(StandardFonts.Helvetica) });
+    return doc.save();
+  }
+
+  it('keeps the page as is when OCR only read its text again', async () => {
+    fakeEngine(new Map(), () => REPORT.replace('board', 'b0ard'));
+    const result = await ocrPdf(await backgroundPdf(), { assets, createCanvas, workers: 1, resume: false });
+    expect(engine.recognize).toHaveBeenCalledTimes(1); // read, as before: the image covers the page
+    expect(result.pages.map((p) => [p.ocr, p.confidence])).toEqual([[false, null]]);
+    expect(result.keptPages).toBe(1);
+    // Its text once, not twice.
+    expect(await pageTexts(result.pdf)).toEqual([REPORT]);
+  });
+
+  it('reads the page when its image shows text of its own', async () => {
+    const table = 'Region North 1204 South 988 East 1501 West 1311 Total 5004 Margin 12 percent';
+    fakeEngine(new Map(), () => `${REPORT} ${table}`);
+    const result = await ocrPdf(await backgroundPdf(), { assets, createCanvas, workers: 1, resume: false });
+    expect(result.pages.map((p) => p.ocr)).toEqual([true]);
+  });
+
+  it('reads the page when OCR is forced, whatever it repeats', async () => {
+    fakeEngine(new Map(), () => REPORT);
+    const result = await ocrPdf(await backgroundPdf(), {
+      assets,
+      createCanvas,
+      workers: 1,
+      resume: false,
+      forceOcr: true,
+    });
+    expect(result.pages.map((p) => p.ocr)).toEqual([true]);
   });
 });

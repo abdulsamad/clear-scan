@@ -7,7 +7,8 @@ import {
   type TesseractAssets,
   type TesseractWorker,
 } from './engine/tesseract';
-import { analysePage, existingText, hasRealText } from './classify';
+import type { PDFPageProxy } from 'pdfjs-dist';
+import { analysePage, existingText, hasRealText, type PageContent, repeatsVisibleText } from './classify';
 import { removeUnreachableObjects, saveCompact, shareIdenticalFonts } from './compact';
 import { graftLayer } from './graft';
 import { openForEditing, openForRendering } from './open';
@@ -215,16 +216,24 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
       onProgress({ stage: 'recognizing', done, total, restored: restoredPages });
     };
     const read = async (index: number, worker: TesseractWorker): Promise<PageResult> => {
+      // Born-digital page: its text is already real. Keep the page exactly as it is.
+      const kept = async (page: PDFPageProxy): Promise<PageResult> => {
+        const text = await unlessAborted(existingText(page));
+        return { index, text, layerPdf: null, confidence: null, skew: 0, rotation: 0 };
+      };
+      let shown: { page: PDFPageProxy; content: PageContent } | null = null;
       if (!options.forceOcr) {
         const page = await unlessAborted(source.getPage(index + 1));
-        if (hasRealText(await unlessAborted(analysePage(page)))) {
-          // Born-digital page: its text is already real. Keep the page exactly as it is.
-          const text = await unlessAborted(existingText(page));
-          return { index, text, layerPdf: null, confidence: null, skew: 0, rotation: 0 };
-        }
+        const content = await unlessAborted(analysePage(page));
+        if (hasRealText(content)) return kept(page);
+        shown = { page, content };
       }
       const { image, dpi } = await unlessAborted(renderPage(source, index + 1, createCanvas));
-      return { index, ...(await unlessAborted(recognize(worker, image, dpi))) };
+      const recognition = await unlessAborted(recognize(worker, image, dpi));
+      // Real text over an image that covers most of the page: if OCR read only that text again, the
+      // page had real text after all (ADR 29).
+      if (shown && repeatsVisibleText(shown.content, recognition.text)) return kept(shown.page);
+      return { index, ...recognition };
     };
     // A page that fails is kept as it was, and the other pages are still read (ADR 28). It isn't
     // saved, so a run of the same job tries it again. Its worker is replaced: after a failure inside
