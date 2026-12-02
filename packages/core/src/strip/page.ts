@@ -101,6 +101,7 @@ export function cleanPage(doc: PDFDocument, page: PDFPageLeaf, forms: FormMemo, 
       concat(decoded as Uint8Array[], 10),
       0,
       drawsForm(doc, page.Resources()),
+      type3Font(doc, page.Resources()),
       view && coveringImage(doc, page.Resources(), view),
     );
     pageTextRemains = result.textRemains;
@@ -340,7 +341,9 @@ function stripForm(
   let result = cached.get(mode);
   if (result === undefined) {
     const content = decodeStream(form);
-    result = content && stripInvisibleText(content, mode, drawsForm(doc, resourcesOf(doc, form)));
+    const resources = resourcesOf(doc, form);
+    result =
+      content && stripInvisibleText(content, mode, drawsForm(doc, resources), type3Font(doc, resources));
     cached.set(mode, result);
   }
   return result;
@@ -431,6 +434,23 @@ function drawsForm(doc: PDFDocument, resources: unknown): (name: string) => bool
     }
   }
   return (name) => !images.has(name);
+}
+
+/**
+ * For the tokenizer: whether the font a stream selects as `name` may be a Type 3 font, whose glyphs
+ * pdf.js paints in every render mode but 3 (ADR 34). Only fonts known to be of another type answer no.
+ */
+function type3Font(doc: PDFDocument, resources: unknown): (name: string | undefined) => boolean {
+  const others = new Set<string>();
+  const fonts = resources instanceof PDFDict ? doc.context.lookup(resources.get(FONT)) : undefined;
+  if (fonts instanceof PDFDict) {
+    for (const [name, ref] of fonts.entries()) {
+      const font = doc.context.lookup(ref);
+      const subtype = font instanceof PDFDict ? font.lookup(PDFName.of('Subtype')) : undefined;
+      if (subtype instanceof PDFName && subtype.toString() !== '/Type3') others.add(name.toString());
+    }
+  }
+  return (name) => name === undefined || !others.has(name);
 }
 
 function withoutFonts(doc: PDFDocument, resources: PDFDict): PDFDict {
