@@ -36,17 +36,16 @@ stripped.
 - pdf-lib reads inherited attributes (size, rotation, resources) by climbing `/Parent` links
   recursively. A `/Parent` pointing at nothing (a missing object, or null on a page) ends the chain, as
   in pdf.js. A loop there, or a `/Parent` that is something other than a dictionary, is refused with a
-  plain message rather than repaired.
+  plain message rather than repaired. (Loops are read since ADR 27.)
 - A file without pages gets "This PDF has no pages." from the pipeline too (it used to save it with a
   blank page added), and a page pdf.js counts but can't find gets the damaged-page-list message. Both
   happen before anything is read.
 
 The page tree itself is never repaired or rewritten: the output's tree is the input's, damage included,
-so other viewers show the same pages as before, now with text.
+so other viewers show the same pages as before, now with text. (Except a `/Parent` loop, since ADR 27.)
 
 ## Consequences
 
 Opening a file asks pdf.js for every page's reference up front (0.1 to 0.3 s per 1,000 pages, measured
 in Node). The review card's count is always the number of pages converted. A file whose `/Parent` links
-loop is refused although pdf.js could draw it; repairing such trees is left for when one is seen in
-practice.
+loop was refused although pdf.js could draw it; ADR 27 now reads it.
