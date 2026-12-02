@@ -1,7 +1,7 @@
 import { PDFDocument } from 'pdf-lib';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { allowImageBitmaps, type CanvasFactory, renderPage } from '../src/render';
+import { allowImageBitmaps, type CanvasFactory, READ_ANNOTATIONS, renderPage } from '../src/render';
 
 async function docWithImage(width: number, height: number): Promise<PDFDocument> {
   const doc = await PDFDocument.create();
@@ -94,6 +94,17 @@ describe('renderPage', () => {
     expect(dpi).toBe(300);
     // Each side is the viewport's (points x 300/72) rounded up, as before the side limit existed.
     expect(await imageSize(image)).toEqual([Math.ceil(612 * (300 / 72)), Math.ceil(792 * (300 / 72))]);
+  });
+
+  it('draws the page for reading without its form fields (ADR 26)', async () => {
+    const render = vi.fn(() => ({ promise: Promise.resolve() }));
+    const doc = {
+      getPage: async () => ({ ...(await pdfWithPage(612, 792).getPage(1)), render }),
+    } as unknown as PDFDocumentProxy;
+    await renderPage(doc, 1, blankCanvas);
+    expect(render).toHaveBeenCalledWith(
+      expect.objectContaining({ intent: 'print', annotationMode: READ_ANNOTATIONS }),
+    );
   });
 
   it('keeps a huge page under the pixel cap', async () => {

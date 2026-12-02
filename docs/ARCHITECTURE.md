@@ -150,7 +150,8 @@ Key details:
   every use draws it invisibly (`strip/page.ts`, ADR 18).
 - **Classification** (`classify.ts`) reads pdf.js's operator list (cached, reused by rendering): a page
   with at least 50 visible glyphs and under 50% image coverage already has real text and is kept untouched
-  unless `forceOcr` is set (ADR 12).
+  unless `forceOcr` is set (ADR 12). It and rendering read the page the same way, without form fields
+  (`READ_ANNOTATIONS`, ADR 26), so the operator list stays shared.
 - **Compaction** (`compact.ts`): empty text objects and dead fonts are removed while stripping; before
   saving, all text layers share one glyph-less font and unreachable objects are deleted (ADR 12). The
   output is saved with object streams, except for PDF/A-1 files (`saveCompact`, ADR 24).
@@ -315,3 +316,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [21](adr/0021-page-boxes.md)                | Text layer covers the area pdf.js renders, by pdf.js's box rules       |
 | [24](adr/0024-object-streams.md)            | Save the output with object streams                                    |
 | [25](adr/0025-error-messages.md)            | Error messages: only core's `OcrError`s are shown, the rest is logged  |
+| [26](adr/0026-form-fields-not-read.md)      | Form fields are not read: OCR and classification skip their values     |

@@ -1,8 +1,15 @@
 import { type PDFDocument, PDFName, PDFNumber, PDFStream } from 'pdf-lib';
-import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { AnnotationMode, type PDFDocumentProxy } from 'pdfjs-dist';
 import type { PixelImage } from './skew';
 
 export const TARGET_DPI = 300;
+/**
+ * What is read from a page (drawn for OCR, and counted by classify): its content and annotations, but
+ * not its form fields (ADR 26). The fields stay in the output, still fillable: text read from their
+ * current values would go stale once someone edits them, and duplicates them in search. In this mode
+ * pdf.js leaves every widget but signatures off the canvas (its viewer draws them as HTML instead).
+ */
+export const READ_ANNOTATIONS = AnnotationMode.ENABLE_FORMS;
 /** Keep very large pages under browser canvas limits. */
 const MAX_PIXELS = 50e6;
 /**
@@ -95,7 +102,7 @@ export async function renderPage(
   // 'print' intent: pdf.js then skips requestAnimationFrame, which pauses in background tabs. It
   // would instead run the whole page in one go; onContinue lets input and paint in between its
   // ~15 ms drawing chunks, so the page stays responsive while pages render.
-  const task = page.render({ canvas, viewport, intent: 'print' });
+  const task = page.render({ canvas, viewport, intent: 'print', annotationMode: READ_ANNOTATIONS });
   task.onContinue = (next: () => void) => void yieldToMain().then(next);
   await task.promise;
   page.cleanup();

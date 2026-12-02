@@ -1,5 +1,6 @@
 // Decides whether a page needs OCR, from pdf.js's operator list.
 import { OPS, type PDFPageProxy } from 'pdfjs-dist';
+import { READ_ANNOTATIONS } from './render';
 
 export interface PageContent {
   /** Non-space glyphs drawn in a visible text render mode. */
@@ -43,7 +44,11 @@ function countGlyphs(glyphs: unknown): number {
 }
 
 export async function analysePage(page: PDFPageProxy): Promise<PageContent> {
-  const { fnArray, argsArray } = await page.getOperatorList({ intent: 'print' });
+  // What OCR would read: form fields are left out of both (ADR 26).
+  const { fnArray, argsArray } = await page.getOperatorList({
+    intent: 'print',
+    annotationMode: READ_ANNOTATIONS,
+  });
   const view = page.getViewport({ scale: 1 });
   const pageArea = Math.abs(view.width * view.height) || 1;
 
