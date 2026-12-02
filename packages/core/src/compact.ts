@@ -1,5 +1,15 @@
 // Size clean-up run once, after assembly and before saving.
-import { PDFArray, PDFDict, type PDFDocument, PDFName, type PDFObject, PDFRef, PDFStream } from 'pdf-lib';
+import {
+  PDFArray,
+  PDFDict,
+  type PDFDocument,
+  PDFName,
+  type PDFObject,
+  PDFRef,
+  PDFStream,
+  type SaveOptions,
+} from 'pdf-lib';
+import { encryptionOf, encryptObjects } from './encryption';
 import { decodeStream } from './strip/page';
 
 /** FNV-1a over bytes, as a hex string: cheap and plenty for spotting identical small streams. */
@@ -101,8 +111,24 @@ export function removeUnreachableObjects(doc: PDFDocument): number {
  * No addDefaultPage: it counts the pages with pdf-lib's own page-tree walk, which overflows the stack
  * on a looping tree, and a file without pages never gets this far (pageList refuses it, ADR 20).
  */
-export function saveCompact(doc: PDFDocument, objectStreams = !declaresPdfA1(doc)): Promise<Uint8Array> {
-  return doc.save({ useObjectStreams: objectStreams, addDefaultPage: false });
+export async function saveCompact(
+  doc: PDFDocument,
+  objectStreams = !declaresPdfA1(doc),
+): Promise<Uint8Array> {
+  return saveDocument(doc, { useObjectStreams: objectStreams, addDefaultPage: false });
+}
+
+/**
+ * `doc.save(options)`, encrypted again the way it was opened when it was protected (ADR 35): the same
+ * key, /Encrypt dictionary and file ID, so the owner password and permissions stay. Its strings are then
+ * encrypted one by one, which object streams can't hold (they would be encrypted twice), so it is saved
+ * without them. The document is left encrypted: save it once.
+ */
+export async function saveDocument(doc: PDFDocument, options: SaveOptions): Promise<Uint8Array> {
+  const encryption = encryptionOf(doc);
+  if (!encryption) return doc.save(options);
+  await encryptObjects(doc, encryption);
+  return doc.save({ ...options, useObjectStreams: false });
 }
 
 const PDFA_ID_NAMESPACE = 'http://www.aiim.org/pdfa/ns/id/';

@@ -324,6 +324,21 @@ test('reads vertical Japanese with Japanese chosen', async ({ page }) => {
   expect(copied?.replace(/\s/g, '')).toContain('名前はまだ');
 });
 
+// A PDF protected only by an owner password converts, and stays protected the same way (ADR 35).
+test('converts a PDF protected by an owner password and keeps its protection', async ({ page }) => {
+  await page.goto('/');
+  const input = await readFile(
+    new URL('../packages/core/test/fixtures/encrypted/aes-256.pdf', import.meta.url),
+  );
+  await page.setInputFiles('#file', { name: 'protected.pdf', mimeType: 'application/pdf', buffer: input });
+  await convert(page);
+  await expect(page.locator('.job.done')).toContainText('Done - 1 page', { timeout: 120_000 });
+  const output = await download(page, /searchable pdf/i);
+  expect(new TextDecoder('latin1').decode(output)).toContain('/Encrypt');
+  const [text] = await pageTexts(output);
+  expect(text).toContain('Protected');
+});
+
 test('cancel stops a running job', async ({ page }) => {
   // Stopping workers mid-page once left an unhandled rejection in WebKit (a job sent to a worker
   // that had just been terminated).

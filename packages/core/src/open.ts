@@ -4,6 +4,7 @@
 import type { PDFDocument } from 'pdf-lib';
 import * as pdfjs from 'pdfjs-dist';
 import type { OcrAssets } from './pipeline';
+import { ProtectedPdfError } from './encryption';
 import { allowImageBitmaps, type CanvasFactory } from './render';
 import { loadEditable } from './xref';
 
@@ -34,14 +35,23 @@ export const unreadable = (cause: unknown): OcrError =>
 
 /**
  * pdf-lib opens the file first: it gives the clearest errors for encrypted or broken PDFs. Objects
- * defined more than once resolve the way pdf.js resolves them (see loadEditable, ADR 19).
+ * defined more than once resolve the way pdf.js resolves them (see loadEditable, ADR 19). A file
+ * protected only by an owner password opens decrypted, unless its owner forbids changing it or copying
+ * its text (ADR 35).
  */
 export async function openForEditing(bytes: Uint8Array): Promise<PDFDocument> {
   try {
     return await loadEditable(bytes);
   } catch (error) {
+    if (error instanceof ProtectedPdfError && error.reason === 'permissions') {
+      throw new OcrError(
+        "This PDF's owner doesn't allow changing it or copying its text, which making it searchable needs.",
+        'encrypted',
+        { cause: error },
+      );
+    }
     const message = error instanceof Error ? error.message : String(error);
-    if (/encrypted/i.test(message)) {
+    if (error instanceof ProtectedPdfError || /encrypted/i.test(message)) {
       throw new OcrError(
         'This PDF is password-protected or encrypted. Remove the protection and try again.',
         'encrypted',

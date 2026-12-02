@@ -1,5 +1,6 @@
 // ocrPdf end to end in Node: real pdf.js (legacy build), classification and assembly; the engine
 // download, rendering and Tesseract are stand-ins, so a page's recognition can be made to fail.
+import { readFileSync } from 'node:fs';
 import { PDFDocument, PDFName, StandardFonts } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -170,5 +171,19 @@ describe('ocrPdf on real text over a full-page image (ADR 29)', () => {
       forceOcr: true,
     });
     expect(result.pages.map((p) => p.ocr)).toEqual([true]);
+  });
+});
+
+describe('ocrPdf on a file protected only by an owner password (ADR 35)', () => {
+  afterEach(() => vi.clearAllMocks());
+
+  it('reads it and saves the result protected the same way', async () => {
+    const input = new Uint8Array(readFileSync(new URL('fixtures/encrypted/aes-256.pdf', import.meta.url)));
+    fakeEngine(new Map());
+    const result = await ocrPdf(input, { assets, createCanvas, workers: 1, resume: false });
+    expect(result.pages.map((p) => p.ocr)).toEqual([true]);
+    expect(new TextDecoder('latin1').decode(result.pdf)).toContain('/Encrypt');
+    // Any viewer opens it without a password: the page's own text and the new layer.
+    expect((await pageTexts(result.pdf))[0]).toBe('ProtectedPage1');
   });
 });

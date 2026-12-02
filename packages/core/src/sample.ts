@@ -9,6 +9,8 @@ import {
   type PDFPageLeaf,
   PDFStream,
 } from 'pdf-lib';
+import { saveDocument } from './compact';
+import { encryptionOf, setEncryption } from './encryption';
 import { decodeStream } from './strip/page';
 import { concat } from './strip/tokenizer';
 
@@ -48,9 +50,18 @@ export async function extractPages(
   // hidden in the original would show in the sample.
   const layers = source.catalog.get(OC_PROPERTIES);
   if (layers) sample.catalog.set(OC_PROPERTIES, copier.copy(layers));
+  // A protected file's sample is protected the same way (ADR 35): the same /Encrypt dictionary and file
+  // ID, so the same key, which the pipeline opens it with and saves its result with.
+  const encryption = encryptionOf(source);
+  if (encryption) {
+    const { Encrypt, ID } = source.context.trailerInfo;
+    sample.context.trailerInfo.Encrypt = copier.copy(Encrypt as PDFObject);
+    if (ID) sample.context.trailerInfo.ID = copier.copy(ID);
+    setEncryption(sample, encryption);
+  }
   // Never downloaded: these bytes go straight back into the pipeline, so compressing them is wasted
   // work. What the user gets is saved by `saveCompact`.
-  return sample.save({ useObjectStreams: false });
+  return saveDocument(sample, { useObjectStreams: false });
 }
 
 /** An unregistered clone of the page for copying, or the page itself when nothing needs narrowing. */
