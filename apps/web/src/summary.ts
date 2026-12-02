@@ -9,8 +9,11 @@ export const LOW_CONFIDENCE = 60;
 /** The chart draws at most this many bars; longer files group neighbouring pages into one bar. */
 export const MAX_BARS = 120;
 
-/** read: OCR'd with text; low: read below LOW_CONFIDENCE; blank: OCR'd, no text; kept: real text already. */
-export type PageKind = 'read' | 'low' | 'blank' | 'kept';
+/**
+ * read: OCR'd with text; low: read below LOW_CONFIDENCE; blank: OCR'd, no text; kept: real text
+ * already; failed: couldn't be read, kept as it was (ADR 28).
+ */
+export type PageKind = 'read' | 'low' | 'blank' | 'kept' | 'failed';
 
 export interface PagePoint {
   /** 1-based page number. */
@@ -26,10 +29,11 @@ export interface Summary {
   bytesBefore: number;
   bytesAfter: number;
   pages: number;
-  /** read + blank + kept = pages. Low-confidence pages count as read. */
+  /** read + blank + kept + failed = pages. Low-confidence pages count as read. */
   read: number;
   blank: number;
   kept: number;
+  failed: number;
   /** Pages whose text was tilted and read from a straightened copy. */
   straightened: number;
   restored: number;
@@ -42,6 +46,8 @@ export interface Summary {
   averageConfidence: number | null;
   /** 1-based numbers of read pages below LOW_CONFIDENCE. */
   lowPages: number[];
+  /** 1-based numbers of pages that couldn't be read. */
+  failedPages: number[];
   series: PagePoint[];
 }
 
@@ -61,6 +67,7 @@ export function summarize(
 ): Summary {
   const series: PagePoint[] = result.pages.map((page, i) => {
     const hasText = Boolean(page.text.trim());
+    if (page.failed) return { page: i + 1, kind: 'failed', confidence: null, skew: 0 };
     if (!page.ocr) return { page: i + 1, kind: 'kept', confidence: null, skew: 0 };
     if (!hasText || page.confidence === null)
       return { page: i + 1, kind: 'blank', confidence: null, skew: 0 };
@@ -83,6 +90,7 @@ export function summarize(
     read: count('read') + count('low'),
     blank: count('blank'),
     kept: count('kept'),
+    failed: count('failed'),
     straightened: series.filter((p) => p.skew !== 0).length,
     restored: result.restoredPages,
     elapsedMs: context.elapsedMs,
@@ -94,6 +102,7 @@ export function summarize(
       ? scored.reduce((sum, p) => sum + (p.confidence ?? 0), 0) / scored.length
       : null,
     lowPages: series.filter((p) => p.kind === 'low').map((p) => p.page),
+    failedPages: series.filter((p) => p.kind === 'failed').map((p) => p.page),
     series,
   };
 }
@@ -102,7 +111,7 @@ export interface Bar {
   /** First and last page (1-based) in this bar; the same for one page per bar. */
   from: number;
   to: number;
-  /** low if any page in it is low, else read if any is read, else blank if any is blank, else kept. */
+  /** failed if any page in it failed, else low, read, blank or kept, the first of these it has. */
   kind: PageKind;
   /** Mean confidence of its read and low pages, or null if it has none. */
   confidence: number | null;
@@ -120,7 +129,15 @@ export function chartBars(series: readonly PagePoint[], maxBars = MAX_BARS): Bar
     const group = series.slice(i, i + size);
     const scored = group.filter((p) => p.confidence !== null);
     const has = (kind: PageKind) => group.some((p) => p.kind === kind);
-    const kind: PageKind = has('low') ? 'low' : has('read') ? 'read' : has('blank') ? 'blank' : 'kept';
+    const kind: PageKind = has('failed')
+      ? 'failed'
+      : has('low')
+        ? 'low'
+        : has('read')
+          ? 'read'
+          : has('blank')
+            ? 'blank'
+            : 'kept';
     bars.push({
       from: group[0]?.page ?? 0,
       to: group.at(-1)?.page ?? 0,
@@ -133,6 +150,7 @@ export function chartBars(series: readonly PagePoint[], maxBars = MAX_BARS): Bar
         low: group.filter((p) => p.kind === 'low').length,
         blank: group.filter((p) => p.kind === 'blank').length,
         kept: group.filter((p) => p.kind === 'kept').length,
+        failed: group.filter((p) => p.kind === 'failed').length,
       },
       tilted: group.filter((p) => p.skew !== 0).length,
     });
@@ -193,6 +211,7 @@ function statTiles(summary: Summary): HTMLElement {
     summary.read && `${summary.read.toLocaleString()} read`,
     summary.kept && `${summary.kept.toLocaleString()} kept`,
     summary.blank && `${summary.blank.toLocaleString()} blank`,
+    summary.failed && `${summary.failed.toLocaleString()} not read`,
   ].filter(Boolean);
   list.append(
     stat('Size', formatSize(summary.bytesAfter), sizeSub),
@@ -237,6 +256,7 @@ const KIND_LABEL: Record<PageKind, string> = {
   low: `Below ${LOW_CONFIDENCE}% - worth checking`,
   kept: 'Already had text, not read',
   blank: 'No text found',
+  failed: "Couldn't be read, kept as it was",
 };
 /** With neighbouring pages grouped into one bar, a low bar's height is the group's average. */
 const GROUPED_LOW_LABEL = `Includes a page below ${LOW_CONFIDENCE}%`;
@@ -244,14 +264,16 @@ const GROUPED_LOW_LABEL = `Includes a page below ${LOW_CONFIDENCE}%`;
 function describeBar(bar: Bar, series: readonly PagePoint[]): string {
   if (bar.from === bar.to) {
     const page = `Page ${bar.from}`;
+    if (bar.kind === 'failed') return `${page}: couldn't be read, kept as it was`;
     if (bar.kind === 'kept') return `${page}: already had real text, kept as is`;
     if (bar.confidence === null) return `${page}: no text found`;
     const skew = series[bar.from - 1]?.skew ?? 0;
     return `${page}: ${percent(bar.confidence)} confidence${skew ? `, ${formatTilt(skew)}` : ''}`;
   }
   // A group of pages: its average, and any pages in it that the bar's colour doesn't show.
-  const { low, blank, kept } = bar.counts;
+  const { low, blank, kept, failed } = bar.counts;
   const parts = [
+    failed ? `${failed} couldn't be read` : '',
     bar.confidence === null ? '' : `average ${percent(bar.confidence)} confidence`,
     low ? `${low} below ${LOW_CONFIDENCE}%` : '',
     blank ? `${blank} with no text` : '',
@@ -282,7 +304,7 @@ function confidenceChart(summary: Summary): HTMLElement {
     band.dataset.kind = bar.kind;
     const mark = el('i');
     // Pages kept as they were have no confidence: drawn as an outline, the full height of the chart.
-    const height = bar.kind === 'kept' ? 1 : (bar.confidence ?? 0) / 100;
+    const height = bar.kind === 'kept' || bar.kind === 'failed' ? 1 : (bar.confidence ?? 0) / 100;
     mark.style.setProperty('--h', String(height));
     band.append(mark);
     plot.append(band);
@@ -339,7 +361,7 @@ function confidenceChart(summary: Summary): HTMLElement {
 
   wrap.append(chart);
   // A legend only when there is more than one kind of bar drawn to tell apart.
-  const kinds = (['read', 'low', 'kept', 'blank'] as const).filter((kind) =>
+  const kinds = (['read', 'low', 'kept', 'blank', 'failed'] as const).filter((kind) =>
     bars.some((bar) => bar.kind === kind),
   );
   if (kinds.length > 1) {
@@ -372,6 +394,7 @@ function textTotals(summary: Summary): HTMLElement {
   if (summary.straightened) add('Tilted, read straightened', summary.straightened.toLocaleString());
   if (summary.kept) add('Kept as is (real text)', summary.kept.toLocaleString());
   if (summary.blank) add('No text found', summary.blank.toLocaleString());
+  if (summary.failed) add("Couldn't be read, kept as they were", summary.failed.toLocaleString());
   if (summary.restored) add('Restored from an earlier run', summary.restored.toLocaleString());
   return list;
 }
@@ -383,7 +406,7 @@ export function renderSummary(summary: Summary, fileName: string): HTMLElement {
   const details = el('details', 'more');
   const body = el('div', 'more-body');
   body.append(el('h4', '', 'File size'), sizeMeters(summary));
-  if (summary.read || summary.blank) {
+  if (summary.read || summary.blank || summary.failed) {
     body.append(el('h4', '', 'Confidence per page'), confidenceChart(summary));
   }
   body.append(el('h4', '', 'Text'), textTotals(summary));

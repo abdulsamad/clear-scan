@@ -31,6 +31,14 @@ export function logError(error: unknown): void {
   else console.error(error, '\nCaused by:', cause);
 }
 
+/** Log the pages a job couldn't read (ADR 28), one line each with its page number and cause. */
+export function logPageFailures(failures: readonly { index: number; error: unknown }[]): void {
+  for (const { index, error } of failures) {
+    console.error(`Page ${index + 1} couldn't be read and was kept as it was.`);
+    logError(error);
+  }
+}
+
 /** The message to show for `error`: core's own words when it wrote them for people, else `fallback`. */
 export function userMessage(error: unknown, fallback: string): string {
   return isOcrError(error) && error.message ? error.message : fallback;

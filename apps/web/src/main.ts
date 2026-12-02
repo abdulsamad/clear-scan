@@ -5,7 +5,7 @@ import './styles/components.css';
 import type { OcrProgress, OcrResult, PdfPreview } from '@clearscan/core';
 import { assets, createCanvas } from './assets';
 import { downloadLink } from './download';
-import { CONVERT_FAILED, isOcrError, logError, userMessage } from './errors';
+import { CONVERT_FAILED, isOcrError, logError, logPageFailures, userMessage } from './errors';
 import { formatDuration, formatSize, pageList, plural } from './format';
 import { initLanguagePicker, languageName, selectedLanguages } from './languages';
 // Loaded with the pipeline once a file arrives, so the page itself stays small.
@@ -316,7 +316,7 @@ async function runSample(
   signal: AbortSignal,
 ): Promise<OcrResult> {
   const { ocrPdf } = await import('@clearscan/core');
-  return ocrPdf(pdf, {
+  const result = await ocrPdf(pdf, {
     assets,
     createCanvas,
     onProgress,
@@ -327,6 +327,8 @@ async function runSample(
     // Beside a running conversion, one worker: a sample should barely slow it down.
     ...(running ? { workers: 1 } : {}),
   });
+  logPageFailures(result.failures);
+  return result;
 }
 
 function convert(jobs: Job[]): void {
@@ -494,6 +496,7 @@ async function runJob(job: Job): Promise<void> {
     });
     const finishedAt = performance.now();
     const elapsedMs = finishedAt - startedAt;
+    logPageFailures(result.failures);
     const summaryModule = await views;
     const summarise = () => {
       if (!summaryModule) throw new Error('Summary unavailable');
@@ -535,11 +538,15 @@ function finish(
 ): void {
   const name = stem(job.file);
   const pages = result.pages.length;
-  const ocrPages = pages - result.keptPages;
+  const failed = result.failures.map(({ index }) => index + 1);
+  const ocrPages = pages - result.keptPages - failed.length;
   let note = `Done - ${plural(pages, 'page')} in ${formatDuration(elapsedMs)}`;
   if (ocrPages && result.emptyPages === ocrPages)
     note += '. No text was found on any page - check the PDF is a scan of text.';
   else if (result.emptyPages) note += ` (${plural(result.emptyPages, 'blank page')})`;
+  // Said on the card itself, not only in the summary: those pages have no new text (ADR 28).
+  if (failed.length === 1) note += `. Couldn't read page ${failed[0]}, so it's kept as it was`;
+  else if (failed.length) note += `. Couldn't read pages ${pageList(failed)}, so they're kept as they were`;
   setState(job, 'done', note);
 
   const pdfLink = downloadLink(

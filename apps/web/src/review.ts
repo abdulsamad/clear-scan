@@ -222,12 +222,14 @@ export function createReview({ preview, stem, runSample }: ReviewOptions): Revie
       // Labelled the same way as the summary after converting (summarize decides each page's kind).
       const tilt = point.skew ? `, ${formatTilt(point.skew)}` : '';
       score.textContent =
-        point.kind === 'kept'
-          ? 'Already had real text, kept as is'
-          : point.kind === 'blank'
-            ? 'No text found'
-            : `${Math.round(point.confidence ?? 0)}% confidence${tilt}${point.kind === 'low' ? ' - worth checking' : ''}`;
-      score.classList.toggle('low', point.kind === 'low');
+        point.kind === 'failed'
+          ? "Couldn't be read"
+          : point.kind === 'kept'
+            ? 'Already had real text, kept as is'
+            : point.kind === 'blank'
+              ? 'No text found'
+              : `${Math.round(point.confidence ?? 0)}% confidence${tilt}${point.kind === 'low' ? ' - worth checking' : ''}`;
+      score.classList.toggle('low', point.kind === 'low' || point.kind === 'failed');
       text.textContent = page.text.trim() || 'No text on this page.';
       samples.append(row);
       void draw(rq<HTMLImageElement>('.sample-image'), index, SAMPLE_WIDTH, sampleUrls, lifetime.signal);

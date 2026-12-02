@@ -39,7 +39,7 @@ so the document looks exactly like the original.
   reader - before committing to the whole file.
 - **Batch** - drop several PDFs at once and convert them all; each gets a searchable PDF and a `.txt`
   with the text.
-- **A summary for every file** - size before and after, pages read, kept and blank, time per page,
+- **A summary for every file** - size before and after, pages read, kept, blank and not read, time per page,
   words found, and a confidence chart with one bar per page.
 - **Lean output** - files usually come out smaller than they went in (a 116 MB journal became 107.5 MB),
   and pages that already have real text are kept exactly as they are.
