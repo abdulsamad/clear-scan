@@ -55,7 +55,7 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/langs/            language catalog, model manifest (SHA-256s), verified loader
 apps/web/             the website (Vite, plain TypeScript, no framework)
   src/main.ts           review cards, queue, progress, downloads
-  src/review.ts         thumbnails to pick pages from, and the result of trying them (ADR 14)
+  src/review.ts         pages to try typed as ranges; each tried page compared side by side (ADR 14, 36)
   src/summary.ts        the summary of a finished file: stat tiles, size bars, confidence chart
   src/languages.ts      language picker
   src/usage.ts          anonymous usage counter: the one event, skipped under GPC (ADR 13)
@@ -172,7 +172,9 @@ Key details:
   space for `/Rotate` 0/90/180/270. It covers the area pdf.js renders (the CropBox clipped to the
   MediaBox, with pdf.js's defaults for missing or unusable boxes), read by pdf.js's rules rather than
   pdf-lib's (ADR 21). A layer read from a straightened copy is first turned back by its `skew` around its
-  centre, so the words sit on the tilted scan (ADR 6). Before it is cleaned, the page gets its own
+  centre, so the words sit on the tilted scan (ADR 6). Quarter turns are written exactly (0, 1, -1, not
+  pdf-lib's 6e-17): pdf.js takes anything else for tilted text and splits its lines word by word (ADR 37).
+  Before it is cleaned, the page gets its own
   `/Resources` and `/XObject` dictionaries and `/Contents` array (shallow copies): cleaning repoints its
   forms and pdf-lib adds the layer to whatever the page uses, and pages often share these, so other pages
   (kept ones included) would change and the next page's clean-up would strip this page's new layer
@@ -189,8 +191,10 @@ Key details:
   in `cause`); the web app shows only those and logs everything else behind a general message.
 
 Before converting, a dropped file waits on a review card (ADR 14). `openPreview` opens it the same way
-(`open.ts`), draws page thumbnails on demand, and cuts the pages the visitor picks into a small PDF that
-the unchanged `ocrPdf` reads with `resume: false` (each copied page keeps only the images it draws).
+(`open.ts`) and cuts the pages the visitor types as ranges into a small PDF that the unchanged `ocrPdf`
+reads with `resume: false` (each copied page keeps only the images it draws). Nothing is drawn until a
+try has finished; `openResult` then opens the searchable sample with pdf.js, and each tried page is shown
+as scanned beside the sample's page with pdf.js's selectable text layer (ADR 36).
 Only one preview is open at a time; starting a conversion closes it, and the conversion waits until its
 copies of the file are released.
 
@@ -339,3 +343,5 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [33](adr/0033-text-under-images.md)         | Text under an opaque full-page image is old hidden text too            |
 | [34](adr/0034-clip-only-text.md)            | Clip-only text (mode 7) goes where its clip changes nothing            |
 | [35](adr/0035-owner-password-files.md)      | Owner-password PDFs convert, and stay protected the same way           |
+| [36](adr/0036-page-ranges-and-compare.md)   | Pages to try typed as ranges; results compared side by side            |
+| [37](adr/0037-exact-quarter-turns.md)       | Text layers drawn with exact quarter turns; pdf.js keeps lines whole   |

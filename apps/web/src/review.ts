@@ -1,17 +1,21 @@
-// The review step before converting a file: page thumbnails to pick a few pages from, and the result
-// of trying OCR on just those pages (page image, text read, confidence, a sample PDF to download).
+// The review step before converting a file: type the pages to try, as in a browser's print dialog,
+// try OCR on just those, then compare each page as scanned with the searchable result, side by side
+// (ADR 14, 36). No page is drawn until a try has finished, so a file of any length opens at once.
 
-import type { OcrProgress, OcrResult, PdfPreview } from '@clearscan/core';
+import type { OcrProgress, OcrResult, PdfPreview, SampleResult } from '@clearscan/core';
+import { closeAnimated } from './dialog';
 import { downloadLink } from './download';
 import { logError, SAMPLE_FAILED, userMessage } from './errors';
-import { formatTilt, formatTurn, pageList, plural } from './format';
-import { defaultSamplePages, MAX_SAMPLE_PAGES } from './sample';
+import { formatDuration, formatTilt, formatTurn, plural } from './format';
+import { defaultSamplePages, estimateTryMs, formatPageRanges, parsePageRanges } from './sample';
 import { type Summary, summarize } from './summary';
 
 export interface ReviewOptions {
   preview: PdfPreview;
   /** File name without `.pdf`, for the sample download. */
   stem: string;
+  /** How many OCR workers a try would use now, for its time estimate. */
+  workers(): number;
   /** Run OCR on a small PDF of the picked pages (the normal pipeline, without saving progress). */
   runSample(
     pdf: Uint8Array,
@@ -24,15 +28,22 @@ export interface Review {
   readonly element: HTMLElement;
   /** The settings changed (languages, re-reading text): a try with the old ones no longer applies. */
   invalidate(): void;
-  /** Stop drawing pages and any sample run, and free the page images. */
+  /** Stop any try, close the comparison, and free the page images. */
   dispose(): void;
 }
 
-/** CSS width of a thumbnail and of a sample page image (see components.css). */
-const THUMB_WIDTH = 72;
-const SAMPLE_WIDTH = 120;
+/** A finished try: its pages (0-based, in the original), and the searchable PDF it made. */
+interface Tried {
+  pages: number[];
+  result: SampleResult;
+  summary: Summary;
+  /** Object URLs of the page images drawn so far: `o<page>` the original's, `r<k>` the result's. */
+  images: Map<string, string>;
+}
 
 const pixels = (cssWidth: number) => Math.round(cssWidth * Math.min(2, globalThis.devicePixelRatio || 1));
+
+let reviews = 0;
 
 function template(id: string): HTMLElement {
   const tpl = document.getElementById(id);
@@ -40,270 +51,346 @@ function template(id: string): HTMLElement {
   return tpl.content.firstElementChild?.cloneNode(true) as HTMLElement;
 }
 
-export function createReview({ preview, stem, runSample }: ReviewOptions): Review {
+/** How a page read, labelled the same way as the summary after converting (summarize decides). */
+function scoreText(point: Summary['series'][number]): string {
+  if (point.kind === 'failed') return "Couldn't be read, kept as it was";
+  if (point.kind === 'kept') return 'Already had real text, kept as is';
+  if (point.kind === 'blank') return 'No text found';
+  const tilt =
+    (point.rotation ? `, read ${formatTurn(point.rotation)}` : '') +
+    (point.skew ? `, ${formatTilt(point.skew)}` : '');
+  return `${Math.round(point.confidence ?? 0)}% confidence${tilt}${point.kind === 'low' ? ' - worth checking' : ''}`;
+}
+
+export function createReview({ preview, stem, workers, runSample }: ReviewOptions): Review {
   const element = template('review-tpl');
   const q = <T extends Element>(selector: string) => element.querySelector(selector) as T;
-  const strip = q<HTMLElement>('.thumbs');
-  const picked = q<HTMLElement>('.picked');
+  const form = q<HTMLFormElement>('.range');
+  const input = q<HTMLInputElement>('.range-input');
+  const hint = q<HTMLElement>('.range-hint');
   const tryButton = q<HTMLButtonElement>('.try');
+  const cancelButton = q<HTMLButtonElement>('.try-cancel');
   const status = q<HTMLElement>('.sample-status');
-  const samples = q<HTMLOListElement>('.samples');
   const download = q<HTMLElement>('.sample-download');
+  const dialog = q<HTMLDialogElement>('.compare');
+  const title = q<HTMLElement>('.compare-title');
+  const position = q<HTMLElement>('.compare-position');
+  const score = q<HTMLElement>('.compare-score');
+  const [originalImage, resultImage] = element.querySelectorAll<HTMLImageElement>('.compare-image');
+  const [originalBox, resultBox] = element.querySelectorAll<HTMLElement>('.compare-page');
+  const textLayer = q<HTMLElement>('.textLayer');
+  const showText = q<HTMLInputElement>('.show-text');
+  const prevButton = q<HTMLButtonElement>('.compare-prev');
+  const nextButton = q<HTMLButtonElement>('.compare-next');
+  if (!originalImage || !resultImage || !originalBox || !resultBox)
+    throw new Error('review-tpl is incomplete');
+
+  const id = `review-${++reviews}`;
+  hint.id = `${id}-hint`;
+  input.setAttribute('aria-describedby', hint.id);
+  title.id = `${id}-title`;
+  dialog.setAttribute('aria-labelledby', title.id);
 
   const lifetime = new AbortController();
-  /** Object URLs of the thumbnails, and of the latest try (freed when the next try replaces it). */
-  const thumbUrls = new Set<string>();
-  const sampleUrls = new Set<string>();
-  const revoke = (urls: Set<string>) => {
-    for (const url of urls) URL.revokeObjectURL(url);
-    urls.clear();
-  };
-  /**
-   * Draw a page into an <img>. Resolves true once drawn; false if `signal` (or closing the review)
-   * cancelled it before its turn, or the page could not be drawn - the placeholder then stays.
-   */
-  const draw = (
-    img: HTMLImageElement,
-    index: number,
-    cssWidth: number,
-    urls: Set<string>,
-    signal: AbortSignal,
-  ) =>
-    preview.renderPage(index, pixels(cssWidth), signal).then(
-      (blob) => {
-        if (lifetime.signal.aborted) return false; // drawn just as the review closed
-        img.src = URL.createObjectURL(blob);
-        urls.add(img.src);
-        return true;
-      },
-      () => false,
-    );
+  const listen = { signal: lifetime.signal };
 
-  // --- Thumbnails and picking ------------------------------------------------------------------
+  // --- Typing the pages ------------------------------------------------------------------------
 
-  const selection = new Set(defaultSamplePages(preview.pageCount));
-  const boxes: HTMLInputElement[] = [];
-  // Pages are drawn as they scroll into view, so even a 1,000-page file opens at once. One that
-  // scrolls away before its turn is dropped from the queue (and drawn if it comes back), so the
-  // pages in view never wait behind ones flicked past.
-  const drawing = new Map<HTMLImageElement, AbortController>();
-  const observer = new IntersectionObserver(
-    (entries) => {
-      for (const entry of entries) {
-        const img = entry.target as HTMLImageElement;
-        if (!entry.isIntersecting) {
-          drawing.get(img)?.abort();
-          continue;
-        }
-        if (drawing.has(img)) continue;
-        const cancel = new AbortController();
-        drawing.set(img, cancel);
-        void draw(img, Number(img.dataset.index), THUMB_WIDTH, thumbUrls, cancel.signal).then((drawn) => {
-          drawing.delete(img);
-          if (drawn) observer.unobserve(img);
-        });
-      }
-    },
-    { root: strip, rootMargin: '0px 320px' },
-  );
-  for (let index = 0; index < preview.pageCount; index++) {
-    const label = document.createElement('label');
-    label.className = 'thumb';
-    const box = document.createElement('input');
-    box.type = 'checkbox';
-    box.value = String(index);
-    box.checked = selection.has(index);
-    box.setAttribute('aria-label', `Page ${index + 1}`);
-    box.tabIndex = -1; // one tab stop for the whole strip; arrow keys move between pages
-    const img = document.createElement('img');
-    img.alt = '';
-    img.width = THUMB_WIDTH;
-    img.height = Math.round(THUMB_WIDTH * 1.3);
-    img.dataset.index = String(index);
-    const number = document.createElement('span');
-    number.className = 'thumb-number';
-    number.textContent = String(index + 1);
-    number.setAttribute('aria-hidden', 'true');
-    label.append(box, img, number);
-    strip.append(label);
-    boxes.push(box);
-    observer.observe(img);
-  }
-
-  // Keyboard: the strip is one tab stop (so a 1,000-page file doesn't put 1,000 stops before the
-  // buttons); arrow keys, Home and End move between pages, Space ticks.
-  let current = boxes[selection.size ? Math.min(...selection) : 0];
-  const makeCurrent = (box: HTMLInputElement) => {
-    if (current) current.tabIndex = -1;
-    current = box;
-    box.tabIndex = 0;
-  };
-  if (current) makeCurrent(current);
-
+  let picked: number[] = [];
   let running = false;
   const sync = () => {
-    const full = selection.size >= MAX_SAMPLE_PAGES;
-    for (const box of boxes) box.disabled = full && !box.checked;
-    // A disabled checkbox can't take focus: keep the strip's tab stop on one that can.
-    if (current?.disabled) {
-      const next = boxes.find((box) => box.checked);
-      if (next) makeCurrent(next);
-    }
-    const pages = [...selection].sort((a, b) => a - b).map((i) => i + 1);
-    picked.textContent = pages.length
-      ? `Picked: ${pages.length === 1 ? 'page' : 'pages'} ${pageList(pages)}` +
-        (full ? ` - up to ${MAX_SAMPLE_PAGES} pages at once` : ` (up to ${MAX_SAMPLE_PAGES})`)
-      : `Tick up to ${MAX_SAMPLE_PAGES} pages to try.`;
-    tryButton.textContent = `Try ${plural(selection.size, 'page')}`;
-    tryButton.disabled = selection.size === 0;
-    // While a try runs the button stays focusable (disabling it would drop keyboard focus).
+    tryButton.textContent = picked.length ? `Try ${plural(picked.length, 'page')}` : 'Try pages';
+    // Disabled while the pages can't be read (so Enter can't submit them either). While a try runs
+    // the button stays focusable instead: disabling it would drop keyboard focus.
+    tryButton.disabled = !picked.length;
     if (running) tryButton.setAttribute('aria-disabled', 'true');
     else tryButton.removeAttribute('aria-disabled');
+    cancelButton.hidden = !running;
   };
-  strip.addEventListener('change', (event) => {
-    const box = event.target as HTMLInputElement;
-    if (box.checked) selection.add(Number(box.value));
-    else selection.delete(Number(box.value));
-    sync();
-  });
-  sync();
-  strip.addEventListener('focusin', (event) => {
-    if (event.target instanceof HTMLInputElement) makeCurrent(event.target);
-  });
-  strip.addEventListener('keydown', (event) => {
-    const enabled = boxes.filter((box) => !box.disabled);
-    const at = current ? enabled.indexOf(current) : -1;
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-    let target: HTMLInputElement | undefined;
-    if (event.key === 'Home') target = enabled[0];
-    else if (event.key === 'End') target = enabled.at(-1);
-    else if (step) target = enabled[Math.min(enabled.length - 1, Math.max(0, at + step))];
-    else return;
-    event.preventDefault();
-    if (target) {
-      makeCurrent(target);
-      target.focus();
+  // The hint says how many pages and about how long, or what is wrong. It turns into an error (red,
+  // aria-invalid) only once the visitor has left the field (:user-invalid), not mid-typing.
+  const markInvalid = () => input.setAttribute('aria-invalid', String(input.matches(':user-invalid')));
+  const check = () => {
+    const parsed = parsePageRanges(input.value, preview.pageCount);
+    if ('error' in parsed) {
+      picked = [];
+      input.setCustomValidity(parsed.error);
+      hint.textContent = parsed.error;
+    } else {
+      picked = parsed.pages;
+      input.setCustomValidity('');
+      const time = formatDuration(estimateTryMs(picked.length, workers()));
+      hint.textContent = `${plural(picked.length, 'page')} - about ${time}`;
     }
-  });
+    markInvalid();
+    sync();
+  };
+  input.value = formatPageRanges(defaultSamplePages(preview.pageCount));
+  check();
+  input.addEventListener('input', check);
+  input.addEventListener('change', markInvalid);
+  input.addEventListener('blur', markInvalid);
 
-  // --- Trying the picked pages -----------------------------------------------------------------
+  // --- Trying them -----------------------------------------------------------------------------
 
   let sampleRun: AbortController | null = null;
-  const describe = (progress: OcrProgress): string => {
-    const { stage, done, total } = progress;
-    switch (stage) {
-      case 'downloading':
-        return total
-          ? `Downloading OCR engine - ${Math.min(99, Math.floor((done / total) * 100))}%`
-          : 'Getting ready';
-      case 'recognizing':
-        return `Reading page ${Math.min(done + 1, total)} of ${total}`;
-      case 'assembling':
-      case 'saving':
-        return 'Building the sample PDF';
-      default:
-        return 'Starting OCR engine';
-    }
+  let tried: Tried | null = null;
+  let sampleUrl: string | null = null;
+
+  const progressText = () => {
+    let firstPageAt = 0;
+    return ({ stage, done, total }: OcrProgress): string => {
+      switch (stage) {
+        case 'downloading':
+          return total
+            ? `Downloading OCR engine - ${Math.min(99, Math.floor((done / total) * 100))}%`
+            : 'Getting ready';
+        case 'recognizing': {
+          // Time left as the conversion shows it: measured from the pages read so far.
+          if (done === 1) firstPageAt = performance.now();
+          const left =
+            done >= 3 && done < total
+              ? ` - about ${formatDuration(((performance.now() - firstPageAt) / (done - 1)) * (total - done))} left`
+              : '';
+          return `Reading page ${Math.min(done + 1, total)} of ${total}${left}`;
+        }
+        case 'assembling':
+        case 'saving':
+          return 'Building the sample PDF';
+        default:
+          return 'Starting OCR engine';
+      }
+    };
   };
 
-  const showSamples = (pages: number[], result: OcrResult, summary: Summary) => {
-    revoke(sampleUrls); // the previous try's images and sample PDF
-    samples.replaceChildren();
-    for (const [k, index] of pages.entries()) {
-      const page = result.pages[k];
-      const point = summary.series[k];
-      if (!page || !point) continue;
-      const row = template('sample-tpl');
-      const rq = <T extends Element>(selector: string) => row.querySelector(selector) as T;
-      rq<HTMLElement>('.sample-page').textContent = `Page ${index + 1}`;
-      const score = rq<HTMLElement>('.sample-score');
-      const text = rq<HTMLElement>('.sample-text');
-      text.setAttribute('aria-label', `Text read from page ${index + 1}`);
-      // Labelled the same way as the summary after converting (summarize decides each page's kind).
-      const tilt =
-        (point.rotation ? `, read ${formatTurn(point.rotation)}` : '') +
-        (point.skew ? `, ${formatTilt(point.skew)}` : '');
-      score.textContent =
-        point.kind === 'failed'
-          ? "Couldn't be read"
-          : point.kind === 'kept'
-            ? 'Already had real text, kept as is'
-            : point.kind === 'blank'
-              ? 'No text found'
-              : `${Math.round(point.confidence ?? 0)}% confidence${tilt}${point.kind === 'low' ? ' - worth checking' : ''}`;
-      score.classList.toggle('low', point.kind === 'low' || point.kind === 'failed');
-      text.textContent = page.text.trim() || 'No text on this page.';
-      samples.append(row);
-      void draw(rq<HTMLImageElement>('.sample-image'), index, SAMPLE_WIDTH, sampleUrls, lifetime.signal);
+  /** Let go of the last try's result: its comparison, page images and sample PDF. */
+  const forgetTry = () => {
+    if (tried) {
+      const { result, images } = tried;
+      tried = null;
+      pairRun?.abort();
+      if (dialog.open) dialog.close();
+      void result.close().catch(() => {});
+      for (const url of images.values()) URL.revokeObjectURL(url);
     }
-    samples.hidden = false;
+    if (sampleUrl) URL.revokeObjectURL(sampleUrl);
+    sampleUrl = null;
+    download.replaceChildren();
+  };
 
+  const showTry = (done: Tried, pdf: Uint8Array) => {
+    tried = done;
+    at = 0;
+    const compare = document.createElement('button');
+    compare.type = 'button';
+    compare.className = 'btn compare-open';
+    compare.textContent = 'Compare pages';
+    compare.addEventListener('click', openCompare);
     const link = downloadLink(
-      new Blob([result.pdf as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }),
+      new Blob([pdf as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }),
       `${stem}-sample.pdf`,
       'Sample PDF',
     );
-    sampleUrls.add(link.href);
-    const hint = document.createElement('span');
-    hint.textContent = 'Open it in your PDF reader to try search and copy-paste.';
-    download.replaceChildren(link, hint);
+    sampleUrl = link.href;
+    const note = document.createElement('span');
+    note.textContent = 'Open it in your PDF reader to try search and copy-paste.';
+    download.replaceChildren(compare, link, note);
   };
 
-  tryButton.addEventListener('click', async () => {
-    const pages = [...selection].sort((a, b) => a - b);
-    if (!pages.length || running) return;
-    const run = new AbortController();
-    sampleRun = run;
-    running = true;
-    sync();
-    status.classList.remove('error');
-    status.textContent = 'Getting ready';
-    try {
-      const pdf = await preview.extractPages(pages);
-      const result = await runSample(
-        pdf,
-        (progress) => (status.textContent = describe(progress)),
-        run.signal,
-      );
-      if (run.signal.aborted) return;
-      const summary = summarize(result, { inputBytes: 0, elapsedMs: 0, workMs: 0, languages: [] });
-      showSamples(pages, result, summary);
-      const average = summary.averageConfidence;
-      status.textContent =
-        average === null ? 'Sample ready' : `Sample ready - average confidence ${Math.round(average)}%`;
-    } catch (error) {
-      if (run.signal.aborted) return;
-      logError(error);
-      status.classList.add('error');
-      status.textContent = userMessage(error, SAMPLE_FAILED);
-    } finally {
-      if (sampleRun === run) {
-        sampleRun = null;
-        running = false;
-        sync();
+  form.addEventListener(
+    'submit',
+    async (event) => {
+      event.preventDefault();
+      const pages = picked;
+      if (!pages.length || running) return;
+      forgetTry();
+      const run = new AbortController();
+      sampleRun = run;
+      running = true;
+      sync();
+      status.classList.remove('error');
+      status.textContent = 'Getting ready';
+      const describe = progressText();
+      try {
+        const pdf = await preview.extractPages(pages);
+        if (run.signal.aborted) return;
+        const result = await runSample(
+          pdf,
+          (progress) => {
+            if (!run.signal.aborted) status.textContent = describe(progress);
+          },
+          run.signal,
+        );
+        if (run.signal.aborted) return;
+        const summary = summarize(result, { inputBytes: 0, elapsedMs: 0, workMs: 0, languages: [] });
+        const view = await preview.openResult(result.pdf);
+        if (run.signal.aborted) {
+          void view.close();
+          return;
+        }
+        showTry({ pages, result: view, summary, images: new Map() }, result.pdf);
+        const average = summary.averageConfidence;
+        status.textContent =
+          average === null ? 'Sample ready' : `Sample ready - average confidence ${Math.round(average)}%`;
+        // Straight to the comparison, unless the visitor has gone elsewhere meanwhile.
+        if (document.visibilityState === 'visible' && !document.querySelector('dialog:modal')) openCompare();
+      } catch (error) {
+        if (run.signal.aborted) return;
+        logError(error);
+        status.classList.add('error');
+        status.textContent = userMessage(error, SAMPLE_FAILED);
+      } finally {
+        if (sampleRun === run) {
+          sampleRun = null;
+          running = false;
+          sync();
+        }
       }
+    },
+    listen,
+  );
+
+  cancelButton.addEventListener(
+    'click',
+    () => {
+      tryButton.focus(); // Cancel hides; keep keyboard focus nearby
+      sampleRun?.abort();
+      status.classList.remove('error');
+      status.textContent = 'Try cancelled';
+    },
+    listen,
+  );
+
+  // --- Comparing: one page at a time, as scanned and as searchable -------------------------------
+
+  let at = 0;
+  let pairRun: AbortController | null = null;
+  /** The shown page's width in points: the text layer is scaled to the box from it. */
+  let pageWidth = 0;
+  const scaleText = () => {
+    if (pageWidth)
+      resultBox.style.setProperty('--total-scale-factor', String(resultBox.clientWidth / pageWidth));
+  };
+  const resized = new ResizeObserver(scaleText);
+  resized.observe(resultBox);
+
+  /** Show `img` the page `draw` makes, drawn once per try and kept until the try is let go of. */
+  const drawInto = (img: HTMLImageElement, key: string, draw: () => Promise<Blob>, run: AbortController) => {
+    const current = tried;
+    const cached = current?.images.get(key);
+    if (cached) {
+      img.src = cached;
+      return;
     }
-  });
+    draw().then(
+      (blob) => {
+        if (tried !== current || !current) return; // that try was let go of meanwhile
+        const url = URL.createObjectURL(blob);
+        current.images.set(key, url);
+        if (pairRun === run) img.src = url;
+      },
+      () => {}, // skipped (moved on) or not drawable: the empty page box stays
+    );
+  };
+
+  const showPair = (k: number) => {
+    if (!tried) return;
+    const { pages, result, summary } = tried;
+    const index = pages[k];
+    if (index === undefined) return;
+    at = k;
+    pairRun?.abort(); // the pages not drawn yet for the previous pair
+    const run = new AbortController();
+    pairRun = run;
+
+    const number = (index + 1).toLocaleString();
+    title.textContent = `Page ${number}`;
+    position.textContent = pages.length > 1 ? `${k + 1} of ${pages.length}` : '';
+    const point = summary.series[k];
+    score.textContent = point ? scoreText(point) : '';
+    score.classList.toggle('low', point?.kind === 'low' || point?.kind === 'failed');
+    originalImage.alt = `Page ${number} as scanned`;
+    // Keyboard focus stays on Previous/Next until the end, then moves to the other one.
+    const focused = document.activeElement;
+    prevButton.disabled = k === 0;
+    nextButton.disabled = k === pages.length - 1;
+    if (focused === prevButton && prevButton.disabled) nextButton.focus();
+    if (focused === nextButton && nextButton.disabled) prevButton.focus();
+
+    originalImage.removeAttribute('src');
+    resultImage.removeAttribute('src');
+    textLayer.classList.remove('selecting');
+    void result.renderTextLayer(k, textLayer, run.signal).then(
+      (size) => {
+        if (pairRun !== run) return;
+        for (const box of [originalBox, resultBox]) box.style.aspectRatio = `${size.width} / ${size.height}`;
+        pageWidth = size.width;
+        scaleText();
+        // As pdf.js's viewer does: an element past the text for a drag to end on, so selecting into
+        // the margin doesn't jump to selecting the whole page.
+        const end = document.createElement('div');
+        end.className = 'endOfContent';
+        textLayer.append(end);
+      },
+      (error) => {
+        if (!run.signal.aborted) logError(error);
+      },
+    );
+    const width = pixels(resultBox.clientWidth || 480);
+    drawInto(originalImage, `o${index}`, () => preview.renderPage(index, width, run.signal), run);
+    drawInto(resultImage, `r${k}`, () => result.renderPage(k, width, run.signal), run);
+  };
+
+  function openCompare() {
+    if (!tried || dialog.open || !element.isConnected) return;
+    dialog.showModal();
+    showPair(at);
+  }
+
+  prevButton.addEventListener('click', () => showPair(at - 1), listen);
+  nextButton.addEventListener('click', () => showPair(at + 1), listen);
+  dialog.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return; // Shift+arrows select text
+      if (event.key === 'ArrowLeft' && !prevButton.disabled) showPair(at - 1);
+      else if (event.key === 'ArrowRight' && !nextButton.disabled) showPair(at + 1);
+      else return;
+      event.preventDefault();
+    },
+    listen,
+  );
+  showText.addEventListener('change', () => dialog.classList.toggle('show-text', showText.checked), listen);
+  // While a drag selects text, the end element covers the layer (see the CSS) so the selection
+  // follows the pointer instead of jumping.
+  textLayer.addEventListener('pointerdown', () => textLayer.classList.add('selecting'), listen);
+  document.addEventListener('pointerup', () => textLayer.classList.remove('selecting'), listen);
+  // Close with an exit transition; Esc goes through the same path.
+  q<HTMLButtonElement>('.compare-close').addEventListener('click', () => void closeAnimated(dialog), listen);
+  dialog.addEventListener(
+    'cancel',
+    (event) => {
+      event.preventDefault();
+      void closeAnimated(dialog);
+    },
+    listen,
+  );
+  dialog.addEventListener('close', () => pairRun?.abort(), listen);
 
   return {
     element,
     invalidate() {
-      if (!sampleRun && samples.hidden) return; // nothing tried yet
+      if (!sampleRun && !tried) return; // nothing tried yet
       sampleRun?.abort();
-      revoke(sampleUrls);
-      samples.replaceChildren();
-      samples.hidden = true;
-      download.replaceChildren();
+      forgetTry();
       status.classList.remove('error');
       status.textContent = 'Settings changed - try again to see how the pages read now.';
     },
     dispose() {
       lifetime.abort();
       sampleRun?.abort();
-      for (const cancel of drawing.values()) cancel.abort();
-      observer.disconnect();
-      revoke(thumbUrls);
-      revoke(sampleUrls);
+      resized.disconnect();
+      forgetTry();
     },
   };
 }

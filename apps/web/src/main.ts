@@ -13,6 +13,9 @@ import type { Review } from './review';
 import type { Summary } from './summary';
 import { countJob } from './usage';
 
+/** The pipeline module, loaded on first use (see preload). */
+type Core = typeof import('@clearscan/core');
+
 interface Job {
   file: File;
   el: HTMLElement;
@@ -245,8 +248,10 @@ async function showPreview(job: Job): Promise<void> {
   job.status.textContent = 'Opening PDF';
   let preview: PdfPreview;
   let views: typeof import('./review');
+  let core: Core;
   try {
-    const [core, review] = await Promise.all([import('@clearscan/core'), import('./review')]);
+    let review: typeof views;
+    [core, review] = await Promise.all([import('@clearscan/core'), import('./review')]);
     views = review;
     const bytes = new Uint8Array(await job.file.arrayBuffer());
     if (previewing !== current) return; // closed before it started opening
@@ -280,7 +285,12 @@ async function showPreview(job: Job): Promise<void> {
   current.preview = preview;
   let review: Review;
   try {
-    review = views.createReview({ preview, stem: stem(job.file), runSample });
+    review = views.createReview({
+      preview,
+      stem: stem(job.file),
+      workers: () => sampleWorkers(core),
+      runSample,
+    });
   } catch (error) {
     console.error(error); // the file itself opened fine, so it can still be converted
     closePreview();
@@ -309,14 +319,17 @@ function closePreview(): void {
   if (ready.has(job)) showReady(job);
 }
 
-/** Try OCR on a few pages: the normal pipeline on a small PDF, never saved for resume or counted. */
+/** OCR workers a try uses. Beside a running conversion, one: a try should barely slow it down. */
+const sampleWorkers = (core: Core) => (running ? 1 : core.defaultWorkerCount());
+
+/** Try OCR on some pages: the normal pipeline on a small PDF, never saved for resume or counted. */
 async function runSample(
   pdf: Uint8Array,
   onProgress: (progress: OcrProgress) => void,
   signal: AbortSignal,
 ): Promise<OcrResult> {
-  const { ocrPdf } = await import('@clearscan/core');
-  const result = await ocrPdf(pdf, {
+  const core = await import('@clearscan/core');
+  const result = await core.ocrPdf(pdf, {
     assets,
     createCanvas,
     onProgress,
@@ -324,8 +337,7 @@ async function runSample(
     languages: selectedLanguages(),
     forceOcr: forceOcr.checked,
     resume: false,
-    // Beside a running conversion, one worker: a sample should barely slow it down.
-    ...(running ? { workers: 1 } : {}),
+    workers: sampleWorkers(core),
   });
   logPageFailures(result.failures);
   return result;

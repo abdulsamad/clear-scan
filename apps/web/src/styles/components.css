@@ -769,7 +769,7 @@ footer {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- Before converting: ready cards, page thumbnails, tried pages ---------------------------- */
+/* ---- Before converting: ready cards, pages to try, comparing them (review.ts) ------------------ */
 .batch {
   display: flex;
   justify-content: flex-end;
@@ -784,70 +784,44 @@ footer {
 .review {
   margin-top: 10px;
 }
-/* A row of pages that scrolls sideways. Pages draw as they scroll into view (review.ts). */
-.thumbs {
-  display: flex;
-  gap: 8px;
-  padding: 4px 4px 10px; /* room for focus rings and the selection ring */
-  margin-inline: -4px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-  scrollbar-width: thin;
-}
-.thumb {
-  position: relative;
-  flex: none;
+/* Pages to try, typed as in a print dialog. No page is drawn until a try has finished. */
+.range-field {
   display: grid;
-  justify-items: center;
-  gap: 4px;
-  scroll-snap-align: start;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
+  gap: 6px;
 }
-.thumb img {
-  display: block;
-  width: 72px;
-  height: 94px;
-  object-fit: contain;
-  border-radius: 8px;
+.range-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.range-input {
+  height: 38px;
+  padding: 0 12px;
+  border-radius: var(--radius-s);
   border: 1px solid var(--hairline);
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  transition: box-shadow var(--dur-fast) var(--ease-out);
-}
-.thumb input {
-  position: absolute;
-  top: 6px;
-  left: 6px;
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--accent);
-  cursor: inherit;
-}
-.thumb:has(input:checked) img {
-  box-shadow: 0 0 0 2px var(--accent);
-}
-.thumb:has(input:disabled) {
-  cursor: default;
-}
-.thumb:has(input:disabled) img {
-  opacity: 0.55;
-}
-.thumb-number {
-  font-size: 12px;
-  color: var(--ink-3);
-  font-variant-numeric: tabular-nums;
-}
-.thumb:has(input:checked) .thumb-number {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
-  font-weight: 600;
+  font: inherit;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  transition: border-color var(--dur-fast) var(--ease-out);
 }
-.picked {
-  margin: 2px 0 0;
+.range-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.range-input:user-invalid {
+  border-color: var(--err);
+}
+.range-hint {
+  margin: 6px 0 0;
   font-size: 13px;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
+}
+/* What is wrong shows as an error only once the visitor has left the field, not mid-typing. */
+.range:has(.range-input:user-invalid) .range-hint {
+  color: var(--err);
 }
 .review-actions {
   display: flex;
@@ -870,56 +844,6 @@ footer {
 .sample-status.error {
   color: var(--err);
 }
-.samples {
-  list-style: none;
-  display: grid;
-  gap: 8px;
-  padding: 0;
-  margin: 12px 0 0;
-}
-.sample {
-  display: grid;
-  grid-template-columns: 120px minmax(0, 1fr);
-  gap: 14px;
-  padding: 10px;
-  border-radius: var(--radius-m);
-  border: 1px solid var(--hairline);
-  background: color-mix(in srgb, var(--ink) 3%, transparent);
-  animation: fade-in var(--dur-base) var(--ease-out);
-}
-.sample-image {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 6px;
-  border: 1px solid var(--hairline);
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-}
-.sample-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 2px 10px;
-  font-size: 13px;
-}
-.sample-score {
-  color: var(--ink-2);
-  font-variant-numeric: tabular-nums;
-}
-.sample-score.low {
-  color: var(--warn-ink);
-}
-.sample-text {
-  margin: 6px 0 0;
-  max-height: 180px;
-  overflow: auto;
-  overscroll-behavior: contain;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: 13px;
-  line-height: 1.45;
-  border-radius: 4px;
-}
 .sample-download {
   display: flex;
   flex-wrap: wrap;
@@ -932,11 +856,218 @@ footer {
 .sample-download:empty {
   display: none;
 }
-@media (max-width: 480px) {
-  .sample {
-    grid-template-columns: 76px minmax(0, 1fr);
-    gap: 10px;
+
+/* Comparing a try: each page as scanned beside the searchable result, one page at a time. Wide,
+   on top of the .sheet dialog styles (its enter and exit motion included). */
+.sheet.compare {
+  width: min(1200px, calc(100% - 32px));
+  height: min(960px, calc(100dvh - 32px));
+  max-height: none;
+  flex-direction: column;
+}
+.compare:modal {
+  overscroll-behavior: contain;
+}
+/* Focus lands on the dialog itself when a click elsewhere in it takes focus from a control; its
+   controls show their own rings. */
+.compare:focus-visible {
+  outline: none;
+}
+.compare::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.compare-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--hairline);
+}
+.compare-title {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.compare-position,
+.compare-score {
+  font-size: 13px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.compare-score.low {
+  color: var(--warn-ink);
+}
+.compare-close {
+  margin-left: auto;
+  align-self: center;
+}
+/* Both pages scroll together, so the same spot of each stays side by side. */
+.compare-pages {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+  padding: 16px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.compare-pane {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.compare-pane figcaption {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.compare-page {
+  position: relative;
+  aspect-ratio: 612 / 792; /* until the page's own size is known */
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  /* The text layer's sizes are rounded down to whole pixels (pdf.js's viewer CSS). */
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+}
+.compare-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.compare-image:not([src]) {
+  visibility: hidden;
+}
+.compare-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--hairline);
+}
+.compare-show {
+  margin-right: auto;
+  padding: 0;
+}
+@media (max-width: 640px) {
+  .sheet.compare {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    border-radius: 0;
   }
+  .compare-pages {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The searchable page's text layer: from pdf.js 6.5.438's web/pdf_viewer.css (Apache-2.0), only
+   what its TextLayer needs - transparent text placed over each word, there to select, copy and find.
+   pdf.js sets each span's position and --font-height, --scale-x and --rotate; this CSS sizes them by
+   --total-scale-factor (review.ts: the box's width over the page's). Check against pdf_viewer.css
+   when upgrading pdf.js. */
+.textLayer {
+  color-scheme: only light;
+  position: absolute;
+  text-align: initial;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  -webkit-text-size-adjust: none;
+  -moz-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+  z-index: 0;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+  -webkit-user-select: text;
+  -moz-user-select: text;
+  user-select: text;
+}
+.textLayer > :not(.markedContent),
+.textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.textLayer .markedContent {
+  display: contents;
+}
+.textLayer ::selection {
+  background: rgba(0 0 255 / 0.25);
+  background: color-mix(in srgb, AccentColor, transparent 50%);
+  color: transparent;
+}
+.textLayer br::selection {
+  background: transparent;
+}
+.textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  user-select: none;
+}
+.textLayer.selecting .endOfContent {
+  top: 0;
+}
+/* A page with /Rotate: pdf.js lays the text out unturned and marks the layer to be turned. */
+.textLayer[data-main-rotation='90'] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.textLayer[data-main-rotation='180'] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.textLayer[data-main-rotation='270'] {
+  transform: rotate(270deg) translateX(-100%);
+}
+/* "Show text": the hidden words made visible where they sit, the scan faded behind them so they can
+   be read (both are drawn in the page's own light colours, whatever the theme). */
+.compare-page .compare-image {
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+.compare.show-text .compare-page:has(.textLayer) {
+  background: rgb(255 255 255);
+}
+.compare.show-text .compare-page:has(.textLayer) .compare-image {
+  opacity: 0.15;
+}
+.compare.show-text .textLayer :is(span, br) {
+  color: rgb(17 18 22);
+  background: rgb(53 110 246 / 0.1);
+}
+.compare.show-text .textLayer ::selection {
+  color: rgb(17 18 22);
 }
 
 /* ---- After converting: the summary (summary.ts) ------------------------------------------------ */

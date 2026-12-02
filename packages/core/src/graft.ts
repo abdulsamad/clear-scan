@@ -1,5 +1,6 @@
 import {
-  degrees,
+  concatTransformationMatrix,
+  drawObject,
   PDFArray,
   PDFDict,
   type PDFDocument,
@@ -9,6 +10,8 @@ import {
   type PDFPage,
   type PDFPageLeaf,
   type PDFRef,
+  popGraphicsState,
+  pushGraphicsState,
 } from 'pdf-lib';
 import { inheritedEntry } from './pages';
 import { cleanPage, type FormMemo } from './strip/page';
@@ -87,10 +90,27 @@ export interface Placement extends Box {
   rotate: number;
 }
 
+const QUARTER_TURNS: readonly [number, number][] = [
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+  [0, -1],
+];
+
+/**
+ * The cosine and sine of `angle` degrees, exact for quarter turns: Math.cos(Math.PI / 2) is 6e-17,
+ * not 0, and pdf.js only reads text as running straight across or down when the matrix says exactly
+ * that (see graftLayer).
+ */
+function cosSin(angle: number): [number, number] {
+  if (angle % 90 === 0) return QUARTER_TURNS[(((angle / 90) % 4) + 4) % 4] as [number, number];
+  const rad = (angle * Math.PI) / 180;
+  return [Math.cos(rad), Math.sin(rad)];
+}
+
 /** Point (x, y) turned `angle` degrees counter-clockwise around the origin. */
 function turn(angle: number, x: number, y: number): [number, number] {
-  const rad = (angle * Math.PI) / 180;
-  const [cos, sin] = [Math.cos(rad), Math.sin(rad)];
+  const [cos, sin] = cosSin(angle);
   return [x * cos - y * sin, x * sin + y * cos];
 }
 
@@ -105,7 +125,7 @@ function turn(angle: number, x: number, y: number): [number, number] {
 export function layerPlacement(cropBox: Box, pageRotation: number, skew = 0): Placement {
   const upright = uprightPlacement(cropBox, pageRotation);
   if (!skew) return upright;
-  // drawPage maps a layer point q to (x, y) + R(rotate) q. Turning q around the layer's centre c
+  // The layer is drawn mapping a layer point q to (x, y) + R(rotate) q. Turning q around the layer's centre c
   // first, q -> c + R(skew)(q - c), makes that (x, y) + R(rotate)(c - R(skew) c) + R(rotate + skew) q.
   const [cx, cy] = [upright.width / 2, upright.height / 2];
   const [tx, ty] = turn(skew, cx, cy);
@@ -152,8 +172,19 @@ export async function graftLayer(
   if (!layer) throw new Error('Text layer is empty');
   await layer.embed();
   // An image turned clockwise is what the page renders as with that much more /Rotate.
-  const { rotate, ...box } = layerPlacement(displayed.view, displayed.rotation + rotation, skew);
-  page.drawPage(layer, { ...box, rotate: degrees(rotate) });
+  const { x, y, width, height, rotate } = layerPlacement(displayed.view, displayed.rotation + rotation, skew);
+  // Drawn as pdf-lib's drawPage would, but with exact quarter turns: drawPage writes /Rotate 90's turn
+  // with a cosine of 6e-17, and pdf.js then reads the text as tilted. On tilted text pdf.js mistakes
+  // the different horizontal stretch Tesseract gives each word (Tz) for a move to another line, so
+  // Firefox and the review's compare dialog copied every word of a turned page onto a line of its own.
+  const [cos, sin] = cosSin(rotate);
+  const [sx, sy] = [width / layer.width, height / layer.height];
+  page.pushOperators(
+    pushGraphicsState(),
+    concatTransformationMatrix(sx * cos, sx * sin, -sy * sin, sy * cos, x, y),
+    drawObject(page.node.newXObject('EmbeddedPdfPage', layer.ref)),
+    popGraphicsState(),
+  );
   return layer.ref;
 }
 

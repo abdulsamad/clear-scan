@@ -78,7 +78,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `packages/core` (`@clearscan/core`)         | The OCR pipeline. No UI. Entry point: `ocrPdf()` in `src/pipeline.ts`.                                                                                         |
 | `apps/web`                                  | The website: Vite + plain TypeScript, no framework. `index.html`, `src/main.ts` (review cards, queue, progress, downloads), `src/languages.ts`, `src/styles/`. |
-| `apps/web/src/review.ts`, `summary.ts`      | Before converting: thumbnails and trying a few pages. After: the summary (stat tiles, size bars, confidence chart). ADR 14.                                    |
+| `apps/web/src/review.ts`, `summary.ts`      | Before converting: pages to try as ranges, compared side by side once tried. After: the summary (stat tiles, size bars, confidence chart). ADR 14, 36.         |
 | `apps/web/vite/libs.ts`                     | Build plugin: copies runtime files into versioned `/lib/` folders, fetches and verifies hosted models, fills the CDN URL into the CSP.                         |
 | `apps/web/src/usage.ts`                     | Sends the one anonymous usage event (skipped under Global Privacy Control).                                                                                    |
 | `functions/api/event.ts`                    | The only server code: validates and stores the usage event in Workers Analytics Engine.                                                                        |
@@ -101,7 +101,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `xref.ts`                    | `loadEditable()`: pdf-lib load where objects defined twice resolve through the xref, as in pdf.js (ADR 19)                    |
 | `encryption.ts`, `crypto.ts` | Owner-password PDFs: decrypted on opening, encrypted again on saving with the same key (ADR 35)                               |
 | `pages.ts`                   | The one page list: pdf.js's pages matched to pdf-lib's copy by object, never by number (ADR 20)                               |
-| `preview.ts`, `sample.ts`    | `openPreview()`: page count, page images, and chosen pages cut into a small PDF to try (ADR 14)                               |
+| `preview.ts`, `sample.ts`    | `openPreview()`: page count, chosen pages cut into a small PDF to try, its result's pages and text layer (ADR 14, 36)         |
 | `prepare.ts`, `download.ts`  | Engine scripts and models with byte progress; one shared transfer per URL (preload and job can share)                         |
 | `engine/tesseract.ts`        | Everything Tesseract-specific: core build choice, workers, PSM 3, deskew, turned pages, recognise (ADR 1, 7)                  |
 | `engine/layer.ts`            | Tesseract's layer with right-to-left words in visual order, as other PDFs write them (ADR 30)                                 |
@@ -109,7 +109,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `render.ts`                  | pdf.js page -> RGB image at 300 dpi (form fields left out); turning and halving that image; yields ~15 ms                     |
 | `classify.ts`                | Does the page already have real text? (>= 50 visible glyphs, < 50% images; or OCR repeats it, ADR 12, 29)                     |
 | `strip/`                     | Content-stream tokenizer that removes old hidden text (mode 3, mode 7, under a full-page image), in forms and annotations too |
-| `graft.ts`                   | Places a text layer on a page: crop boxes, `/Rotate` 0/90/180/270, deskewed layers (ADR 6)                                    |
+| `graft.ts`                   | Places a text layer on a page: crop boxes, `/Rotate` 0/90/180/270 as exact turns, deskewed layers (ADR 6, 37)                 |
 | `compact.ts`                 | One shared glyph-less font for all layers; removes unreachable objects before saving                                          |
 | `store.ts`                   | IndexedDB page results for resume (ADR 4); `PIPELINE_VERSION`                                                                 |
 | `langs/`                     | `catalog.ts` (`LANGUAGES`, `BUNDLED_LANGUAGES`, `VERTICAL_MODELS`), `manifest.json` (commit + SHA-256s), verified loader      |

@@ -1,4 +1,15 @@
-import { PDFArray, PDFDict, PDFDocument, PDFName, type PDFObject, PDFRef, PDFStream } from 'pdf-lib';
+import {
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFNumber,
+  type PDFObject,
+  PDFRef,
+  PDFStream,
+  StandardFonts,
+} from 'pdf-lib';
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { describe, expect, it } from 'vitest';
 import { removeUnreachableObjects } from '../src/compact';
 import { graftLayer } from '../src/graft';
@@ -236,5 +247,46 @@ describe('graftLayer next to pages kept as is', () => {
 
     expect(pageGraph(doc, 0)).toBe(kept);
     expect(contents.size()).toBe(1);
+  });
+});
+
+describe('graftLayer on turned pages', () => {
+  /**
+   * Two lines of three invisible words, each word placed by Td and given its own horizontal stretch
+   * (Tz), as Tesseract writes them, on a page of `size`.
+   */
+  async function stretchedWords(size: [number, number]): Promise<Uint8Array> {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage(size);
+    page.node.setFontDictionary(PDFName.of('F1'), (await doc.embedFont(StandardFonts.Helvetica)).ref);
+    const lines = [
+      ['quick ', 'brown ', 'fox '],
+      ['jumps ', 'over ', 'dogs '],
+    ];
+    const shows = lines.map((words, i) =>
+      [
+        `1 0 0 1 72 ${400 - 20 * i} Tm`,
+        ...words.map((w, k) => `${k ? '60 0 Td ' : ''}${80 + 15 * k} Tz (${w}) Tj`),
+      ].join(' '),
+    );
+    const content = `BT /F1 12 Tf 3 Tr ${shows.join(' ')} ET`;
+    page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.stream(content)));
+    return doc.save();
+  }
+
+  // pdf.js reads text as tilted unless its matrix is exactly a quarter turn (a cosine of 6e-17 is
+  // not 0), and on tilted text it takes each change of stretch for a new line: Firefox copied every
+  // word of a turned page onto a line of its own.
+  it.each([0, 90, 180, 270])('keeps each line of words together for pdf.js at /Rotate %i', async (rotate) => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([612, 792]);
+    page.node.set(PDFName.of('Rotate'), PDFNumber.of(rotate));
+    const layer = await stretchedWords(rotate % 180 ? [792, 612] : [612, 792]);
+    await graftLayer(doc, page, layer, 0, 0, new Map());
+
+    const pdf = await getDocument({ data: await doc.save(), verbosity: 0 }).promise;
+    const { items } = await (await pdf.getPage(1)).getTextContent();
+    const text = items.map((item) => ('str' in item ? item.str + (item.hasEOL ? '\n' : '') : '')).join('');
+    expect(text.trim()).toBe('quick brown fox\njumps over dogs');
   });
 });
