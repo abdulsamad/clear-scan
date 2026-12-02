@@ -68,6 +68,16 @@ export interface StripResult {
 
 export type Span = readonly [start: number, end: number];
 
+/** A transformation matrix `[a b c d e f]`, as `cm` and `Tm` take it. */
+export type Matrix = [number, number, number, number, number, number];
+
+/**
+ * Whether the XObject drawn as `name` at a point of the stream hides everything drawn before it: the
+ * caller knows the image and the page's area. Asked only where nothing could make the draw partly
+ * transparent or partly hidden in the stream itself (no `gs`, no clip, no optional content in effect).
+ */
+export type Covers = (draw: { name: string; ctm: Matrix }) => boolean;
+
 export interface Op {
   name: string;
   /** First byte of the operands, or of the operator when it has none. */
@@ -99,12 +109,15 @@ interface Setting {
  * XObject (which inherits the text state); unknown names should answer `true`.
  *
  * Text-showing operators drawn in render mode 3 are dropped with their operands. A text object left
- * with no text is dropped too, keeping the effect of every state setting made inside it.
+ * with no text is dropped too, keeping the effect of every state setting made inside it. With
+ * `covers`, text filled or stroked (render modes 0-2) before a draw that hides everything is dropped
+ * the same way (ADR 33): an opaque image over the whole page, as some scanners put over their text.
  */
 export function stripInvisibleText(
   bytes: Uint8Array,
   initialRenderMode = 0,
   drawsForm: (name: string) => boolean = () => true,
+  covers?: Covers,
 ): StripResult {
   const ops = tokenize(bytes);
   // Not sure where an inline image ends: leave the stream (and its fonts) alone.
@@ -120,21 +133,53 @@ export function stripInvisibleText(
   const draws: NonNullable<StripResult['draws']> = [];
   let mode = initialRenderMode;
   let current = -1;
+  // For `covers`: the CTM, and whether anything could make a draw partly transparent or hidden.
+  const states: { ctm: Matrix; plain: boolean }[] = [];
+  let ctm: Matrix = [1, 0, 0, 1, 0, 0];
+  let plain = true;
+  // Per open marked-content section, whether it is optional content; and how many of those are open.
+  const optional: boolean[] = [];
+  let optionalOpen = 0;
+  const shownIn = new Map<number, number>();
+  let coveredBefore = -1;
   for (const [i, op] of ops.entries()) {
-    if (op.name === 'q') modes.push(mode);
-    else if (op.name === 'Q') mode = modes.pop() ?? initialRenderMode;
+    if (op.name === 'q') {
+      modes.push(mode);
+      states.push({ ctm, plain });
+    } else if (op.name === 'Q') {
+      mode = modes.pop() ?? initialRenderMode;
+      ({ ctm, plain } = states.pop() ?? { ctm: [1, 0, 0, 1, 0, 0], plain: false });
+    } else if (op.name === 'cm') {
+      const m = op.operands.map((span) => Number(text(span)));
+      if (m.length === 6 && m.every(Number.isFinite)) ctm = multiply(m as Matrix, ctm);
+      else plain = false;
+    } else if (op.name === 'gs' || op.name === 'W' || op.name === 'W*') plain = false;
+    else if (op.name === 'BMC' || op.name === 'BDC') {
+      const oc = op.operands.some((span) => text(span) === '/OC');
+      optional.push(oc);
+      if (oc) optionalOpen++;
+    } else if (op.name === 'EMC' && optional.pop()) optionalOpen--;
     else if (op.name === 'Tr' && NUMBER.test(lastOperand(op))) mode = Number.parseFloat(lastOperand(op));
     else if (op.name === 'BT') current = objects.push({ bt: i, et: -1, clips: false }) - 1;
-    else if (op.name === 'Do') draws.push({ name: lastOperand(op).replace(/^\//, ''), renderMode: mode });
+    else if (op.name === 'Do') {
+      const name = lastOperand(op).replace(/^\//, '');
+      draws.push({ name, renderMode: mode });
+      if (covers && plain && !optionalOpen && coveredBefore < 0 && covers({ name, ctm })) coveredBefore = i;
+    }
     objectOf[i] = current;
     const object = objects[current];
     if (object && mode >= FIRST_CLIP_MODE) object.clips = true;
     if (op.name === 'ET' && object) {
       object.et = i;
       current = -1;
+      // Text in modes 4-7 adds its glyphs to the clip at ET: a later draw may show only through them.
+      if (object.clips) plain = false;
     }
     if (TEXT_SHOW.has(op.name) && mode === INVISIBLE) invisible.add(i);
+    else if (TEXT_SHOW.has(op.name)) shownIn.set(i, mode);
   }
+  // Filled or stroked text under the covering draw is hidden as surely as mode 3 text.
+  for (const [i, shown] of shownIn) if (i < coveredBefore && shown >= 0 && shown <= 2) invisible.add(i);
 
   // Backward: an invisible show can go unless a kept show on the same line starts where it ends.
   // Td, TD, Tm, T*, ' and " start from the line matrix and BT resets everything, so they cut the chain.
@@ -258,6 +303,13 @@ export function stripInvisibleTextOps(bytes: Uint8Array, initialRenderMode = 0):
 
 function setting(param: TextParam, text: string | null): Setting {
   return { param, text, keep: true };
+}
+
+/** `m` applied after `ctm`: the CTM after `m cm`. */
+function multiply(m: Matrix, ctm: Matrix): Matrix {
+  const [a, b, c, d, e, f] = m;
+  const [A, B, C, D, E, F] = ctm;
+  return [a * A + b * C, a * B + b * D, c * A + d * C, c * B + d * D, e * A + f * C + E, e * B + f * D + F];
 }
 
 /** Is any text left: a show, a text object or a font selection? */

@@ -12,7 +12,15 @@ import {
 } from 'pdf-lib';
 import { yieldToMain } from '../render';
 import { predictorOf, undoPredictor } from './predictor';
-import { concat, type StripResult, stripInvisibleText } from './tokenizer';
+import { concat, type Covers, type Matrix, type StripResult, stripInvisibleText } from './tokenizer';
+
+/** An area of a page in user space (the area pdf.js renders: `displayedPage(...).view` in graft.ts). */
+export interface Area {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
 /** A Form XObject as cleaned pages should draw it. */
 export interface CleanedForm {
@@ -66,9 +74,11 @@ const analyses = new WeakMap<FormMemo, FormAnalysis>();
  * must own its /Resources and /XObject dictionaries (`graftLayer` gives it its own copies first),
  * because those entries are repointed in place. Originals that no page draws any more are dropped
  * before saving (`removeUnreachableObjects`). Text a form shows in an inherited invisible render mode
- * is only stripped when `prepareForms` ran for this memo before any page was changed.
+ * is only stripped when `prepareForms` ran for this memo before any page was changed. Given the area
+ * the page shows (`view`), visible text the page's content draws under an opaque image covering all
+ * of it goes too (ADR 33).
  */
-export function cleanPage(doc: PDFDocument, page: PDFPageLeaf, forms: FormMemo): void {
+export function cleanPage(doc: PDFDocument, page: PDFPageLeaf, forms: FormMemo, view?: Area): void {
   // Text hidden by an inherited render mode is stripped only as `prepareForms` found it safe to.
   let analysis = analyses.get(forms);
   if (!analysis) {
@@ -91,6 +101,7 @@ export function cleanPage(doc: PDFDocument, page: PDFPageLeaf, forms: FormMemo):
       concat(decoded as Uint8Array[], 10),
       0,
       drawsForm(doc, page.Resources()),
+      view && coveringImage(doc, page.Resources(), view),
     );
     pageTextRemains = result.textRemains;
     if (result.bytes) {
@@ -333,6 +344,75 @@ function stripForm(
     cached.set(mode, result);
   }
   return result;
+}
+
+/**
+ * For the tokenizer: whether `name Do` paints an image over all of `view`, hiding whatever was drawn
+ * there before (ADR 33). Only an image that can't be partly transparent counts: no soft mask, colour
+ * key or stencil mask (/SMask, /Mask, /ImageMask, JPEG 2000's /SMaskInData), no optional content
+ * (/OC) that a viewer could switch off, and a colour space that paints every sample (`paintsAll`). It
+ * covers `view` when each corner of `view` lies inside the unit square the image is painted into.
+ */
+function coveringImage(doc: PDFDocument, resources: PDFDict | undefined, view: Area): Covers {
+  const xobjects = xobjectsOf(doc, resources);
+  return ({ name, ctm }) => {
+    const image = doc.context.lookup(xobjects?.get(PDFName.of(name)));
+    if (!(image instanceof PDFStream) || image.dict.get(PDFName.of('Subtype'))?.toString() !== '/Image') {
+      return false;
+    }
+    const masked = ['SMask', 'Mask', 'OC'].some((key) => image.dict.has(PDFName.of(key)));
+    const flag = (key: string) => {
+      const value = image.dict.lookup(PDFName.of(key));
+      return value !== undefined && !['false', '0'].includes(value.toString());
+    };
+    if (masked || flag('ImageMask') || flag('SMaskInData') || !paintsAll(doc, image)) return false;
+    return insideUnitSquare(ctm, [
+      [view.x, view.y],
+      [view.x + view.width, view.y],
+      [view.x, view.y + view.height],
+      [view.x + view.width, view.y + view.height],
+    ]);
+  };
+}
+
+/** Colour space families in which every sample of an image is painted. */
+const PAINTING_SPACES = new Set([
+  '/DeviceGray',
+  '/DeviceRGB',
+  '/DeviceCMYK',
+  '/CalGray',
+  '/CalRGB',
+  '/Lab',
+  '/ICCBased',
+]);
+
+/**
+ * Whether an image's colour space paints every sample: a device, CIE-based or ICC one, an indexed one
+ * on such a base, or JPEG 2000's own. Not Separation or DeviceN, whose /None colorant paints nothing,
+ * nor a colour space this can't tell.
+ */
+function paintsAll(doc: PDFDocument, image: PDFStream): boolean {
+  const filters = doc.context.lookup(image.dict.get(PDFName.of('Filter')));
+  const jpx = (filters instanceof PDFArray ? filters.asArray() : [filters]).some(
+    (filter) => filter?.toString() === '/JPXDecode',
+  );
+  let space = doc.context.lookup(image.dict.get(PDFName.of('ColorSpace')));
+  if (space === undefined) return jpx;
+  if (space instanceof PDFArray && space.get(0)?.toString() === '/Indexed')
+    space = doc.context.lookup(space.get(1));
+  const family = space instanceof PDFArray ? space.get(0) : space;
+  return family instanceof PDFName && PAINTING_SPACES.has(family.toString());
+}
+
+/** Whether every point maps, through the inverse of `m`, into the unit square (to within 0.1%). */
+function insideUnitSquare(m: Matrix, points: [number, number][]): boolean {
+  const [a, b, c, d, e, f] = m;
+  const det = a * d - b * c;
+  if (!det) return false;
+  return points.every(([x, y]) => {
+    const [u, v] = [((x - e) * d - (y - f) * c) / det, ((y - f) * a - (x - e) * b) / det];
+    return u >= -0.001 && u <= 1.001 && v >= -0.001 && v <= 1.001;
+  });
 }
 
 /**
