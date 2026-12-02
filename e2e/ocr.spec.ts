@@ -170,6 +170,63 @@ for (const [title, skews] of [
   });
 }
 
+// Pages fed sideways or upside down read with low confidence and are read again turned (ADR 7).
+test('reads sideways and upside-down pages turned, and lays their text over the words', async ({ page }) => {
+  await page.goto('/');
+  const lines = [
+    'Sideways pages are read the right way up',
+    'Invoice Number 3141592653',
+    'The quick brown fox jumps over the lazy dog',
+    'Pack my box with five dozen liquor jugs',
+    'How vexingly quick daft zebras jump',
+    'Sphinx of black quartz, judge my vow',
+  ];
+  const turns = [90, 180, 270] as const;
+  const input = await makeScannedPdf(
+    page,
+    turns.map((turned) => ({ lines, turned })),
+  );
+  await page.setInputFiles('#file', {
+    name: 'sideways.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from(input),
+  });
+  await convert(page);
+  await expect(page.locator('.job.done')).toContainText('Done - 3 pages', { timeout: 180_000 });
+  // Tesseract reads text running top to bottom (page 3) by itself; the other two need turning.
+  const turnedRow = page.locator('.job.done .totals div', {
+    hasText: 'Sideways or upside down, read turned',
+  });
+  await expect(turnedRow.locator('dd')).toHaveText(/^[23]$/);
+  await page.locator('.job.done details.more summary').click();
+  const chart = page.locator('.job.done .chart');
+  await chart.focus();
+  await chart.press('ArrowRight');
+  await expect(chart).toHaveAttribute('aria-valuetext', /^Page 2: .*read upside down/);
+
+  const output = await download(page, /searchable pdf/i);
+  for (const [i, text] of (await pageTexts(output)).entries()) {
+    expect(text, `page ${i + 1}`).toContain('Sideways pages are read the right way up');
+    expect(text, `page ${i + 1}`).toContain('3141592653');
+  }
+  // The fixture draws the first line's baseline from (72, 692) on a 612 x 792 image, then turns the
+  // image counter-clockwise onto the page: there the word sits at these points, at that angle.
+  const expected = {
+    90: { x: 100, y: 72, angle: 90 },
+    180: { x: 540, y: 100, angle: 180 },
+    270: { x: 692, y: 540, angle: -90 },
+  };
+  for (const [i, turned] of turns.entries()) {
+    const found = await findWord(output, i + 1, 'Sideways');
+    const want = expected[turned];
+    expect(found, `page ${i + 1}`).not.toBeNull();
+    expect(Math.abs((found?.x ?? 0) - want.x), `page ${i + 1} x`).toBeLessThan(3);
+    expect(Math.abs((found?.y ?? 0) - want.y), `page ${i + 1} y`).toBeLessThan(3);
+    const angle = (((found?.angle ?? 0) - want.angle + 540) % 360) - 180;
+    expect(Math.abs(angle), `page ${i + 1} angle`).toBeLessThan(0.5);
+  }
+});
+
 test('cancel stops a running job', async ({ page }) => {
   // Stopping workers mid-page once left an unhandled rejection in WebKit (a job sent to a worker
   // that had just been terminated).

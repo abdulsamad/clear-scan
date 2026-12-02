@@ -1,6 +1,6 @@
 import Tesseract from 'tesseract.js';
 import type { LoadedModel } from '../langs/models';
-import { renderedPixels, yieldToMain } from '../render';
+import { halveImage, renderedPixels, type Rotation, turnImage, yieldToMain } from '../render';
 import { estimateSkew } from '../skew';
 
 export interface TesseractAssets {
@@ -23,6 +23,12 @@ export interface Recognition {
    * Usually Tesseract's own measurement; for steep tilts it misses, ours (ADR 16).
    */
   skew: number;
+  /**
+   * Degrees clockwise the page image was turned before reading, because its text ran sideways or
+   * upside down (ADR 7). `layerPdf` is built against the turned image, as if the page had that much
+   * more /Rotate. Applied before `skew`.
+   */
+  rotation: Rotation;
 }
 
 export type TesseractWorker = Tesseract.Worker;
@@ -123,9 +129,53 @@ const MIN_SKEW_DIFFERENCE = 1;
  * junk read from a photo, texture or drawing would only add invisible words to search and copy.
  */
 const MIN_RETRY_CONFIDENCE = 50;
+/**
+ * A page read with a mean confidence below this, and at least TURN_MIN_WORDS words, may be sideways
+ * or upside down (ADR 7): measured, upright pages read at 93-95 and turned ones at 33-41, and none of
+ * 40 real upright scans (60-93) fell below it.
+ */
+const TURN_BELOW_CONFIDENCE = 50;
+const TURN_MIN_WORDS = 20;
+/** The orientation is chosen from quicker readings at about this resolution. */
+const TURN_TEST_DPI = 150;
 
-/** `image`: encoded image bytes, e.g. the PPM from `renderPage`. */
+/**
+ * Read a page image (the PPM from `renderPage`). A page whose reading looks like a turned page's is
+ * also read at 150 dpi in each quarter turn, and read again at full resolution in the turn Tesseract
+ * trusts most; that reading is kept if Tesseract trusts it more than the first (ADR 7).
+ */
 export async function recognize(
+  worker: TesseractWorker,
+  image: ArrayBuffer,
+  dpi: number,
+): Promise<Recognition> {
+  const first = await readStraightened(worker, image, dpi);
+  if (first.confidence >= TURN_BELOW_CONFIDENCE || wordCount(first.text) < TURN_MIN_WORDS) return first;
+  const rotation = await likelyRotation(worker, image, dpi);
+  if (rotation === 0) return first;
+  const turned = await readStraightened(worker, await turnImage(image, rotation), dpi);
+  return turned.confidence > first.confidence ? { ...turned, rotation } : first;
+}
+
+/** The quarter turn (clockwise) in which Tesseract trusts a quick reading of the page most. */
+async function likelyRotation(worker: TesseractWorker, image: ArrayBuffer, dpi: number): Promise<Rotation> {
+  const halve = dpi >= 1.5 * TURN_TEST_DPI;
+  const small = halve ? await halveImage(image) : image;
+  throwIfStopped(worker);
+  await worker.setParameters({ user_defined_dpi: String(Math.round(halve ? dpi / 2 : dpi)) });
+  let best: { rotation: Rotation; confidence: number } = { rotation: 0, confidence: -1 };
+  for (const rotation of [0, 90, 180, 270] as const) {
+    const turned = rotation ? await turnImage(small, rotation) : small;
+    throwIfStopped(worker);
+    // Text only: no layer is built for these readings.
+    const { data } = await worker.recognize(turned as unknown as Tesseract.ImageLike, {}, { text: true });
+    if ((data.confidence ?? 0) > best.confidence) best = { rotation, confidence: data.confidence ?? 0 };
+  }
+  return best.rotation;
+}
+
+/** Read the page as it is, straightened when its text is tilted (ADR 6, ADR 16). */
+async function readStraightened(
   worker: TesseractWorker,
   image: ArrayBuffer,
   dpi: number,
@@ -182,6 +232,7 @@ async function read(
     confidence: data.confidence ?? 0,
     // The angle the copy Tesseract read was turned by: its own measurement, or the one passed in.
     skew: ((data.rotateRadians ?? 0) * 180) / Math.PI,
+    rotation: 0,
   };
 }
 

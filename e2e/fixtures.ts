@@ -27,6 +27,11 @@ export interface FixturePage {
   rotate?: 0 | 90 | 180 | 270;
   /** Tilt of the text in degrees, counter-clockwise around the page centre (a crooked scan). */
   skew?: number;
+  /**
+   * The page as scanned shows its text turned this many degrees counter-clockwise (a page fed
+   * sideways or upside down), with no /Rotate to put it right: what `rotate` corrects, left as is.
+   */
+  turned?: 90 | 180 | 270;
 }
 
 /** Wrong text the old, bad OCR layer contains. It must be gone from the output. */
@@ -97,10 +102,10 @@ export async function makeScannedPdf(browserPage: Page, pages: FixturePage[]): P
 
   const images = new Map<string, PDFImage>();
   for (const spec of pages) {
-    const rotate = spec.rotate ?? 0;
+    const rotate = spec.rotate ?? spec.turned ?? 0;
     const quarter = rotate % 180 !== 0;
     const page = doc.addPage(quarter ? [PAGE.height, PAGE.width] : [PAGE.width, PAGE.height]);
-    page.setRotation(degrees(rotate));
+    page.setRotation(degrees(spec.rotate ?? 0));
     // Pages with the same text share one rendered image (keeps big fixtures quick to build).
     const key = `${spec.skew ?? 0}\n${spec.lines.join('\n')}`;
     let image = images.get(key);

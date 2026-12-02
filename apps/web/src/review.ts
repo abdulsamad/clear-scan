@@ -4,7 +4,7 @@
 import type { OcrProgress, OcrResult, PdfPreview } from '@clearscan/core';
 import { downloadLink } from './download';
 import { logError, SAMPLE_FAILED, userMessage } from './errors';
-import { formatTilt, pageList, plural } from './format';
+import { formatTilt, formatTurn, pageList, plural } from './format';
 import { defaultSamplePages, MAX_SAMPLE_PAGES } from './sample';
 import { type Summary, summarize } from './summary';
 
@@ -220,7 +220,9 @@ export function createReview({ preview, stem, runSample }: ReviewOptions): Revie
       const text = rq<HTMLElement>('.sample-text');
       text.setAttribute('aria-label', `Text read from page ${index + 1}`);
       // Labelled the same way as the summary after converting (summarize decides each page's kind).
-      const tilt = point.skew ? `, ${formatTilt(point.skew)}` : '';
+      const tilt =
+        (point.rotation ? `, read ${formatTurn(point.rotation)}` : '') +
+        (point.skew ? `, ${formatTilt(point.skew)}` : '');
       score.textContent =
         point.kind === 'failed'
           ? "Couldn't be read"

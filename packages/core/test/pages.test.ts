@@ -82,7 +82,7 @@ async function convert(bytes: Uint8Array): Promise<{ widths: number[]; refs: str
   const leaves = [...new Set(pages.map((page) => page.node))];
   await prepareForms(editable, forms, leaves, leaves);
   for (const page of new Set(pages))
-    await graftLayer(editable, page, await layerPdf(`Width${page.getWidth()}`), 0, forms);
+    await graftLayer(editable, page, await layerPdf(`Width${page.getWidth()}`), 0, 0, forms);
   removeUnreachableObjects(editable);
   return {
     widths: pages.map((page) => page.getWidth()),

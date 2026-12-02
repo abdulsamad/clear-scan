@@ -138,7 +138,10 @@ Key details:
   `skew` (ADR 6). Only that copy is rotated, never the page. Tesseract finds the tilt only up to about
   4 degrees reliably and reads steeper pages as empty; a page with fewer than 3 words therefore has its
   tilt measured from its pixels (`skew.ts`, Leptonica's projection method) and, if Tesseract missed one,
-  is read again from a copy turned by that angle (ADR 16).
+  is read again from a copy turned by that angle (ADR 16). A page read with a mean confidence under 50
+  and at least 20 words may be sideways or upside down: it is read quickly at 150 dpi in each quarter
+  turn and in full in the one Tesseract trusts most, kept if it reads better (ADR 7). The layer of a page
+  read turned `rotation` degrees clockwise is placed as if the page had that much more `/Rotate`.
 - **Stripping** (`strip/tokenizer.ts`) is a small PDF content-stream tokenizer: it drops `Tj`, `TJ`, `'`
   and `"` (with their operands) while text render mode is 3, tracking `q`/`Q`, strings, hex strings,
   dictionaries and inline images. It also cleans Form XObjects, copy-on-write: a cleaned form is a new

@@ -129,15 +129,17 @@ function uprightPlacement(cropBox: Box, pageRotation: number): Placement {
 
 /**
  * Replace a page's old hidden text with a new text-only layer (a one-page PDF from Tesseract),
- * read from a copy of the page straightened by `skew` degrees (0: read as is). `page` is from
- * `pageList`, never looked up by number in pdf-lib (see pages.ts).
- * Returns the layer's Form XObject, so identical fonts across layers can be shared afterwards.
+ * read from a copy of the page turned `rotation` degrees clockwise (ADR 7), then straightened by
+ * `skew` degrees (0: read as is). `page` is from `pageList`, never looked up by number in pdf-lib
+ * (see pages.ts). Returns the layer's Form XObject, so identical fonts across layers can be shared
+ * afterwards.
  */
 export async function graftLayer(
   doc: PDFDocument,
   page: PDFPage,
   layerPdf: Uint8Array,
   skew: number,
+  rotation: number,
   forms: FormMemo,
 ): Promise<PDFRef> {
   // Own first: cleaning repoints this page's /XObject entries at cleaned copies of its forms, and
@@ -148,8 +150,9 @@ export async function graftLayer(
   const [layer] = await doc.embedPdf(layerPdf);
   if (!layer) throw new Error('Text layer is empty');
   await layer.embed();
-  const { view, rotation } = displayedPage(page.node);
-  const { rotate, ...box } = layerPlacement(view, rotation, skew);
+  // An image turned clockwise is what the page renders as with that much more /Rotate.
+  const displayed = displayedPage(page.node);
+  const { rotate, ...box } = layerPlacement(displayed.view, displayed.rotation + rotation, skew);
   page.drawPage(layer, { ...box, rotate: degrees(rotate) });
   return layer.ref;
 }

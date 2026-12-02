@@ -73,7 +73,13 @@ function fakeEngine(failing: Map<number, Error>) {
     async (_worker: TesseractWorker, page: number): Promise<Recognition> => {
       const error = failing.get(page);
       if (error) throw error;
-      return { text: `Page${page}`, layerPdf: await layerPdf(`Page${page}`), confidence: 90, skew: 0 };
+      return {
+        text: `Page${page}`,
+        layerPdf: await layerPdf(`Page${page}`),
+        confidence: 90,
+        skew: 0,
+        rotation: 0,
+      };
     },
   );
 }

@@ -16,7 +16,7 @@ import { type FormMemo, prepareForms } from './strip/page';
 import { DEFAULT_LANGUAGES } from './langs/catalog';
 import { modelHash } from './langs/models';
 import { prepareEngine } from './prepare';
-import { type CanvasFactory, renderPage } from './render';
+import { type CanvasFactory, renderPage, type Rotation } from './render';
 import { jobKey, openPageStore, type PageStore } from './store';
 
 export interface OcrAssets {
@@ -70,6 +70,8 @@ export interface PageResult {
   confidence: number | null;
   /** Degrees counter-clockwise the page's text was tilted and straightened for reading; 0 if not. */
   skew: number;
+  /** Degrees clockwise the page was turned for reading: its text ran sideways or upside down (ADR 7). */
+  rotation: Rotation;
 }
 
 export interface OcrResult {
@@ -78,7 +80,14 @@ export interface OcrResult {
   /** All page texts, separated by form feeds (like `ocrmypdf --sidecar`). */
   text: string;
   /** `failed`: the page couldn't be read; it is in the PDF as it was, and its text is empty. */
-  pages: { text: string; confidence: number | null; ocr: boolean; skew: number; failed: boolean }[];
+  pages: {
+    text: string;
+    confidence: number | null;
+    ocr: boolean;
+    skew: number;
+    rotation: Rotation;
+    failed: boolean;
+  }[];
   /**
    * Pages that couldn't be read (0-based), with what each failed with, for the console (ADR 28). The
    * job only fails when every page does.
@@ -211,7 +220,7 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
         if (hasRealText(await unlessAborted(analysePage(page)))) {
           // Born-digital page: its text is already real. Keep the page exactly as it is.
           const text = await unlessAborted(existingText(page));
-          return { index, text, layerPdf: null, confidence: null, skew: 0 };
+          return { index, text, layerPdf: null, confidence: null, skew: 0, rotation: 0 };
         }
       }
       const { image, dpi } = await unlessAborted(renderPage(source, index + 1, createCanvas));
@@ -242,7 +251,7 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
         } catch (error) {
           if (signal?.aborted) throw abortError();
           failures.push({ index, error });
-          results[index] = { index, text: '', layerPdf: null, confidence: null, skew: 0 };
+          results[index] = { index, text: '', layerPdf: null, confidence: null, skew: 0, rotation: 0 };
           done++;
           onProgress({ stage: 'recognizing', done, total, restored: restoredPages });
           await replaceWorker(slot);
@@ -283,7 +292,7 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
     const page = pageObjects[result.index] as PDFPage;
     if (result.layerPdf && !grafted.has(page)) {
       grafted.add(page);
-      layers.push(await graftLayer(output, page, result.layerPdf, result.skew, forms));
+      layers.push(await graftLayer(output, page, result.layerPdf, result.skew, result.rotation, forms));
     }
     onProgress({ stage: 'assembling', done: i + 1, total });
   }
@@ -297,11 +306,12 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
   // Cancelled while saving: never hand back a result the user asked to discard.
   throwIfAborted();
   const failed = new Set(failures.map(({ index }) => index));
-  const pages = results.map(({ index, text, confidence, layerPdf, skew }) => ({
+  const pages = results.map(({ index, text, confidence, layerPdf, skew, rotation }) => ({
     text,
     confidence,
     ocr: layerPdf !== null,
     skew,
+    rotation,
     failed: failed.has(index),
   }));
   return {

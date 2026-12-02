@@ -102,7 +102,7 @@ describe('displayedPage', () => {
 describe('graftLayer on pages with odd boxes', () => {
   it.each(Object.keys(shapes))('puts the words where pdf.js showed them for %s', async (name) => {
     const doc = await pageWith(shapes[name]!);
-    await graftLayer(doc, doc.getPage(0), await layerPdf(), 0, new Map());
+    await graftLayer(doc, doc.getPage(0), await layerPdf(), 0, 0, new Map());
     const page = await pdfjsPage(await doc.save());
 
     // Where (72, 700) of the layer appears on the rendered page, back in user space.
