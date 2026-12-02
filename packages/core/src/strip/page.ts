@@ -4,6 +4,7 @@ import {
   PDFDict,
   type PDFDocument,
   PDFName,
+  type PDFObject,
   type PDFPageLeaf,
   PDFRawStream,
   PDFRef,
@@ -28,6 +29,7 @@ export interface CleanedForm {
  */
 export type FormMemo = Map<string, CleanedForm>;
 
+const AP = PDFName.of('AP');
 const FONT = PDFName.of('Font');
 const RESOURCES = PDFName.of('Resources');
 const XOBJECT = PDFName.of('XObject');
@@ -45,6 +47,11 @@ interface FormAnalysis {
   invisible: Set<string>;
   /** By memo key and starting render mode: each form stripped at most once per state. `null`: unreadable. */
   results: Map<string, Map<number, StripResult | null>>;
+  /**
+   * Annotations that a page kept as is shows too: their appearances are left alone. `null` when not
+   * known (`prepareForms` did not run): then no annotation is cleaned.
+   */
+  keptAnnotations: Set<PDFDict> | null;
 }
 
 const analyses = new WeakMap<FormMemo, FormAnalysis>();
@@ -65,7 +72,7 @@ export function cleanPage(doc: PDFDocument, page: PDFPageLeaf, forms: FormMemo):
   // Text hidden by an inherited render mode is stripped only as `prepareForms` found it safe to.
   let analysis = analyses.get(forms);
   if (!analysis) {
-    analysis = { invisible: new Set(), results: new Map() };
+    analysis = { invisible: new Set(), results: new Map(), keptAnnotations: null };
     analyses.set(forms, analysis);
   }
   const contents = doc.context.lookup(page.get(PDFName.of('Contents')));
@@ -98,21 +105,82 @@ export function cleanPage(doc: PDFDocument, page: PDFPageLeaf, forms: FormMemo):
     for (const [name, ref] of xobjects.entries()) {
       // XObjects are streams, so always indirect: anything else is not a form to clean.
       if (!(ref instanceof PDFRef)) continue;
-      const key = formKey(ref);
-      let cleaned = forms.get(key);
-      if (!cleaned) {
-        cleaned = cleanForm(doc, ref, forms, analysis);
-        forms.set(key, cleaned);
-      }
+      const cleaned = cleanedForm(doc, ref, forms, analysis);
       if (cleaned.ref !== ref) xobjects.set(name, cleaned.ref);
       formBorrowsResources ||= cleaned.borrowsPageResources;
     }
   }
+  cleanAnnotations(doc, page, forms, analysis);
 
   // No text left on the page, and no form that might borrow the page's fonts: the old OCR fonts
   // are dead weight. Give the page its own resource dictionary (it may be shared) without them.
   if (resources && !pageTextRemains && !formBorrowsResources && resources.has(FONT)) {
     page.set(RESOURCES, withoutFonts(doc, resources));
+  }
+}
+
+/** The form at `ref` as cleaned pages draw it, cleaned now if no page needed it before. */
+function cleanedForm(doc: PDFDocument, ref: PDFRef, forms: FormMemo, analysis: FormAnalysis): CleanedForm {
+  let cleaned = forms.get(formKey(ref));
+  if (!cleaned) {
+    cleaned = cleanForm(doc, ref, forms, analysis);
+    forms.set(formKey(ref), cleaned);
+  }
+  return cleaned;
+}
+
+/**
+ * Removes old invisible text from the appearances of the page's annotations (ADR 32): each appearance
+ * stream (normal, rollover and down, and each of their states) is cleaned like a Form XObject, copy-on-
+ * write through the same memo, and the annotation's /AP is replaced by a copy pointing at the cleaned
+ * streams. An annotation that a page kept as is shows too is left alone, and so is every annotation
+ * when that isn't known. An appearance without /Subtype /Form is left as it is.
+ */
+function cleanAnnotations(
+  doc: PDFDocument,
+  page: PDFPageLeaf,
+  forms: FormMemo,
+  analysis: FormAnalysis,
+): void {
+  const kept = analysis.keptAnnotations;
+  if (!kept) return;
+  const cleaned = (ref: PDFObject | undefined) =>
+    ref instanceof PDFRef && isForm(doc.context.lookup(ref))
+      ? cleanedForm(doc, ref, forms, analysis).ref
+      : ref;
+  for (const entry of annotationsOf(doc, page)) {
+    const annotation = doc.context.lookup(entry);
+    if (!(annotation instanceof PDFDict) || kept.has(annotation)) continue;
+    const ap = doc.context.lookup(annotation.get(AP));
+    if (!(ap instanceof PDFDict)) continue;
+    const copy = ap.clone(doc.context);
+    let changed = false;
+    for (const [key, value] of ap.entries()) {
+      const states = doc.context.lookup(value);
+      if (states instanceof PDFDict && !(value instanceof PDFRef && isForm(states))) {
+        // An appearance per state (a checkbox's /On and /Off): a copy of the state dictionary.
+        const statesCopy = states.clone(doc.context);
+        let statesChanged = false;
+        for (const [state, ref] of states.entries()) {
+          const to = cleaned(ref);
+          if (to !== ref && to) {
+            statesCopy.set(state, to);
+            statesChanged = true;
+          }
+        }
+        if (statesChanged) {
+          copy.set(key, statesCopy);
+          changed = true;
+        }
+        continue;
+      }
+      const to = cleaned(value);
+      if (to !== value && to) {
+        copy.set(key, to);
+        changed = true;
+      }
+    }
+    if (changed) annotation.set(AP, copy);
   }
 }
 
@@ -327,6 +395,12 @@ function xobjectsOf(doc: PDFDocument, resources: PDFDict | undefined): PDFDict |
   return xobjects instanceof PDFDict ? xobjects : undefined;
 }
 
+/** A page's annotations: none when its /Annots is not an array, as pdf.js reads it. */
+function annotationsOf(doc: PDFDocument, page: PDFPageLeaf): PDFObject[] {
+  const annots = doc.context.lookup(page.get(PDFName.of('Annots')));
+  return annots instanceof PDFArray ? annots.asArray() : [];
+}
+
 export interface PrepareFormsOptions {
   /** Cancels the job: `prepareForms` then rejects with an AbortError at its next step. */
   signal?: AbortSignal | undefined;
@@ -370,7 +444,17 @@ export async function prepareForms(
   ocrPages: readonly PDFPageLeaf[],
   { signal, drawLimit = DRAW_WALK_LIMIT }: PrepareFormsOptions = {},
 ): Promise<void> {
-  const analysis: FormAnalysis = { invisible: new Set(), results: new Map() };
+  // Annotations of pages kept as is (an annotation shown by two pages, as broken files have, included).
+  const ocr = new Set(ocrPages);
+  const keptAnnotations = new Set<PDFDict>();
+  for (const page of pages) {
+    if (ocr.has(page)) continue;
+    for (const entry of annotationsOf(doc, page)) {
+      const annotation = doc.context.lookup(entry);
+      if (annotation instanceof PDFDict) keptAnnotations.add(annotation);
+    }
+  }
+  const analysis: FormAnalysis = { invisible: new Set(), results: new Map(), keptAnnotations };
   analyses.set(forms, analysis);
   const pace = pacer(signal);
   const budget: Budget = { draws: drawLimit };
@@ -553,7 +637,7 @@ async function drawsOfDependentForms(
   for (const page of pages) {
     const resources = page.Resources();
     work.push({ draws: () => pageDraws(doc, page), resources });
-    for (const annot of page.Annots()?.asArray() ?? []) {
+    for (const annot of annotationsOf(doc, page)) {
       const dict = doc.context.lookup(annot);
       const ap = dict instanceof PDFDict ? doc.context.lookup(dict.get(PDFName.of('AP'))) : undefined;
       if (!(ap instanceof PDFDict)) continue;
