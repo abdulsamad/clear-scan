@@ -113,7 +113,7 @@ export async function renderPage(
 ): Promise<RenderedPage> {
   const page = await doc.getPage(pageNumber);
   const base = page.getViewport({ scale: 1 });
-  // Not rounded: a scan's pixels then land on the canvas's one for one.
+  // Not rounded: a scan's pixels then land on the canvas's one for one (when it starts on a whole pixel).
   let scale = dpi / 72;
   const pixels = base.width * base.height * scale * scale;
   if (pixels > MAX_PIXELS) scale *= Math.sqrt(MAX_PIXELS / pixels);

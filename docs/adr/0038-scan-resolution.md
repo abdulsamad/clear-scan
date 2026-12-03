@@ -39,7 +39,9 @@ to 200 dpi 0.07%.
   also gives the page's **scan resolution** (`scanDpi`): pixels per inch of the page as drawn, along
   each image's finer axis, of the finest image covering at least a quarter of the page. The finest and
   not the largest, because compressed scans (MRC) lay a coarse colour background under a fine mask of
-  their text. Pages with no such image have none.
+  their text. Images are followed through forms and annotation appearances, with their matrices. Pages
+  with no such image have none, and neither do pages that already have real text (read only when OCR
+  is forced): their text is drawn, and a photo on them says nothing about how it reads best.
 - `readingDpi` (`packages/core/src/render.ts`) turns it into the resolution the page is read at: the
   scan's own, to the fraction, so its pixels land on the canvas one for one. Coarser than 150 dpi, it
   is enlarged by the smallest whole factor that reaches 150 (75 to 150, 100 to 200, 140 to 280). Pages
@@ -57,3 +59,10 @@ to 200 dpi 0.07%.
 - The quarter-turn check for pages that read badly (ADR 7) halves images only from 225 dpi, so a 200
   dpi page is checked at 200 dpi rather than 150: slower for the few pages that get that check.
 - Scans finer than 300 dpi are still drawn down to 300; not measured here.
+- A scan lands pixel for pixel only when it starts on a whole pixel of the canvas. A page cropped by a
+  fraction of a scan pixel, or a scan placed off the page's grid (an A4 scan centred on Letter), is
+  still resampled, though no worse than at 300 dpi before. Shifting the drawing by that fraction would
+  fix it; not done.
+- Image coverage is now measured against the page in its own units (`page.view`), so on pages with
+  `/UserUnit` it is no longer understated by that unit squared, which can change whether such a page
+  has real text. `PIPELINE_VERSION` 9 covers it.

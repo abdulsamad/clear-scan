@@ -24,8 +24,9 @@ already taken from.
 - **Fast, and ease-out.** Most UI transitions are `--dur-fast` or `--dur-base` (under 250 ms) with
   `--ease-out`; a sheet that slides in from an edge uses `--ease-drawer` and `--dur-enter`. Exits are
   quicker than entrances. Nothing uses ease-in.
-- **Only `transform` and `opacity` move**, plus colour changes. Layout changes (a card leaving the
-  list) go through a view transition, which moves snapshots, never by animating sizes.
+- **Only `transform` and `opacity` move**, plus colour changes, and the slight blur that cards and
+  buttons already clear as they arrive (`enter`, `arrive`). Layout changes (a card leaving the list) go
+  through a view transition, which moves snapshots, never by animating sizes.
 - **Nothing grows from nothing:** entrances start from a scale of 0.9 or more with opacity 0. Modals
   keep a centred origin; a full-screen sheet on a phone rises from the bottom edge.
 - **Interruptible things use transitions**, not keyframes (dialogs, presses, hovers). Keyframes are

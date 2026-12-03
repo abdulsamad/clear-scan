@@ -1149,17 +1149,17 @@ footer {
   transition: opacity var(--dur-base) var(--ease-out);
 }
 .compare.show-text .compare-page:has(.textLayer) {
-  background: rgb(255 255 255);
+  background: var(--paper);
 }
 .compare.show-text .compare-page:has(.textLayer) .compare-image {
   opacity: 0.15;
 }
 .compare.show-text .textLayer :is(span, br) {
-  color: rgb(17 18 22);
-  background: rgb(53 110 246 / 0.1);
+  color: var(--paper-ink);
+  background: var(--paper-mark);
 }
 .compare.show-text .textLayer ::selection {
-  color: rgb(17 18 22);
+  color: var(--paper-ink);
 }
 
 /* ---- After converting: the summary (summary.ts) ------------------------------------------------ */

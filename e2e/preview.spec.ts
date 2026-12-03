@@ -262,6 +262,20 @@ test('several files wait together: one preview at a time, and convert them all a
   await expect(page.locator('.job.done')).toHaveCount(2, { timeout: 120_000 });
 });
 
+test('a one-page try opens its comparison with focus on Close, as there is no page to move to', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await drop(page, 'single.pdf', await makeScannedPdf(page, [PAGES[1] as FixturePage]));
+  const card = page.locator('.job');
+  await expect(card.getByRole('textbox', { name: 'Pages to try' })).toHaveValue('1');
+  await card.getByRole('button', { name: 'Try 1 page' }).click();
+  const compare = card.getByRole('dialog');
+  await expect(compare).toBeVisible({ timeout: 120_000 });
+  await expect(compare.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await expect(compare.getByRole('button', { name: 'Close' })).toBeFocused();
+});
+
 test('a waiting file can be removed', async ({ page }) => {
   await page.goto('/');
   await drop(page, 'unwanted.pdf', await makeScannedPdf(page, [PAGES[1] as FixturePage]));

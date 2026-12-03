@@ -13,7 +13,8 @@ export interface PageContent {
    * Resolution of the page's scan, in pixels per inch of the page as pdf.js draws it: the finest of
    * the images that each cover at least SCAN_COVERAGE of the page, along its finer axis. The finest,
    * not the largest: a compressed scan (MRC) lays a coarse background under a fine mask of its text.
-   * Null when no image covers that much (ADR 38).
+   * Null when no image covers that much, or when the page already has real text: its large image is
+   * then a photo or a background, not a scan of the page (ADR 38).
    */
   scanDpi: number | null;
 }
@@ -26,7 +27,7 @@ export const MAX_IMAGE_COVERAGE = 0.5;
  * text the page already shows, as pairs of neighbouring characters, found nothing new (ADR 29).
  */
 export const MIN_REPEATED_SHARE = 0.8;
-/** An image covering at least this share of the page is a scan of it (ADR 38): not a logo or photo. */
+/** An image covering at least this share of a page without real text is a scan of it (ADR 38), not a logo. */
 export const SCAN_COVERAGE = 0.25;
 
 type Matrix = [number, number, number, number, number, number];
@@ -48,6 +49,13 @@ const IMAGE_OPS = new Set<number>([
   OPS.paintImageMaskXObjectRepeat,
   OPS.paintSolidColorImageMask,
 ]);
+
+/** A transform from the operator list, which pdf.js may hand over as a typed array; null if it isn't one. */
+function asMatrix(value: unknown): Matrix | null {
+  const numbers =
+    Array.isArray(value) || ArrayBuffer.isView(value) ? Array.from(value as ArrayLike<number>) : [];
+  return numbers.length === 6 && numbers.every(Number.isFinite) ? (numbers as Matrix) : null;
+}
 
 /** An image's size in pixels, from its painting operator; null for those without one (repeats, 1x1 masks). */
 function imagePixels(fn: number, args: unknown[] | null): { width: number; height: number } | null {
@@ -114,9 +122,17 @@ export async function analysePage(page: PDFPageProxy): Promise<PageContent> {
         break;
       case OPS.paintFormXObjectBegin:
         stack.push({ ctm, renderMode });
-        if (Array.isArray(args?.[0])) ctm = multiply(ctm, args[0] as Matrix);
+        ctm = multiply(ctm, asMatrix(args?.[0]) ?? IDENTITY);
+        break;
+      case OPS.beginAnnotation:
+        // pdf.js draws an annotation's appearance from the page's own coordinates and text state:
+        // the transform that fits it to the annotation's rectangle, then the appearance's matrix.
+        stack.push({ ctm, renderMode });
+        ctm = multiply(asMatrix(args?.[2]) ?? IDENTITY, asMatrix(args?.[3]) ?? IDENTITY);
+        renderMode = 0;
         break;
       case OPS.paintFormXObjectEnd:
+      case OPS.endAnnotation:
         ({ ctm, renderMode } = stack.pop() ?? { ctm: IDENTITY, renderMode: 0 });
         break;
       case OPS.setTextRenderingMode:
@@ -147,12 +163,15 @@ export async function analysePage(page: PDFPageProxy): Promise<PageContent> {
       }
     }
   }
-  return {
+  const content = {
     visibleGlyphs,
     visibleText: visibleText.join(''),
     imageCoverage: Math.min(1, imageArea / pageArea),
     scanDpi,
   };
+  // A page that already has real text is read only when OCR is forced. Its text is drawn, so it
+  // reads best at the full resolution, whatever a photo on it was made at.
+  return hasRealText(content) ? { ...content, scanDpi: null } : content;
 }
 
 export const hasRealText = (content: PageContent): boolean =>

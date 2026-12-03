@@ -186,7 +186,11 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
     download.replaceChildren();
   };
 
-  const showTry = (done: Tried, pdf: Uint8Array) => {
+  /** Cancel hides when a try ends: keep keyboard focus nearby, on Try, or on the pages while Try can't be used. */
+  const focusNearCancel = () => (tryButton.disabled ? input : tryButton).focus();
+
+  /** Offer the finished try: its comparison and sample PDF. Returns the button that opens the comparison. */
+  const showTry = (done: Tried, pdf: Uint8Array): HTMLButtonElement => {
     tried = done;
     at = 0;
     const compare = document.createElement('button');
@@ -203,6 +207,7 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
     const note = document.createElement('span');
     note.textContent = 'Open it in your PDF reader to try search and copy-paste.';
     download.replaceChildren(compare, link, note);
+    return compare;
   };
 
   form.addEventListener(
@@ -237,10 +242,12 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
         const summary = summarize(result, { inputBytes: 0, elapsedMs: 0, workMs: 0, languages: [] });
         const view = await preview.openResult(result.pdf);
         if (run.signal.aborted) {
-          void view.close();
+          void view.close().catch(() => {});
           return;
         }
-        showTry({ pages, result: view, summary, images: new Map() }, result.pdf);
+        const compare = showTry({ pages, result: view, summary, images: new Map() }, result.pdf);
+        // Cancel is about to hide. Focus moves to Compare first, so closing the comparison returns there.
+        if (document.activeElement === cancelButton) compare.focus();
         const average = summary.averageConfidence;
         status.textContent =
           average === null ? 'Sample ready' : `Sample ready - average confidence ${Math.round(average)}%`;
@@ -256,6 +263,7 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
           sampleRun = null;
           running = false;
           bar.hidden = true;
+          if (document.activeElement === cancelButton) focusNearCancel();
           sync();
         }
       }
@@ -266,7 +274,7 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
   cancelButton.addEventListener(
     'click',
     () => {
-      tryButton.focus(); // Cancel hides; keep keyboard focus nearby
+      focusNearCancel();
       bar.hidden = true;
       sampleRun?.abort();
       status.classList.remove('error');
@@ -304,12 +312,21 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
     draw().then(
       (blob) => {
         if (tried !== current || !current) return; // that try was let go of meanwhile
-        const url = URL.createObjectURL(blob);
-        current.images.set(key, url);
+        // Coming back to a page while its first drawing was still running draws it again: keep the first.
+        let url = current.images.get(key);
+        if (!url) {
+          url = URL.createObjectURL(blob);
+          current.images.set(key, url);
+        }
         if (pairRun === run) img.src = url;
       },
       () => {}, // skipped (moved on) or not drawable: the empty page box stays
     );
+  };
+
+  const setNavigation = (k: number, count: number) => {
+    prevButton.disabled = k === 0;
+    nextButton.disabled = k === count - 1;
   };
 
   const showPair = (k: number) => {
@@ -331,8 +348,7 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
     originalImage.alt = `Page ${number} as scanned`;
     // Keyboard focus stays on Previous/Next until the end, then moves to the other one.
     const focused = document.activeElement;
-    prevButton.disabled = k === 0;
-    nextButton.disabled = k === pages.length - 1;
+    setNavigation(k, pages.length);
     if (focused === prevButton && prevButton.disabled) nextButton.focus();
     if (focused === nextButton && nextButton.disabled) prevButton.focus();
 
@@ -361,6 +377,9 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
 
   function openCompare() {
     if (!tried || dialog.open || !element.isConnected) return;
+    // Previous and Next as they will be before the dialog picks what to focus. Next has autofocus;
+    // disabled (a one-page try), it can't take focus, so the dialog gives it to Close.
+    setNavigation(at, tried.pages.length);
     dialog.showModal();
     showPair(at);
   }

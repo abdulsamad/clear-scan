@@ -1,4 +1,13 @@
-import { PDFDocument, PDFName, PDFNumber, StandardFonts } from 'pdf-lib';
+import {
+  concatTransformationMatrix,
+  drawObject,
+  PDFDocument,
+  PDFName,
+  PDFNumber,
+  popGraphicsState,
+  pushGraphicsState,
+  StandardFonts,
+} from 'pdf-lib';
 import { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { describe, expect, it } from 'vitest';
 import { analysePage, MIN_VISIBLE_GLYPHS, type PageContent, repeatsVisibleText } from '../src/classify';
@@ -101,6 +110,80 @@ describe('analysePage: the resolution of the scan (ADR 38)', () => {
   it('is per inch of the page as drawn, which /UserUnit enlarges', async () => {
     // 72 units of 2/72 inch each: the scan spans two inches.
     expect(await scanDpi('q 72 0 0 72 0 0 cm /Im0 Do Q', [[200, 200]], 2)).toBeCloseTo(100);
+  });
+
+  /** A grey image of `pixels` square, as an XObject in `doc`. */
+  const greyImage = (doc: PDFDocument, pixels: number) =>
+    doc.context.register(
+      doc.context.stream(new Uint8Array(pixels * pixels).fill(128), {
+        Type: 'XObject',
+        Subtype: 'Image',
+        Width: pixels,
+        Height: pixels,
+        ColorSpace: 'DeviceGray',
+        BitsPerComponent: 8,
+      }),
+    );
+
+  it('follows a form that scales the scan, as "fit to page" printing does', async () => {
+    // 400 pixels over two inches of the form, which is drawn at half size: one inch of the page.
+    const page = await pdfjsPage(async (doc) => {
+      const { context } = doc;
+      const form = context.stream('q 144 0 0 144 0 0 cm /Im0 Do Q', {
+        Type: 'XObject',
+        Subtype: 'Form',
+        BBox: [0, 0, 144, 144],
+        Matrix: [0.5, 0, 0, 0.5, 0, 0],
+        Resources: { XObject: { Im0: greyImage(doc, 400) } },
+      });
+      const pdfPage = doc.addPage([72, 72]);
+      pdfPage.node.set(PDFName.of('Contents'), context.register(context.stream('/F0 Do')));
+      pdfPage.node.set(PDFName.of('Resources'), context.obj({ XObject: { F0: context.register(form) } }));
+    });
+    const content = await analysePage(page);
+    expect(content.scanDpi).toBeCloseTo(400);
+    expect(content.imageCoverage).toBeCloseTo(1);
+  });
+
+  it("follows an annotation's appearance stretched over its rectangle", async () => {
+    // A 200 pixel image across a 100-unit appearance, fitted to the one-inch page.
+    const page = await pdfjsPage(async (doc) => {
+      const { context } = doc;
+      const appearance = context.stream('q 100 0 0 100 0 0 cm /Im0 Do Q', {
+        Type: 'XObject',
+        Subtype: 'Form',
+        BBox: [0, 0, 100, 100],
+        Resources: { XObject: { Im0: greyImage(doc, 200) } },
+      });
+      const stamp = context.obj({ Type: 'Annot', Subtype: 'Stamp', Rect: [0, 0, 72, 72], F: 4 });
+      stamp.set(PDFName.of('AP'), context.obj({ N: context.register(appearance) }));
+      doc.addPage([72, 72]).node.set(PDFName.of('Annots'), context.obj([context.register(stamp)]));
+    });
+    expect((await analysePage(page)).scanDpi).toBeCloseTo(200);
+  });
+
+  it.each([
+    ['a page of real text, where the image is a photo', true, null],
+    ['the same image on a page without text, where it is the scan', false, 100],
+  ])('is %s', async (_, withText, dpi) => {
+    // A 100 dpi image five inches square: a third of a letter page.
+    const page = await pdfjsPage(async (doc) => {
+      const pdfPage = doc.addPage([612, 792]);
+      const name = pdfPage.node.newXObject('Im', greyImage(doc, 500));
+      pdfPage.pushOperators(
+        pushGraphicsState(),
+        concatTransformationMatrix(360, 0, 0, 360, 126, 60),
+        drawObject(name),
+        popGraphicsState(),
+      );
+      if (withText) {
+        const font = await doc.embedFont(StandardFonts.Helvetica);
+        pdfPage.drawText(FIELD_VALUE, { x: 50, y: 700, size: 10, font });
+      }
+    });
+    const scan = (await analysePage(page)).scanDpi;
+    if (dpi === null) expect(scan).toBeNull();
+    else expect(scan).toBeCloseTo(dpi);
   });
 });
 
