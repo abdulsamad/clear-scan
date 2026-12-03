@@ -77,7 +77,9 @@
     0 4px 12px -4px color-mix(in srgb, var(--accent) 70%, transparent),
     inset 0 1px 0 rgb(255 255 255 / 0.25);
 }
-@media (hover: hover) {
+/* Hover only where there is a real hovering pointer: on touch screens a tap leaves :hover stuck on
+   (ADR 39). */
+@media (hover: hover) and (pointer: fine) {
   .btn:hover {
     background: color-mix(in srgb, var(--ink) 10%, transparent);
   }
@@ -103,9 +105,15 @@
   color: var(--ink-3);
   cursor: pointer;
   border-radius: 4px;
-  transition: color var(--dur-fast) var(--ease-out);
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    opacity var(--dur-press) var(--ease-out);
 }
-@media (hover: hover) {
+/* A text button dims while pressed, as text buttons do on phones: feedback without movement. */
+.link:active {
+  opacity: 0.6;
+}
+@media (hover: hover) and (pointer: fine) {
   .link:hover {
     color: var(--err);
   }
@@ -177,7 +185,13 @@
     transform: translateY(3px) scale(0.92);
   }
 }
-@media (hover: hover) {
+/* Pressed: the zone gives a little under the pointer before the file picker opens. A large surface,
+   so it gives less than a button's 0.97. */
+.drop:active {
+  transform: scale(0.99);
+  transition-duration: var(--dur-press);
+}
+@media (hover: hover) and (pointer: fine) {
   .drop:hover {
     border-color: color-mix(in srgb, var(--accent) 55%, transparent);
     background: color-mix(in srgb, var(--accent) 4%, transparent);
@@ -210,7 +224,7 @@
 .drop.over .drop-icon {
   transform: translateY(-3px);
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .drop:hover .drop-icon {
     transform: translateY(-2px);
   }
@@ -347,9 +361,10 @@ ul.jobs:empty {
 .job.error .job-icon .cross {
   display: block;
 }
+/* From 0.9, never from nothing: the check drawing its stroke is the movement (ADR 39). */
 @keyframes pop {
   from {
-    transform: scale(0.4);
+    transform: scale(0.9);
     opacity: 0;
   }
 }
@@ -401,7 +416,7 @@ ul.jobs:empty {
   animation: arrive var(--dur-enter) var(--ease-out) both;
 }
 .actions a.btn + a.btn {
-  animation-delay: 50ms;
+  animation-delay: var(--stagger);
 }
 @keyframes arrive {
   from {
@@ -428,6 +443,31 @@ ul.jobs:empty {
 ::view-transition-old(root),
 ::view-transition-new(root) {
   block-size: 100%;
+}
+/* Removing a card is a transition of the whole list (main.ts, moveCards): the card fades out, a
+   little quicker than things arrive, and the cards below glide up into its place instead of jumping.
+   Cards are named only while that runs, so a card's own transition still captures it as its root,
+   and their parts' names are off meanwhile, so each card moves as one picture. (view-transition-scope
+   on the card would keep its own name out of the list's transition too.) */
+ul.jobs[data-moving] > .job {
+  view-transition-name: match-element;
+  view-transition-class: job;
+}
+ul.jobs[data-moving] > .job :is(.job-icon, .job-body > *) {
+  view-transition-name: none;
+}
+/* The footer, outside the list, moves up at once: the cards gliding up pass over it, not under. */
+main:has(> ul.jobs[data-moving]) {
+  z-index: 2;
+}
+::view-transition-old(.job):only-child {
+  animation: leave var(--dur-fast) var(--ease-out) both;
+}
+@keyframes leave {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
 }
 
 /* ---- Progress (native <progress>, fully custom styled) ----------------- */
@@ -534,6 +574,7 @@ footer {
   .drop.over,
   .drop.over .drop-icon,
   .drop:hover .drop-icon,
+  .drop:active,
   .btn:active {
     transform: none;
   }
@@ -572,7 +613,7 @@ footer {
   color: var(--accent);
   font-weight: 500;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .link.accent:hover {
     color: var(--accent-2);
   }
@@ -717,7 +758,7 @@ footer {
   opacity: 0.45;
   cursor: default;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .lang:hover:not(:has(input:disabled)) {
     background: color-mix(in srgb, var(--ink) 6%, transparent);
   }
@@ -775,6 +816,15 @@ footer {
   justify-content: flex-end;
   margin-top: 16px;
 }
+/* "Convert all files" arrives as the download buttons do, with the cards cascading in below it. */
+.batch .btn {
+  animation: arrive var(--dur-enter) var(--ease-out) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .batch .btn {
+    animation-name: fade-in;
+  }
+}
 .batch + ul.jobs {
   margin-top: 10px;
 }
@@ -813,11 +863,21 @@ footer {
 .range-input:user-invalid {
   border-color: var(--err);
 }
+/* On touch screens a text field under 16px makes iOS Safari zoom the page in when it takes focus, and
+   it stays zoomed after. */
+@media (pointer: coarse) {
+  .range-input,
+  .search {
+    font-size: 16px;
+  }
+}
 .range-hint {
   margin: 6px 0 0;
   font-size: 13px;
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
+  /* Turns red together with the field's border. */
+  transition: color var(--dur-fast) var(--ease-out);
 }
 /* What is wrong shows as an error only once the visitor has left the field, not mid-typing. */
 .range:has(.range-input:user-invalid) .range-hint {
@@ -843,6 +903,11 @@ footer {
 }
 .sample-status.error {
   color: var(--err);
+}
+/* A try's progress, as a conversion shows it (the card's own bar stays hidden while it waits). */
+.job.ready progress.sample-progress {
+  display: block;
+  margin-top: 10px;
 }
 .sample-download {
   display: flex;
@@ -944,8 +1009,14 @@ footer {
   height: 100%;
   object-fit: contain;
 }
-.compare-image:not([src]) {
+/* A page still being drawn shows its empty box; once drawn it fades in rather than popping (the
+   fade is the transition on .compare-image below). A page drawn before swaps in at once, as arrow
+   keys expect: review.ts moves its src straight from one page to the other, never through none.
+   Emptying is instant, so each arrival fades from nothing. */
+.compare-page .compare-image:not([src]) {
   visibility: hidden;
+  opacity: 0;
+  transition: none;
 }
 .compare-foot {
   display: flex;
@@ -969,6 +1040,27 @@ footer {
   }
   .compare-pages {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Full screen on a phone, so it rises from the bottom edge as a sheet does there and goes back down
+   (quicker), rather than growing from the middle with its edges showing. Reduced motion keeps the
+   .sheet fade. */
+@media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
+  .sheet.compare {
+    opacity: 1;
+    transform: translateY(100%);
+    transition-duration: var(--dur-base);
+    transition-timing-function: var(--ease-drawer);
+  }
+  .sheet.compare[open]:not([data-closing]) {
+    transform: none;
+    transition-duration: var(--dur-enter);
+  }
+  @starting-style {
+    .sheet.compare[open]:not([data-closing]) {
+      opacity: 1;
+      transform: translateY(100%);
+    }
   }
 }
 

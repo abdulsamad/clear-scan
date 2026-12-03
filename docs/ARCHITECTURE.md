@@ -347,3 +347,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [36](adr/0036-page-ranges-and-compare.md)   | Pages to try typed as ranges; results compared side by side            |
 | [37](adr/0037-exact-quarter-turns.md)       | Text layers drawn with exact quarter turns; pdf.js keeps lines whole   |
 | [38](adr/0038-scan-resolution.md)           | Scans read at their own resolution, not always 300 dpi                 |
+| [39](adr/0039-motion-rules.md)              | Motion rules: purposeful, fast, transform and opacity, reduced = fades |

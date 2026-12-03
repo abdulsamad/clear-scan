@@ -183,7 +183,7 @@ and the conversion waits until its copies are released.
 | A runtime dependency version                                 | Confirm the `/lib/` URL changes, run `node scripts/notices.ts`. For tesseract.js, check whether the upstream fix landed and the patch can go (ADR 11).    |
 | The usage event                                              | Update `parseEvent` and its types, `test/usage-event.test.ts`, `e2e/usage.spec.ts`, ADR 13 and the README privacy note together.                          |
 | The CSP or any network access                                | Needs an ADR. `e2e/languages.spec.ts` asserts other hosts are blocked.                                                                                    |
-| UI                                                           | Use tokens from `tokens.css` only. Check light and dark mode, phone width, keyboard use and `prefers-reduced-motion`.                                     |
+| UI                                                           | Use tokens from `tokens.css` only; motion follows ADR 39. Check light and dark mode, phone width, keyboard use and `prefers-reduced-motion`.              |
 | Product name, tagline or links                               | Edit `brand.json`, then follow `docs/RENAMING.md` (`pnpm brand:assets`, `pnpm readme:screenshots`).                                                       |
 | Architecture, a module's responsibility or a measured number | Update `docs/ARCHITECTURE.md` (and this file if the map or rules change).                                                                                 |
 

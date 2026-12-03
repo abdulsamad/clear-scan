@@ -182,6 +182,28 @@ function reshape(job: Job, update: () => void): void {
   transition.ready.catch(() => {}); // skipped (e.g. a newer change on the same card): nothing to do
 }
 
+/** The list's own transition while one runs (moveCards); its cards are named only for that. */
+let listTransition: ViewTransition | null = null;
+
+/**
+ * Apply a change that takes a card out of the list. Where supported, the card fades out and the
+ * cards below glide up into its place; elsewhere the change is simply applied. Scoped to the list,
+ * so the rest of the page stays interactive.
+ */
+function moveCards(update: () => void): void {
+  if (!scopedTransitions) return update();
+  jobsList.toggleAttribute('data-moving', true); // names the cards (components.css)
+  const transition = (jobsList as unknown as ScopedTransitions).startViewTransition(update);
+  listTransition = transition;
+  transition.ready.catch(() => {}); // skipped (e.g. the list emptied): the update still ran
+  const done = () => {
+    if (listTransition !== transition) return; // a newer one took over and clears up after itself
+    listTransition = null;
+    jobsList.removeAttribute('data-moving');
+  };
+  transition.finished.then(done, done);
+}
+
 function setState(job: Job, state: 'done' | 'error' | 'cancelled', text: string): void {
   job.el.classList.remove('ready', 'done', 'error', 'cancelled');
   job.el.classList.add(state);
@@ -372,16 +394,19 @@ function convert(jobs: Job[]): void {
 
 function removeJob(job: Job): void {
   ready.delete(job);
-  if (previewing?.job === job) closePreview();
+  updateBatch();
   // The focused Remove button goes with the card: move focus to a neighbouring card (not one of its
   // buttons, which a repeated Enter would press), or to the file picker.
   const hadFocus = job.el.contains(document.activeElement);
   const neighbour = (job.el.nextElementSibling ?? job.el.previousElementSibling) as HTMLElement | null;
-  job.el.remove();
-  updateBatch();
-  if (!hadFocus) return;
-  if (neighbour) neighbour.tabIndex = -1;
-  (neighbour ?? fileInput).focus();
+  // The card leaves whole: its preview closes in the same update, so it doesn't shrink first.
+  moveCards(() => {
+    if (previewing?.job === job) closePreview();
+    job.el.remove();
+    if (!hadFocus) return;
+    if (neighbour) neighbour.tabIndex = -1;
+    (neighbour ?? fileInput).focus();
+  });
 }
 
 /** "Convert all files" appears while two or more files are waiting. */

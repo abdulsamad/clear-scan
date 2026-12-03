@@ -71,11 +71,13 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
   const tryButton = q<HTMLButtonElement>('.try');
   const cancelButton = q<HTMLButtonElement>('.try-cancel');
   const status = q<HTMLElement>('.sample-status');
+  const bar = q<HTMLProgressElement>('.sample-progress');
   const download = q<HTMLElement>('.sample-download');
   const dialog = q<HTMLDialogElement>('.compare');
   const title = q<HTMLElement>('.compare-title');
   const position = q<HTMLElement>('.compare-position');
   const score = q<HTMLElement>('.compare-score');
+  const pagesBox = q<HTMLElement>('.compare-pages');
   const [originalImage, resultImage] = element.querySelectorAll<HTMLImageElement>('.compare-image');
   const [originalBox, resultBox] = element.querySelectorAll<HTMLElement>('.compare-page');
   const textLayer = q<HTMLElement>('.textLayer');
@@ -162,6 +164,12 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
       }
     };
   };
+  /** The bar beside that text: how much is downloaded or read; full while the sample is built. */
+  const showProgress = ({ stage, done, total }: OcrProgress) => {
+    if ((stage === 'downloading' || stage === 'recognizing') && total) bar.value = done / total;
+    else if (stage === 'assembling' || stage === 'saving') bar.value = 1;
+    else bar.removeAttribute('value'); // working, amount unknown
+  };
 
   /** Let go of the last try's result: its comparison, page images and sample PDF. */
   const forgetTry = () => {
@@ -210,6 +218,8 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
       sync();
       status.classList.remove('error');
       status.textContent = 'Getting ready';
+      bar.removeAttribute('value');
+      bar.hidden = false;
       const describe = progressText();
       try {
         const pdf = await preview.extractPages(pages);
@@ -217,7 +227,9 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
         const result = await runSample(
           pdf,
           (progress) => {
-            if (!run.signal.aborted) status.textContent = describe(progress);
+            if (run.signal.aborted) return;
+            status.textContent = describe(progress);
+            showProgress(progress);
           },
           run.signal,
         );
@@ -243,6 +255,7 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
         if (sampleRun === run) {
           sampleRun = null;
           running = false;
+          bar.hidden = true;
           sync();
         }
       }
@@ -254,6 +267,7 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
     'click',
     () => {
       tryButton.focus(); // Cancel hides; keep keyboard focus nearby
+      bar.hidden = true;
       sampleRun?.abort();
       status.classList.remove('error');
       status.textContent = 'Try cancelled';
@@ -274,7 +288,11 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
   const resized = new ResizeObserver(scaleText);
   resized.observe(resultBox);
 
-  /** Show `img` the page `draw` makes, drawn once per try and kept until the try is let go of. */
+  /**
+   * Show `img` the page `draw` makes, drawn once per try and kept until the try is let go of. A page
+   * drawn before replaces the one shown at once; otherwise the box is emptied until the page is
+   * drawn, and then fades in (components.css).
+   */
   const drawInto = (img: HTMLImageElement, key: string, draw: () => Promise<Blob>, run: AbortController) => {
     const current = tried;
     const cached = current?.images.get(key);
@@ -282,6 +300,7 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
       img.src = cached;
       return;
     }
+    img.removeAttribute('src');
     draw().then(
       (blob) => {
         if (tried !== current || !current) return; // that try was let go of meanwhile
@@ -317,8 +336,7 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
     if (focused === prevButton && prevButton.disabled) nextButton.focus();
     if (focused === nextButton && nextButton.disabled) prevButton.focus();
 
-    originalImage.removeAttribute('src');
-    resultImage.removeAttribute('src');
+    pagesBox.scrollTop = 0; // another page starts at its top, as in a PDF reader
     textLayer.classList.remove('selecting');
     void result.renderTextLayer(k, textLayer, run.signal).then(
       (size) => {
