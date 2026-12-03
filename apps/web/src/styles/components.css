@@ -292,10 +292,16 @@ ul.jobs {
   display: grid;
   gap: 10px;
 }
-ul.jobs:empty {
+/* Only "Convert all files" (hidden) until a file is added. */
+ul.jobs:not(:has(> .job)) {
   display: none;
 }
+/* Scrolled to just under the top of the window when added (main.ts, showArrivals). */
+ul.jobs > li {
+  scroll-margin-block-start: 24px;
+}
 .job {
+  position: relative;
   display: grid;
   grid-template-columns: 40px 1fr;
   gap: 14px;
@@ -311,6 +317,30 @@ ul.jobs:empty {
     opacity: 0;
     transform: translateY(8px) scale(0.98);
     filter: blur(4px);
+  }
+}
+/* A new card glows once it is on screen (main.ts, showArrivals; ADR 41): a ring in the accent colour
+   that fades in, holds and fades out. Opacity only, so it stays under reduced motion; a border, not
+   only a shadow, so forced colours keep it. */
+.job.fresh::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 2px solid var(--accent);
+  border-radius: inherit;
+  box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 35%, transparent);
+  pointer-events: none;
+  animation: glow var(--dur-glow) var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * var(--stagger));
+}
+@keyframes glow {
+  from,
+  to {
+    opacity: 0;
+  }
+  15%,
+  55% {
+    opacity: 1;
   }
 }
 .job-icon {
@@ -811,10 +841,10 @@ footer {
 }
 
 /* ---- Before converting: ready cards, pages to try, comparing them (review.ts) ------------------ */
+/* An item of the list, just above the first waiting file (main.ts, updateBatch; ADR 41). */
 .batch {
   display: flex;
   justify-content: flex-end;
-  margin-top: 16px;
 }
 /* "Convert all files" arrives as the download buttons do, with the cards cascading in below it. */
 .batch .btn {
@@ -824,9 +854,6 @@ footer {
   .batch .btn {
     animation-name: fade-in;
   }
-}
-.batch + ul.jobs {
-  margin-top: 10px;
 }
 .job.ready progress {
   display: none;

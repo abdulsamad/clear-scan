@@ -349,3 +349,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [38](adr/0038-scan-resolution.md)           | Scans read at their own resolution, not always 300 dpi                 |
 | [39](adr/0039-motion-rules.md)              | Motion rules: purposeful, fast, transform and opacity, reduced = fades |
 | [40](adr/0040-noise-rows-kept.md)           | Rows of small specks kept, not dropped as noise: Arabic lines stay     |
+| [41](adr/0041-show-where-files-went.md)     | Added files scrolled into view and glow once; Convert all beside them  |
