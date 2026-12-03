@@ -41,7 +41,7 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/xref.ts           pdf-lib load that resolves objects defined twice through the xref, as pdf.js does (ADR 19)
   src/encryption.ts     owner-password PDFs: decrypted on opening, encrypted again on saving (ADR 35; crypto.ts)
   src/pages.ts          the one page list: pdf.js's pages matched to pdf-lib's by object (ADR 20)
-  src/preview.ts        openPreview(): page count, page images, sample pages to try (ADR 14)
+  src/preview.ts        openPreview(): page count, page images and text, sample pages to try (ADR 14, 42)
   src/sample.ts         cuts chosen pages into a new PDF (pdf-lib copyPages)
   src/render.ts         pdf.js page -> RGB image at the scan's resolution or 300 dpi (ADR 38)
   src/engine/tesseract.ts  everything Tesseract-specific (workers, PSM, deskew, turned pages, recognise)
@@ -195,7 +195,7 @@ Before converting, a dropped file waits on a review card (ADR 14). `openPreview`
 (`open.ts`) and cuts the pages the visitor types as ranges into a small PDF that the unchanged `ocrPdf`
 reads with `resume: false` (each copied page keeps only the images it draws). Nothing is drawn until a
 try has finished; `openResult` then opens the searchable sample with pdf.js, and each tried page is shown
-as scanned beside the sample's page with pdf.js's selectable text layer (ADR 36).
+as scanned beside the sample's page, both with pdf.js's selectable text layer (ADR 36, 42).
 Only one preview is open at a time; starting a conversion closes it, and the conversion waits until its
 copies of the file are released.
 
@@ -350,3 +350,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [39](adr/0039-motion-rules.md)              | Motion rules: purposeful, fast, transform and opacity, reduced = fades |
 | [40](adr/0040-noise-rows-kept.md)           | Rows of small specks kept, not dropped as noise: Arabic lines stay     |
 | [41](adr/0041-show-where-files-went.md)     | Added files scrolled into view and glow once; Convert all beside them  |
+| [42](adr/0042-original-text-selectable.md)  | The original in the comparison is as selectable as the file itself     |

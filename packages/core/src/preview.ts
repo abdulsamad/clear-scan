@@ -1,6 +1,6 @@
-// Looking at a PDF before converting it: page count, page images, a few pages cut out to try OCR
-// on, and the searchable PDF that trying them made, to show beside the original. Opens the file the
-// same way the pipeline does (open.ts), so what people see is what gets read.
+// Looking at a PDF before converting it: page count, page images and text, a few pages cut out to
+// try OCR on, and the searchable PDF that trying them made, to show beside the original. Opens the
+// file the same way the pipeline does (open.ts), so what people see is what gets read.
 
 import type { PDFPage } from 'pdf-lib';
 import { type PDFDocumentProxy, TextLayer } from 'pdfjs-dist';
@@ -10,7 +10,8 @@ import type { OcrAssets } from './pipeline';
 import { type CanvasFactory, renderPreview } from './render';
 import { extractPages } from './sample';
 
-export interface PageImages {
+/** A PDF's pages as images and as text, the way the original and a try's result are both shown. */
+export interface PageViews {
   readonly pageCount: number;
   /**
    * A JPEG of page `index` (0-based), `pixelWidth` pixels wide. Pages are drawn one at a time, in the
@@ -18,9 +19,17 @@ export interface PageImages {
    * aborts before its turn is skipped.
    */
   renderPage(index: number, pixelWidth: number, signal?: AbortSignal): Promise<Blob>;
+  /**
+   * Fill `container` with page `index`'s text as pdf.js's viewer shows it: transparent text over
+   * each word, to select, copy and find. The layer is sized in CSS: one PDF point is
+   * `--total-scale-factor` CSS pixels, so set that to (the page's shown width / `width`). Resolves
+   * with the page's size in points, as shown (turned by its /Rotate). A page without text leaves
+   * `container` empty.
+   */
+  renderTextLayer(index: number, container: HTMLElement, signal?: AbortSignal): Promise<PageSize>;
 }
 
-export interface PdfPreview extends PageImages {
+export interface PdfPreview extends PageViews {
   /** A new PDF holding only these pages (0-based), to try OCR on with `ocrPdf`. */
   extractPages(indices: readonly number[]): Promise<Uint8Array>;
   /**
@@ -32,14 +41,7 @@ export interface PdfPreview extends PageImages {
   close(): Promise<void>;
 }
 
-export interface SampleResult extends PageImages {
-  /**
-   * Fill `container` with page `index`'s text as pdf.js's viewer shows it: transparent text over
-   * each word, to select, copy and find. The layer is sized in CSS: one PDF point is
-   * `--total-scale-factor` CSS pixels, so set that to (the page's shown width / `width`). Resolves
-   * with the page's size in points, as shown (turned by its /Rotate).
-   */
-  renderTextLayer(index: number, container: HTMLElement, signal?: AbortSignal): Promise<PageSize>;
+export interface SampleResult extends PageViews {
   close(): Promise<void>;
 }
 
@@ -99,7 +101,7 @@ export async function openPreview(bytes: Uint8Array, options: PreviewOptions): P
   const results = new Set<() => Promise<void>>();
   // Drawing happens on the main thread; one page at a time keeps the page responsive.
   let turn: Promise<unknown> = Promise.resolve();
-  const images = (source: PDFDocumentProxy, isClosed: () => boolean): PageImages['renderPage'] => {
+  const images = (source: PDFDocumentProxy, isClosed: () => boolean): PageViews['renderPage'] => {
     return (index, pixelWidth, signal) => {
       const draw = async () => {
         if (isClosed() || signal?.aborted) throw abortError();
@@ -114,6 +116,10 @@ export async function openPreview(bytes: Uint8Array, options: PreviewOptions): P
   return {
     pageCount: pages.length,
     renderPage: images(doc, () => closed),
+    // The original's own text, as a reader shows it: often an old OCR layer, which is what a try is
+    // compared against (ADR 42).
+    renderTextLayer: (index, container, signal) =>
+      closed ? Promise.reject(abortError()) : textLayer(doc, index, container, signal),
     extractPages(indices) {
       if (closed) return Promise.reject(abortError());
       return extractPages(editable, pages, indices);
@@ -156,6 +162,7 @@ export async function openPreview(bytes: Uint8Array, options: PreviewOptions): P
       closed = true;
       await Promise.all([...results].map((close) => close()));
       await loadingTask.destroy();
+      TextLayer.cleanup(); // the original's text layers measure with the same canvases
     },
   };
 }

@@ -322,11 +322,15 @@
             <button class="btn compare-close" type="button">Close</button>
           </div>
           <div class="compare-pages">
-            <figure class="compare-pane">
+            <!-- Each side as selectable as that PDF is: the original's own text, often an old OCR layer, or none (ADR 42). -->
+            <figure class="compare-pane original">
               <figcaption>Original</figcaption>
-              <div class="compare-page"><img class="compare-image original" alt="" /></div>
+              <div class="compare-page">
+                <img class="compare-image" alt="" />
+                <div class="textLayer"></div>
+              </div>
             </figure>
-            <figure class="compare-pane">
+            <figure class="compare-pane result">
               <figcaption>Searchable - select, copy or find its text</figcaption>
               <div class="compare-page">
                 <img class="compare-image" alt="" />
