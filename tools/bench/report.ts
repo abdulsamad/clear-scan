@@ -119,6 +119,21 @@ To accept an intended change, refresh both baselines and commit them with the ch
 
   Check that \`platform\` in the copied file is \`linux\` and that only the categories you expected moved.
 
+The full set is gated the same way: every night in CI (\`.github/workflows/nightly.yml\`) against
+\`tools/bench/baseline-full-linux.json\`, and on macOS against \`tools/bench/baseline-full-darwin.json\`.
+When a change moves the scores, refresh these too:
+
+- **macOS** - run \`BENCH_UPDATE_BASELINE=1 pnpm bench:full\` (about 20 minutes) and commit
+  \`tools/bench/baseline-full-darwin.json\`.
+- **Linux (CI)** - run the nightly on the branch by hand. It uploads its scores as the \`benchmark-full\`
+  artifact even when the gate fails:
+
+  \`\`\`bash
+  gh workflow run nightly.yml --ref <branch>
+  gh run download <run-id> -n benchmark-full -D .cache/benchmark-full
+  cp .cache/benchmark-full/tools/bench/results/full-latest.json tools/bench/baseline-full-linux.json
+  \`\`\`
+
 ## Run it yourself
 
 \`\`\`bash
