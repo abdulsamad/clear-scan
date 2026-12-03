@@ -2,7 +2,26 @@ import { type PDFDocument, PDFName, PDFNumber, PDFStream } from 'pdf-lib';
 import { AnnotationMode, type PDFDocumentProxy } from 'pdfjs-dist';
 import type { PixelImage } from './skew';
 
+/** Resolution pages are read at, unless their scan is coarser (see readingDpi). */
 export const TARGET_DPI = 300;
+/** A scan coarser than this is read enlarged by a whole factor: its letters are too small to read as they are. */
+const MIN_READING_DPI = 150;
+/** An image this coarse, stretched over the page, is a background or a thumbnail, not a scan. */
+const MAX_BACKGROUND_DPI = 72;
+
+/**
+ * The resolution to read a page at (ADR 38). A scanned page is read at its scan's own resolution,
+ * pixel for pixel: drawing a 200 dpi scan at 300 dpi makes pdf.js enlarge it, smoothed or blocky
+ * depending on the screen it runs on, and either way Tesseract reads it worse (benchmark CER 0.74%
+ * at 200 dpi against 2.88% blocky and 12.7% smoothed at 300). A scan coarser than 150 dpi is enlarged
+ * by the smallest whole factor that reaches it (75 dpi read at 150, 100 at 200). Other pages, and
+ * scans of 300 dpi or finer, are read at 300 dpi.
+ */
+export function readingDpi(scanDpi: number | null): number {
+  if (scanDpi === null || scanDpi >= TARGET_DPI || scanDpi <= MAX_BACKGROUND_DPI) return TARGET_DPI;
+  return scanDpi * Math.ceil(MIN_READING_DPI / scanDpi);
+}
+
 /**
  * What is read from a page (drawn for OCR, and counted by classify): its content and annotations, but
  * not its form fields (ADR 26). The fields stay in the output, still fillable: text read from their
@@ -81,17 +100,21 @@ export interface RenderedPage {
    * back ("File could not be read!"), which Tesseract.js would do before posting it to its worker.
    */
   image: ArrayBuffer;
+  /** The resolution it was drawn at, rounded: `dpi` unless a cap below lowered it. */
   dpi: number;
 }
 
+/** Draw a page for reading at `dpi` (see readingDpi), or lower if the page is too big for that. */
 export async function renderPage(
   doc: PDFDocumentProxy,
   pageNumber: number,
   createCanvas: CanvasFactory,
+  dpi = TARGET_DPI,
 ): Promise<RenderedPage> {
   const page = await doc.getPage(pageNumber);
   const base = page.getViewport({ scale: 1 });
-  let scale = TARGET_DPI / 72;
+  // Not rounded: a scan's pixels then land on the canvas's one for one.
+  let scale = dpi / 72;
   const pixels = base.width * base.height * scale * scale;
   if (pixels > MAX_PIXELS) scale *= Math.sqrt(MAX_PIXELS / pixels);
   // Half a pixel to spare: the canvas side is the viewport's rounded up, and the product can land a

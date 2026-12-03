@@ -10,9 +10,10 @@ import type { PageResult } from './pipeline';
 // are read again straightened by a measured tilt (ADR 16). 4: form fields are not read (ADR 26).
 // 5: sideways and upside-down pages are read turned (ADR 7) - pages carry `rotation`. 6: pages whose
 // OCR repeats their visible text are kept as is (ADR 29). 7: right-to-left words in visual order (ADR 30).
-// 8: Japanese and Traditional Chinese are read with their vertical models too (ADR 31).
+// 8: Japanese and Traditional Chinese are read with their vertical models too (ADR 31). 9: scans are
+// read at their own resolution, not always 300 dpi (ADR 38).
 /** Bump when a change to the pipeline would make previously saved page results differ. */
-export const PIPELINE_VERSION = 8;
+export const PIPELINE_VERSION = 9;
 /** Saved results nobody came back for are deleted after this long. */
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 /** Brand-neutral database name, so a rename never orphans saved work. */

@@ -106,7 +106,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `engine/tesseract.ts`        | Everything Tesseract-specific: core build choice, workers, PSM 3, deskew, turned pages, recognise (ADR 1, 7)                  |
 | `engine/layer.ts`            | Tesseract's layer with right-to-left words in visual order, as other PDFs write them (ADR 30)                                 |
 | `skew.ts`                    | A page's tilt measured from its pixels (Leptonica's method), for tilts Tesseract misses (ADR 16)                              |
-| `render.ts`                  | pdf.js page -> RGB image at 300 dpi (form fields left out); turning and halving that image; yields ~15 ms                     |
+| `render.ts`                  | pdf.js page -> RGB image at the scan's resolution or 300 dpi (ADR 38, form fields left out); turning, halving; yields ~15 ms  |
 | `classify.ts`                | Does the page already have real text? (>= 50 visible glyphs, < 50% images; or OCR repeats it, ADR 12, 29)                     |
 | `strip/`                     | Content-stream tokenizer that removes old hidden text (mode 3, mode 7, under a full-page image), in forms and annotations too |
 | `graft.ts`                   | Places a text layer on a page: crop boxes, `/Rotate` 0/90/180/270 as exact turns, deskewed layers (ADR 6, 37)                 |
@@ -135,8 +135,8 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
    Open the PDF with pdf-lib (editable copy) and pdf.js (render copy). Load any saved `PageResult`s for
    this job key (file SHA-256 + model hashes + options + `PIPELINE_VERSION`).
 2. **Recognition:** N Tesseract workers (`cores - 1`, max 8) pull pending pages. Born-digital pages are
-   kept as is; others are rendered at 300 dpi and recognised with Tesseract's own text-only PDF
-   renderer (PSM 3, ADR 10). Each result is saved to IndexedDB immediately.
+   kept as is; others are rendered at their scan's resolution or 300 dpi (ADR 38) and recognised with
+   Tesseract's own text-only PDF renderer (PSM 3, ADR 10). Each result is saved to IndexedDB immediately.
 3. **Assembly:** strip old invisible text, graft each new layer, share fonts, drop unreachable objects,
    save, then check cancellation once more.
 

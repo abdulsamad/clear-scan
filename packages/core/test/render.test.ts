@@ -1,7 +1,13 @@
 import { PDFDocument } from 'pdf-lib';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { allowImageBitmaps, type CanvasFactory, READ_ANNOTATIONS, renderPage } from '../src/render';
+import {
+  allowImageBitmaps,
+  type CanvasFactory,
+  READ_ANNOTATIONS,
+  readingDpi,
+  renderPage,
+} from '../src/render';
 
 async function docWithImage(width: number, height: number): Promise<PDFDocument> {
   const doc = await PDFDocument.create();
@@ -96,6 +102,12 @@ describe('renderPage', () => {
     expect(await imageSize(image)).toEqual([Math.ceil(612 * (300 / 72)), Math.ceil(792 * (300 / 72))]);
   });
 
+  it('renders at the resolution it is given, not rounded, so scan pixels land one for one (ADR 38)', async () => {
+    const { image, dpi } = await renderPage(pdfWithPage(612, 792), 1, blankCanvas, 205.5);
+    expect(dpi).toBe(206);
+    expect(await imageSize(image)).toEqual([Math.ceil(612 * (205.5 / 72)), Math.ceil(792 * (205.5 / 72))]);
+  });
+
   it('draws the page for reading without its form fields (ADR 26)', async () => {
     const render = vi.fn(() => ({ promise: Promise.resolve() }));
     const doc = {
@@ -125,6 +137,24 @@ describe('renderPage', () => {
     expect(Math.max(pixelWidth, pixelHeight)).toBeLessThanOrEqual(32767);
     expect(Math.max(pixelWidth, pixelHeight)).toBeGreaterThan(32700);
     expect(dpi).toBe(Math.round((Math.max(pixelWidth, pixelHeight) * 72) / Math.max(width, height)));
+  });
+});
+
+describe('readingDpi (ADR 38)', () => {
+  it.each([
+    ['a page with no scan', null, 300],
+    ['a 600 dpi scan', 600, 300],
+    ['a 300 dpi scan', 300, 300],
+    ['a 205.5 dpi scan, at its own resolution', 205.5, 205.5],
+    ['a 150 dpi scan', 150, 150],
+    ['a 140 dpi scan, doubled', 140, 280],
+    ['a 100 dpi scan, doubled', 100, 200],
+    ['a 75 dpi scan, doubled', 75, 150],
+    ['a 73 dpi scan, trebled', 73, 219],
+    ['a 72 dpi image stretched over the page, a background', 72, 300],
+    ['a 40 dpi background', 40, 300],
+  ])('reads %s at the right resolution', (_, scanDpi, dpi) => {
+    expect(readingDpi(scanDpi)).toBe(dpi);
   });
 });
 

@@ -43,7 +43,7 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/pages.ts          the one page list: pdf.js's pages matched to pdf-lib's by object (ADR 20)
   src/preview.ts        openPreview(): page count, page images, sample pages to try (ADR 14)
   src/sample.ts         cuts chosen pages into a new PDF (pdf-lib copyPages)
-  src/render.ts         pdf.js page -> RGB image at 300 dpi (injected canvas factory)
+  src/render.ts         pdf.js page -> RGB image at the scan's resolution or 300 dpi (ADR 38)
   src/engine/tesseract.ts  everything Tesseract-specific (workers, PSM, deskew, turned pages, recognise)
   src/engine/layer.ts   Tesseract's layer with right-to-left words in visual order (ADR 30)
   src/skew.ts           measures a page's tilt from its pixels, for tilts Tesseract misses (ADR 16)
@@ -99,7 +99,7 @@ sequenceDiagram
   P->>W: start N workers with model bytes (PSM 3)
   loop each worker pulls the next page
     P->>J: operator list - real text already? then keep page as is
-    P->>J: render page at 300 dpi
+    P->>J: render page at its scan's resolution, or 300 dpi
     J-->>P: pixels
     P->>W: recognise (RGB image, dpi)
     W-->>P: text + text-only PDF layer + confidence + skew
@@ -129,7 +129,8 @@ Key details:
   banded RGBA-to-RGB conversion yield to the browser between ~15 ms chunks (via `MessageChannel`, which
   hidden tabs do not throttle), keeping input responsive during a run. Images are passed to Tesseract as
   PPM (plain RGB): no alpha channel, no PNG encoding cost. They are passed as bytes, not a Blob: WebKit
-  cannot read back the Blob of a large page (A1 and up, ~150 MB), ADR 8. A page too big for 300 dpi is
+  cannot read back the Blob of a large page (A1 and up, ~150 MB), ADR 8. A scan is drawn at its own
+  resolution, pixel for pixel, and other pages at 300 dpi (ADR 38). A page too big for that is
   rendered at a lower resolution (only that page, with its real dpi passed to Tesseract): at most 50
   million pixels, and at most 32767 pixels a side, the largest image Tesseract accepts (a long receipt or
   strip).
@@ -345,3 +346,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [35](adr/0035-owner-password-files.md)      | Owner-password PDFs convert, and stay protected the same way           |
 | [36](adr/0036-page-ranges-and-compare.md)   | Pages to try typed as ranges; results compared side by side            |
 | [37](adr/0037-exact-quarter-turns.md)       | Text layers drawn with exact quarter turns; pdf.js keeps lines whole   |
+| [38](adr/0038-scan-resolution.md)           | Scans read at their own resolution, not always 300 dpi                 |

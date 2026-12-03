@@ -1,24 +1,24 @@
 # Accuracy benchmark
 
 ClearScan is measured on a fixed, public corpus of scanned pages with known correct text.
-Lower is better. Numbers below are from the full run on 2026-11-29.
+Lower is better. Numbers below are from the full run on 2026-12-03.
 
-| Category          | What it tests                                            | Pages | OCR CER    | OCR WER | Copy-paste CER | Native Tesseract CER |
-| ----------------- | -------------------------------------------------------- | ----- | ---------- | ------- | -------------- | -------------------- |
-| `clean`           | Clean 300 dpi, lossless                                  | 40    | **0.04%**  | 0.32%   | 0.04%          | 0.04%                |
-| `scan-200`        | Typical office scan: 200 dpi JPEG, light noise           | 40    | **2.16%**  | 8.92%   | 2.14%          | 2.11%                |
-| `lowres-150`      | Low resolution: 150 dpi, slight blur, JPEG q75           | 40    | **4.16%**  | 15.63%  | 4.11%          | 4.02%                |
-| `noisy`           | Heavy noise: 2% salt-and-pepper, blur                    | 40    | **11.53%** | 37.80%  | 11.38%         | 12.32%               |
-| `skewed`          | Crooked scan: up to 3 degrees of skew                    | 40    | **2.32%**  | 8.95%   | 2.31%          | 13.99%               |
-| `small-print`     | Small print: 8 pt text at 200 dpi                        | 40    | **1.71%**  | 8.04%   | 1.70%          | 1.65%                |
-| `two-column`      | Two-column layout (reading order)                        | 40    | **2.51%**  | 10.51%  | 2.51%          | 2.53%                |
-| `rotated`         | Pages stored with /Rotate 90/180/270                     | 40    | **2.05%**  | 8.51%   | 2.05%          | 2.05%                |
-| `french`          | French text (Hugo), 200 dpi scan                         | 12    | **1.64%**  | 7.63%   | 1.62%          | 1.87%                |
-| `german`          | German text (Kafka), 200 dpi scan                        | 12    | **1.25%**  | 7.36%   | 1.24%          | 1.29%                |
-| `spanish`         | Spanish text (Cervantes), 200 dpi scan                   | 12    | **1.54%**  | 6.35%   | 1.57%          | 1.78%                |
-| `portuguese`      | Portuguese text (Machado de Assis), 200 dpi scan         | 12    | **1.74%**  | 8.33%   | 1.73%          | 1.74%                |
-| `historical-1827` | Real 1827 book scan (Wikisource-validated transcription) | 15    | **0.85%**  | 3.88%   | 0.85%          | 0.80%                |
-| **All**           |                                                          | 383   | **2.96%**  | 11.38%  | 2.93%          | 4.17%                |
+| Category          | What it tests                                            | Pages | OCR CER   | OCR WER | Copy-paste CER | Native Tesseract CER |
+| ----------------- | -------------------------------------------------------- | ----- | --------- | ------- | -------------- | -------------------- |
+| `clean`           | Clean 300 dpi, lossless                                  | 40    | **0.04%** | 0.32%   | 0.04%          | 0.04%                |
+| `scan-200`        | Typical office scan: 200 dpi JPEG, light noise           | 40    | **0.54%** | 4.73%   | 0.54%          | 0.53%                |
+| `lowres-150`      | Low resolution: 150 dpi, slight blur, JPEG q75           | 40    | **0.61%** | 5.14%   | 0.61%          | 0.60%                |
+| `noisy`           | Heavy noise: 2% salt-and-pepper, blur                    | 40    | **3.47%** | 23.32%  | 3.46%          | 3.55%                |
+| `skewed`          | Crooked scan: up to 3 degrees of skew                    | 40    | **0.31%** | 2.57%   | 0.31%          | 11.78%               |
+| `small-print`     | Small print: 8 pt text at 200 dpi                        | 40    | **0.60%** | 5.18%   | 0.60%          | 0.61%                |
+| `two-column`      | Two-column layout (reading order)                        | 40    | **0.54%** | 4.39%   | 0.54%          | 0.56%                |
+| `rotated`         | Pages stored with /Rotate 90/180/270                     | 40    | **0.54%** | 4.67%   | 0.54%          | 0.53%                |
+| `french`          | French text (Hugo), 200 dpi scan                         | 12    | **0.36%** | 2.35%   | 0.36%          | 0.36%                |
+| `german`          | German text (Kafka), 200 dpi scan                        | 12    | **0.47%** | 4.24%   | 0.47%          | 0.46%                |
+| `spanish`         | Spanish text (Cervantes), 200 dpi scan                   | 12    | **0.36%** | 3.05%   | 0.37%          | 0.35%                |
+| `portuguese`      | Portuguese text (Machado de Assis), 200 dpi scan         | 12    | **0.46%** | 3.89%   | 0.47%          | 0.47%                |
+| `historical-1827` | Real 1827 book scan (Wikisource-validated transcription) | 15    | **0.78%** | 3.69%   | 0.80%          | 0.79%                |
+| **All**           |                                                          | 383   | **0.77%** | 5.85%   | 0.77%          | 1.91%                |
 
 - **OCR CER / WER** - character / word error rate of the text ClearScan recognised.
 - **Copy-paste CER** - error rate of the text a PDF viewer copies out of the output file. It checks

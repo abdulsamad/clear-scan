@@ -8,7 +8,7 @@ import {
   type TesseractWorker,
 } from './engine/tesseract';
 import type { PDFPageProxy } from 'pdfjs-dist';
-import { analysePage, existingText, hasRealText, type PageContent, repeatsVisibleText } from './classify';
+import { analysePage, existingText, hasRealText, repeatsVisibleText } from './classify';
 import { removeUnreachableObjects, saveCompact, shareIdenticalFonts } from './compact';
 import { graftLayer } from './graft';
 import { openForEditing, openForRendering } from './open';
@@ -17,7 +17,7 @@ import { type FormMemo, prepareForms } from './strip/page';
 import { DEFAULT_LANGUAGES } from './langs/catalog';
 import { modelHash } from './langs/models';
 import { prepareEngine } from './prepare';
-import { type CanvasFactory, renderPage, type Rotation } from './render';
+import { type CanvasFactory, readingDpi, renderPage, type Rotation } from './render';
 import { jobKey, openPageStore, type PageStore } from './store';
 
 export interface OcrAssets {
@@ -224,18 +224,17 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
         const text = await unlessAborted(existingText(page));
         return { index, text, layerPdf: null, confidence: null, skew: 0, rotation: 0 };
       };
-      let shown: { page: PDFPageProxy; content: PageContent } | null = null;
-      if (!options.forceOcr) {
-        const page = await unlessAborted(source.getPage(index + 1));
-        const content = await unlessAborted(analysePage(page));
-        if (hasRealText(content)) return kept(page);
-        shown = { page, content };
-      }
-      const { image, dpi } = await unlessAborted(renderPage(source, index + 1, createCanvas));
+      // Analysed even when OCR is forced: the page is read at its scan's resolution (ADR 38).
+      const page = await unlessAborted(source.getPage(index + 1));
+      const content = await unlessAborted(analysePage(page));
+      if (!options.forceOcr && hasRealText(content)) return kept(page);
+      const { image, dpi } = await unlessAborted(
+        renderPage(source, index + 1, createCanvas, readingDpi(content.scanDpi)),
+      );
       const recognition = await unlessAborted(recognize(worker, image, dpi));
       // Real text over an image that covers most of the page: if OCR read only that text again, the
       // page had real text after all (ADR 29).
-      if (shown && repeatsVisibleText(shown.content, recognition.text)) return kept(shown.page);
+      if (!options.forceOcr && repeatsVisibleText(content, recognition.text)) return kept(page);
       return { index, ...recognition };
     };
     // A page that fails is kept as it was, and the other pages are still read (ADR 28). It isn't
