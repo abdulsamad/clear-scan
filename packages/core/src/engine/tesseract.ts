@@ -91,7 +91,9 @@ export function startWorkers(
       // Tesseract's library API defaults to PSM 6 (one uniform block of text); the `tesseract`
       // command line - and therefore ocrmypdf - uses PSM 3 (automatic layout analysis). Without
       // this, multi-column pages are read straight across columns.
-      await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM.AUTO });
+      // Rows of mostly small specks are kept, not dropped as noise: Arabic letters' dots made whole
+      // lines vanish, a different one with each slight change in the pixels (ADR 40).
+      await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM.AUTO, textord_noise_rejrows: '0' });
       return worker;
     }),
   );

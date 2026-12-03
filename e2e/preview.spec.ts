@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
-// Before converting: a dropped file waits on a review card that shows its pages, a few pages can be
-// tried (the sample is a real searchable PDF), and trying sends and saves nothing. After converting,
-// the card shows a summary. ADR 0014.
+// Before converting: a dropped file waits on a review card where pages to try are typed as ranges;
+// trying them shows each page as scanned beside the searchable result (a real searchable PDF), and
+// sends and saves nothing. After converting, the card shows a summary. ADR 0014, 0036.
 
 import { readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
@@ -59,42 +59,66 @@ test('tries a few pages before converting, then summarises the whole file', asyn
 
   const card = page.locator('.job');
   await expect(card.locator('.job-status')).toHaveText('Ready - 6 pages');
-  await expect(card.locator('.thumb img[src]').first()).toBeVisible(); // pages are drawn
-  const box = (n: number) => card.getByRole('checkbox', { name: `Page ${n}`, exact: true });
-  // Three pages spread through the file, not the first (often a cover).
-  for (const n of [2, 4, 5]) await expect(box(n)).toBeChecked();
-  for (const n of [1, 3, 6]) await expect(box(n)).not.toBeChecked();
-  // At most five pages at once.
-  await box(2).uncheck();
-  for (const n of [1, 3, 6]) await box(n).check();
-  await expect(box(2)).toBeDisabled();
-  await expect(card.locator('.picked')).toContainText('up to 5 pages at once');
-  // The strip's one tab stop never rests on a disabled page (Tab would skip the whole strip).
-  await expect(card.locator('.thumb input[tabindex="0"]:enabled')).toHaveCount(1);
-  for (const n of [1, 3, 5, 6]) await box(n).uncheck();
-  await box(2).check();
-  // The strip is one tab stop; arrow keys move between its pages.
-  await expect(card.locator('.thumb input[tabindex="0"]')).toHaveCount(1);
-  await box(2).focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(box(3)).toBeFocused();
+  // Pages to try are typed, as in a print dialog. Filled in: three pages spread through the file, not
+  // the first (often a cover). No page is drawn until a try has finished (ADR 36).
+  const pages = card.getByRole('textbox', { name: 'Pages to try' });
+  await expect(pages).toHaveValue('2, 4-5');
+  await expect(card.locator('.range-hint')).toHaveText(/^3 pages - about \d+ sec$/);
+  await expect(card.locator('img[src]')).toHaveCount(0);
+  // A page the file doesn't have: said in words, and nothing to try.
+  await pages.fill('2, 7');
+  await expect(card.locator('.range-hint')).toHaveText('This file has 6 pages.');
+  await expect(card.getByRole('button', { name: 'Try pages' })).toBeDisabled();
+  await pages.fill('2, 4');
 
   // Everything the page requests while trying pages: only its own files (engine, models).
   const requests: string[] = [];
   const onRequest = (request: { method(): string; url(): string }) =>
     requests.push(`${request.method()} ${request.url()}`);
   page.on('request', onRequest);
-  await card.getByRole('button', { name: 'Try 2 pages' }).click();
-  const samples = card.locator('.sample');
-  await expect(samples).toHaveCount(2, { timeout: 120_000 });
+  await pages.press('Enter'); // the same as "Try 2 pages"
+  // Once tried, the pages open side by side: as scanned, and as searchable with real text on top.
+  const compare = card.getByRole('dialog');
+  await expect(compare).toBeVisible({ timeout: 120_000 });
+  await expect(compare).toHaveAccessibleName('Page 2');
   page.off('request', onRequest);
   const origin = new URL(page.url()).origin;
   expect(requests.filter((r) => !r.startsWith(`GET ${origin}/`) && !r.includes(' blob:'))).toEqual([]);
-  await expect(samples.nth(0)).toContainText('Page 2');
-  await expect(samples.nth(0)).toContainText('quick brown fox');
-  await expect(samples.nth(0)).toContainText(/\d+% confidence/);
-  await expect(samples.nth(1)).toContainText('Page 4');
-  await expect(samples.nth(1)).toContainText('black quartz');
+  await expect(compare.locator('.compare-position')).toHaveText('1 of 2');
+  await expect(compare.locator('.compare-score')).toHaveText(/\d+% confidence/);
+  await expect(compare.locator('.compare-image[src]')).toHaveCount(2);
+  const layer = compare.locator('.textLayer');
+  await expect(layer).toContainText('quick brown fox');
+  await expect(layer).not.toContainText(OLD_PAGE_TEXT);
+  // The text can be selected and copied from the page itself.
+  const selected = await layer.evaluate((element) => {
+    getSelection()?.selectAllChildren(element);
+    const text = String(getSelection());
+    getSelection()?.removeAllRanges();
+    return text;
+  });
+  expect(selected.replace(/\s+/g, ' ')).toContain('quick brown fox');
+  // "Show text" makes the hidden words visible where they sit.
+  await compare.getByLabel('Show text').check();
+  await expect(layer.locator('span').first()).not.toHaveCSS('color', 'rgba(0, 0, 0, 0)');
+  // Next page by button and by arrow key; neither steps past the ends.
+  await expect(compare.getByRole('button', { name: 'Previous' })).toBeDisabled();
+  await compare.getByRole('button', { name: 'Next' }).click();
+  await expect(compare).toHaveAccessibleName('Page 4');
+  await expect(layer).toContainText('black quartz');
+  await expect(compare.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await page.keyboard.press('ArrowLeft');
+  await expect(compare).toHaveAccessibleName('Page 2');
+  await page.keyboard.press('Escape');
+  await expect(compare).toBeHidden();
+  // From the keyboard (a click doesn't focus a button in WebKit), so focus has somewhere to return to.
+  const compareButton = card.getByRole('button', { name: 'Compare pages' });
+  await compareButton.focus();
+  await page.keyboard.press('Enter');
+  await expect(compare).toBeVisible();
+  await compare.getByRole('button', { name: 'Close' }).click();
+  await expect(compare).toBeHidden();
+  await expect(compareButton).toBeFocused();
 
   // The sample is a searchable PDF of just those pages, with the old invisible text gone.
   const [download] = await Promise.all([
@@ -113,7 +137,8 @@ test('tries a few pages before converting, then summarises the whole file', asyn
   // A setting change makes the try out of date: its results go, with a note to try again.
   const reread = page.getByLabel('Re-read pages that already have real text');
   await reread.check();
-  await expect(samples).toHaveCount(0);
+  await expect(card.getByRole('button', { name: 'Compare pages' })).toHaveCount(0);
+  await expect(card.getByRole('link', { name: /sample pdf/i })).toHaveCount(0);
   await expect(card.locator('.sample-status')).toContainText('Settings changed');
   await reread.uncheck();
 
@@ -223,23 +248,38 @@ test('several files wait together: one preview at a time, and convert them all a
     { name: 'two.pdf', mimeType: 'application/pdf', buffer: Buffer.from(two) },
   ]);
   const [first, second] = [page.locator('.job').nth(0), page.locator('.job').nth(1)];
-  await expect(first.locator('.thumb')).toHaveCount(1); // the first file opens straight away
-  await expect(second.locator('.thumb')).toHaveCount(0);
+  const pagesToTry = { name: 'Pages to try' };
+  await expect(first.getByRole('textbox', pagesToTry)).toHaveValue('1'); // the first file opens straight away
+  await expect(second.getByRole('textbox', pagesToTry)).toHaveCount(0);
 
-  await second.getByRole('button', { name: 'Preview pages' }).click();
-  await expect(second.locator('.thumb')).toHaveCount(2);
-  await expect(first.locator('.thumb')).toHaveCount(0); // its preview closed
-  await expect(first.getByRole('button', { name: 'Preview pages' })).toBeVisible();
+  await second.getByRole('button', { name: 'Try pages' }).click();
+  await expect(second.getByRole('textbox', pagesToTry)).toHaveValue('1-2');
+  await expect(first.getByRole('textbox', pagesToTry)).toHaveCount(0); // its preview closed
+  await expect(first.getByRole('button', { name: 'Try pages' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Convert all 2 files' }).click();
   await expect(page.locator('#batch')).toBeHidden();
   await expect(page.locator('.job.done')).toHaveCount(2, { timeout: 120_000 });
 });
 
+test('a one-page try opens its comparison with focus on Close, as there is no page to move to', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await drop(page, 'single.pdf', await makeScannedPdf(page, [PAGES[1] as FixturePage]));
+  const card = page.locator('.job');
+  await expect(card.getByRole('textbox', { name: 'Pages to try' })).toHaveValue('1');
+  await card.getByRole('button', { name: 'Try 1 page' }).click();
+  const compare = card.getByRole('dialog');
+  await expect(compare).toBeVisible({ timeout: 120_000 });
+  await expect(compare.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await expect(compare.getByRole('button', { name: 'Close' })).toBeFocused();
+});
+
 test('a waiting file can be removed', async ({ page }) => {
   await page.goto('/');
   await drop(page, 'unwanted.pdf', await makeScannedPdf(page, [PAGES[1] as FixturePage]));
-  await expect(page.locator('.job .thumb')).toHaveCount(1);
+  await expect(page.getByRole('textbox', { name: 'Pages to try' })).toBeVisible();
   // From the keyboard: focus is on Remove, and must not be lost when its card goes. (A mouse click
   // doesn't focus a button in WebKit, so there is no focus to keep there.)
   await page.getByRole('button', { name: 'Remove' }).focus();

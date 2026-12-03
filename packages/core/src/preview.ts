@@ -1,25 +1,51 @@
-// Looking at a PDF before converting it: page count, page images, and a few pages cut out to try OCR
-// on. Opens the file the same way the pipeline does (open.ts), so what people see is what gets read.
+// Looking at a PDF before converting it: page count, page images, a few pages cut out to try OCR
+// on, and the searchable PDF that trying them made, to show beside the original. Opens the file the
+// same way the pipeline does (open.ts), so what people see is what gets read.
 
 import type { PDFPage } from 'pdf-lib';
-import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { type PDFDocumentProxy, TextLayer } from 'pdfjs-dist';
 import { openForEditing, openForRendering, unreadable } from './open';
 import { pageList } from './pages';
 import type { OcrAssets } from './pipeline';
 import { type CanvasFactory, renderPreview } from './render';
 import { extractPages } from './sample';
 
-export interface PdfPreview {
+export interface PageImages {
   readonly pageCount: number;
   /**
    * A JPEG of page `index` (0-based), `pixelWidth` pixels wide. Pages are drawn one at a time, in the
-   * order asked for; a request whose `signal` aborts before its turn is skipped.
+   * order asked for (the original's and a result's pages share one turn); a request whose `signal`
+   * aborts before its turn is skipped.
    */
   renderPage(index: number, pixelWidth: number, signal?: AbortSignal): Promise<Blob>;
+}
+
+export interface PdfPreview extends PageImages {
   /** A new PDF holding only these pages (0-based), to try OCR on with `ocrPdf`. */
   extractPages(indices: readonly number[]): Promise<Uint8Array>;
-  /** Release both copies of the file. Pending page images are rejected. */
+  /**
+   * The searchable PDF that `ocrPdf` made from `extractPages`' PDF, to show beside the original.
+   * Closed with the preview at the latest.
+   */
+  openResult(pdf: Uint8Array): Promise<SampleResult>;
+  /** Release both copies of the file and any open result. Pending page images are rejected. */
   close(): Promise<void>;
+}
+
+export interface SampleResult extends PageImages {
+  /**
+   * Fill `container` with page `index`'s text as pdf.js's viewer shows it: transparent text over
+   * each word, to select, copy and find. The layer is sized in CSS: one PDF point is
+   * `--total-scale-factor` CSS pixels, so set that to (the page's shown width / `width`). Resolves
+   * with the page's size in points, as shown (turned by its /Rotate).
+   */
+  renderTextLayer(index: number, container: HTMLElement, signal?: AbortSignal): Promise<PageSize>;
+  close(): Promise<void>;
+}
+
+export interface PageSize {
+  width: number;
+  height: number;
 }
 
 export interface PreviewOptions {
@@ -69,28 +95,103 @@ export async function openPreview(bytes: Uint8Array, options: PreviewOptions): P
   }
 
   let closed = false;
+  /** Closes each result that is open or opening: they close with the preview. */
+  const results = new Set<() => Promise<void>>();
   // Drawing happens on the main thread; one page at a time keeps the page responsive.
   let turn: Promise<unknown> = Promise.resolve();
-
-  return {
-    pageCount: pages.length,
-    renderPage(index, pixelWidth, signal) {
+  const images = (source: PDFDocumentProxy, isClosed: () => boolean): PageImages['renderPage'] => {
+    return (index, pixelWidth, signal) => {
       const draw = async () => {
-        if (closed || signal?.aborted) throw abortError();
-        return renderPreview(doc, index + 1, Math.max(1, Math.round(pixelWidth)), createCanvas);
+        if (isClosed() || signal?.aborted) throw abortError();
+        return renderPreview(source, index + 1, Math.max(1, Math.round(pixelWidth)), createCanvas);
       };
       const result = turn.then(draw, draw);
       turn = result.catch(() => {});
       return result;
-    },
+    };
+  };
+
+  return {
+    pageCount: pages.length,
+    renderPage: images(doc, () => closed),
     extractPages(indices) {
       if (closed) return Promise.reject(abortError());
       return extractPages(editable, pages, indices);
     },
+    async openResult(pdf) {
+      if (closed) throw abortError();
+      // The original's pdf-lib copy decides whether pdf.js may use ImageBitmaps: the result holds a
+      // subset of its images, so this is never less safe (at worst WebKit keeps a few more bitmaps).
+      const task = openForRendering(pdf.slice(), assets, editable, createCanvas);
+      let resultClosed = false;
+      const close = async () => {
+        if (resultClosed) return;
+        resultClosed = true;
+        results.delete(close);
+        await task.destroy();
+        // pdf.js keeps a measuring canvas per language in the page until told otherwise.
+        TextLayer.cleanup();
+      };
+      results.add(close); // closing the preview while this opens closes it too
+      let opened: PDFDocumentProxy;
+      try {
+        opened = await task.promise;
+      } catch (error) {
+        const aborted = resultClosed;
+        await close();
+        throw aborted ? abortError() : error;
+      }
+      if (resultClosed) throw abortError();
+      const isClosed = () => resultClosed;
+      return {
+        pageCount: opened.numPages,
+        renderPage: images(opened, isClosed),
+        renderTextLayer: (index, container, signal) =>
+          isClosed() ? Promise.reject(abortError()) : textLayer(opened, index, container, signal),
+        close,
+      };
+    },
     async close() {
       if (closed) return;
       closed = true;
+      await Promise.all([...results].map((close) => close()));
       await loadingTask.destroy();
     },
   };
+}
+
+async function textLayer(
+  doc: PDFDocumentProxy,
+  index: number,
+  container: HTMLElement,
+  signal?: AbortSignal,
+): Promise<PageSize> {
+  if (signal?.aborted) throw abortError();
+  const page = await doc.getPage(index + 1);
+  if (signal?.aborted) throw abortError();
+  // At scale 1 the layer's positions are in points; CSS (--total-scale-factor) scales it to the page
+  // as shown, so it is laid out once and follows any later resize on its own.
+  const viewport = page.getViewport({ scale: 1 });
+  container.replaceChildren();
+  const layer = new TextLayer({
+    // As pdf.js's viewer asks for it: marked content kept (artifacts aren't read out), text as written.
+    textContentSource: page.streamTextContent({ includeMarkedContent: true, disableNormalization: true }),
+    container,
+    viewport,
+  });
+  const cancel = () => layer.cancel();
+  signal?.addEventListener('abort', cancel, { once: true });
+  try {
+    await layer.render();
+  } catch (error) {
+    if (signal?.aborted) throw abortError();
+    throw error;
+  } finally {
+    signal?.removeEventListener('abort', cancel);
+  }
+  // The layer's own size is the page's unturned size; a turned page's layer is turned in CSS.
+  const { pageWidth, pageHeight } = viewport.rawDims as { pageWidth: number; pageHeight: number };
+  return viewport.rotation % 180 === 0
+    ? { width: pageWidth, height: pageHeight }
+    : { width: pageHeight, height: pageWidth };
 }

@@ -35,9 +35,10 @@ so the document looks exactly like the original.
   downloaded once on first use, fingerprint-checked and cached. Mix up to 4 per document. Japanese and
   Traditional Chinese also read vertical columns (their vertical models load with them, hosted too).
 - **Big files** - tested on a 1,244-page, 116 MB scanned journal.
-- **Try a few pages first** - a dropped file waits with its pages shown. Tick up to five, see the text
-  read from each with its confidence, and download them as a small searchable PDF to test in your own
-  reader - before committing to the whole file.
+- **Try pages first** - a dropped file waits for you to type the pages to try, as in a print dialog
+  (`3-5, 71-75`). Each tried page is then shown as scanned beside its searchable version, where you can
+  select, copy and find the text, with its confidence - and you can download them as a small searchable
+  PDF to test in your own reader - before committing to the whole file.
 - **Batch** - drop several PDFs at once and convert them all; each gets a searchable PDF and a `.txt`
   with the text.
 - **A summary for every file** - size before and after, pages read, kept, blank and not read, time per page,
@@ -56,8 +57,9 @@ so the document looks exactly like the original.
 
 For each page:
 
-1. **Render** the page at 300 dpi with [PDF.js](https://github.com/mozilla/pdf.js)
-   (including JPEG 2000 and JBIG2 scans, via its WebAssembly decoders).
+1. **Render** the page with [PDF.js](https://github.com/mozilla/pdf.js) (including JPEG 2000 and
+   JBIG2 scans, via its WebAssembly decoders): a scan at its own resolution, pixel for pixel (doubled
+   below 150 dpi), anything else at 300 dpi.
 2. **Recognise** it with [Tesseract.js](https://github.com/naptha/tesseract.js) - Tesseract's LSTM
    engine compiled to WebAssembly, running in several Web Workers in parallel. If the text is tilted
    (0.3 degrees or more), Tesseract reads a straightened copy of the image. Tilts too steep for
@@ -81,12 +83,12 @@ real pages of an 1827 book with human-validated transcriptions. Character error 
 
 |                                        | ClearScan                     | Native `tesseract` CLI, same images and models |
 | -------------------------------------- | ----------------------------- | ---------------------------------------------- |
-| Typical 200 dpi office scan            | 2.16%                         | 2.11%                                          |
-| Crooked scan (up to 3 degrees)         | 2.32%                         | 13.99% (the CLI doesn't deskew)                |
-| Real 1827 book scan                    | 0.85%                         | 0.80%                                          |
-| Two-column layout                      | 2.51%                         | 2.53%                                          |
-| French / German / Spanish / Portuguese | 1.64% / 1.25% / 1.54% / 1.74% | 1.87% / 1.29% / 1.78% / 1.74%                  |
-| All 383 pages                          | 2.96%                         | 4.17%                                          |
+| Typical 200 dpi office scan            | 0.54%                         | 0.53%                                          |
+| Crooked scan (up to 3 degrees)         | 0.31%                         | 11.78% (the CLI doesn't deskew)                |
+| Real 1827 book scan                    | 0.78%                         | 0.79%                                          |
+| Two-column layout                      | 0.54%                         | 0.56%                                          |
+| French / German / Spanish / Portuguese | 0.36% / 0.47% / 0.36% / 0.46% | 0.36% / 0.46% / 0.35% / 0.47%                  |
+| All 383 pages                          | 0.77%                         | 1.91%                                          |
 
 The text you copy out of the output PDF scores the same as the OCR itself, and pages stay
 pixel-identical to the input. Full results, method and how to reproduce: [BENCHMARK.md](BENCHMARK.md).

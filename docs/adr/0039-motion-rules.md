@@ -1,0 +1,58 @@
+# 39. Motion rules for the web app
+
+Date: 2026-12-03 - Status: accepted
+
+## Context
+
+The web app already moved with care: tokens for its curves and durations (`tokens.css`), cards that
+cascade in, dialogs that fade and rise, a reduced-motion block. But the rules behind it lived only in
+the code, so each change could quietly drift from them: hover effects that stick on touch screens,
+text buttons with no response to a press, a removed card that vanished and let the list jump, a
+full-screen sheet on phones that grew from the middle with its edges showing, a check that popped in
+from 40% of its size. These are easy to undo by accident because each one looks like a detail.
+
+The rules follow Emil Kowalski's writing on UI motion (emilkowal.ski/ui), which the tokens were
+already taken from.
+
+## Decision
+
+- **Motion needs a purpose:** orientation (where something came from or went), feedback (a press
+  registered) or continuity (a change of state that would otherwise jump). Nothing animates for
+  decoration, and actions repeated from the keyboard do not animate: the compare dialog's Previous,
+  Next and arrow keys swap a page that was drawn before at once; only a page still being drawn fades
+  in when it arrives.
+- **Fast, and ease-out.** Most UI transitions are `--dur-fast` or `--dur-base` (under 250 ms) with
+  `--ease-out`; a sheet that slides in from an edge uses `--ease-drawer` and `--dur-enter`. Exits are
+  quicker than entrances. Nothing uses ease-in.
+- **Only `transform` and `opacity` move**, plus colour changes, and the slight blur that cards and
+  buttons already clear as they arrive (`enter`, `arrive`). Layout changes (a card leaving the list) go
+  through a view transition, which moves snapshots, never by animating sizes.
+- **Nothing grows from nothing:** entrances start from a scale of 0.9 or more with opacity 0. Modals
+  keep a centred origin; a full-screen sheet on a phone rises from the bottom edge.
+- **Interruptible things use transitions**, not keyframes (dialogs, presses, hovers). Keyframes are
+  for one-off arrivals (cards, buttons, the check).
+- **Every pressable responds:** buttons scale to 0.97 for `--dur-press`; the drop zone, a large
+  surface, to 0.99; text buttons (`.link`) dim instead of moving.
+- **Hover only on a real hovering pointer:** hover styles sit in
+  `@media (hover: hover) and (pointer: fine)`, so a tap on a touch screen never leaves one stuck on.
+- **Lists:** items arriving together cascade by `--stagger`; a card removed from the list fades out
+  while the cards below glide up (a view transition scoped to the list, where element-scoped view
+  transitions exist; elsewhere it is removed at once, as before).
+- **Reduced motion keeps fades and drops movement.** Under `prefers-reduced-motion: reduce` nothing
+  moves, scales or blurs; opacity and colour changes stay. View transitions are off entirely.
+- **Durations, curves and colours come from `tokens.css` only** (AGENTS.md). A new value is a new
+  token there.
+
+## Consequences
+
+- A UI change is checked against these rules as well as against light and dark mode, phone width,
+  keyboard use and reduced motion (the UI row of AGENTS.md's change checklist).
+- On touch-only and stylus devices there are no hover styles at all; press feedback (`:active`) is
+  what they see.
+- The list's view transition names the cards only while it runs (`ul.jobs[data-moving]`), so a
+  card's own transition (finishing, failing) still captures the card as its root. If both run at
+  once, which needs a file to finish within a quarter second of another being removed, one of them
+  may show its end state without moving.
+- Older motion still outside these rules (raw durations in the drop zone's absorb and the check's
+  stroke, the progress bar's width transition, which native `<progress>` leaves no other way to
+  animate) is left as is until it is next touched.

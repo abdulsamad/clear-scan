@@ -20,8 +20,11 @@ vi.mock('../src/engine/tesseract', async (importOriginal) => ({
 vi.mock('../src/prepare', () => ({ prepareEngine: async () => [] }));
 vi.mock('../src/render', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/render')>()),
-  // The page number stands in for the image, so recognize knows which page it reads.
-  renderPage: async (_doc: unknown, pageNumber: number) => ({ image: pageNumber, dpi: 300 }),
+  // The page number stands in for the image, so recognize knows which page it reads, and at what dpi.
+  renderPage: async (_doc: unknown, pageNumber: number, _canvas: unknown, dpi: number) => ({
+    image: pageNumber,
+    dpi,
+  }),
 }));
 vi.mock('../src/open', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/open')>()),
@@ -171,6 +174,36 @@ describe('ocrPdf on real text over a full-page image (ADR 29)', () => {
       forceOcr: true,
     });
     expect(result.pages.map((p) => p.ocr)).toEqual([true]);
+  });
+});
+
+describe('ocrPdf reads a scan at its own resolution (ADR 38)', () => {
+  afterEach(() => vi.clearAllMocks());
+
+  /** A one-inch page that is all scan: `width` grey pixels across it, and a 300 dpi blank page. */
+  async function scanPdf(width: number): Promise<Uint8Array> {
+    const doc = await PDFDocument.create();
+    const { context } = doc;
+    const image = context.stream(new Uint8Array(width * width).fill(200), {
+      Type: 'XObject',
+      Subtype: 'Image',
+      Width: width,
+      Height: width,
+      ColorSpace: 'DeviceGray',
+      BitsPerComponent: 8,
+    });
+    const page = doc.addPage([72, 72]);
+    page.node.set(PDFName.of('Contents'), context.register(context.stream('q 72 0 0 72 0 0 cm /Im0 Do Q')));
+    page.node.set(PDFName.of('Resources'), context.obj({ XObject: { Im0: context.register(image) } }));
+    doc.addPage([72, 72]);
+    return doc.save();
+  }
+  const readAt = () => engine.recognize.mock.calls.map(([, , dpi]) => Math.round(dpi as number));
+
+  it.each([false, true])('with OCR forced: %s', async (forceOcr) => {
+    fakeEngine(new Map());
+    await ocrPdf(await scanPdf(200), { assets, createCanvas, workers: 1, resume: false, forceOcr });
+    expect(readAt()).toEqual([200, 300]);
   });
 });
 

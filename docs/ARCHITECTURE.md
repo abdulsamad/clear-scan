@@ -43,7 +43,7 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/pages.ts          the one page list: pdf.js's pages matched to pdf-lib's by object (ADR 20)
   src/preview.ts        openPreview(): page count, page images, sample pages to try (ADR 14)
   src/sample.ts         cuts chosen pages into a new PDF (pdf-lib copyPages)
-  src/render.ts         pdf.js page -> RGB image at 300 dpi (injected canvas factory)
+  src/render.ts         pdf.js page -> RGB image at the scan's resolution or 300 dpi (ADR 38)
   src/engine/tesseract.ts  everything Tesseract-specific (workers, PSM, deskew, turned pages, recognise)
   src/engine/layer.ts   Tesseract's layer with right-to-left words in visual order (ADR 30)
   src/skew.ts           measures a page's tilt from its pixels, for tilts Tesseract misses (ADR 16)
@@ -55,7 +55,7 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/langs/            language catalog, model manifest (SHA-256s), verified loader
 apps/web/             the website (Vite, plain TypeScript, no framework)
   src/main.ts           review cards, queue, progress, downloads
-  src/review.ts         thumbnails to pick pages from, and the result of trying them (ADR 14)
+  src/review.ts         pages to try typed as ranges; each tried page compared side by side (ADR 14, 36)
   src/summary.ts        the summary of a finished file: stat tiles, size bars, confidence chart
   src/languages.ts      language picker
   src/usage.ts          anonymous usage counter: the one event, skipped under GPC (ADR 13)
@@ -99,7 +99,7 @@ sequenceDiagram
   P->>W: start N workers with model bytes (PSM 3)
   loop each worker pulls the next page
     P->>J: operator list - real text already? then keep page as is
-    P->>J: render page at 300 dpi
+    P->>J: render page at its scan's resolution, or 300 dpi
     J-->>P: pixels
     P->>W: recognise (RGB image, dpi)
     W-->>P: text + text-only PDF layer + confidence + skew
@@ -129,7 +129,8 @@ Key details:
   banded RGBA-to-RGB conversion yield to the browser between ~15 ms chunks (via `MessageChannel`, which
   hidden tabs do not throttle), keeping input responsive during a run. Images are passed to Tesseract as
   PPM (plain RGB): no alpha channel, no PNG encoding cost. They are passed as bytes, not a Blob: WebKit
-  cannot read back the Blob of a large page (A1 and up, ~150 MB), ADR 8. A page too big for 300 dpi is
+  cannot read back the Blob of a large page (A1 and up, ~150 MB), ADR 8. A scan is drawn at its own
+  resolution, pixel for pixel, and other pages at 300 dpi (ADR 38). A page too big for that is
   rendered at a lower resolution (only that page, with its real dpi passed to Tesseract): at most 50
   million pixels, and at most 32767 pixels a side, the largest image Tesseract accepts (a long receipt or
   strip).
@@ -172,7 +173,9 @@ Key details:
   space for `/Rotate` 0/90/180/270. It covers the area pdf.js renders (the CropBox clipped to the
   MediaBox, with pdf.js's defaults for missing or unusable boxes), read by pdf.js's rules rather than
   pdf-lib's (ADR 21). A layer read from a straightened copy is first turned back by its `skew` around its
-  centre, so the words sit on the tilted scan (ADR 6). Before it is cleaned, the page gets its own
+  centre, so the words sit on the tilted scan (ADR 6). Quarter turns are written exactly (0, 1, -1, not
+  pdf-lib's 6e-17): pdf.js takes anything else for tilted text and splits its lines word by word (ADR 37).
+  Before it is cleaned, the page gets its own
   `/Resources` and `/XObject` dictionaries and `/Contents` array (shallow copies): cleaning repoints its
   forms and pdf-lib adds the layer to whatever the page uses, and pages often share these, so other pages
   (kept ones included) would change and the next page's clean-up would strip this page's new layer
@@ -189,8 +192,10 @@ Key details:
   in `cause`); the web app shows only those and logs everything else behind a general message.
 
 Before converting, a dropped file waits on a review card (ADR 14). `openPreview` opens it the same way
-(`open.ts`), draws page thumbnails on demand, and cuts the pages the visitor picks into a small PDF that
-the unchanged `ocrPdf` reads with `resume: false` (each copied page keeps only the images it draws).
+(`open.ts`) and cuts the pages the visitor types as ranges into a small PDF that the unchanged `ocrPdf`
+reads with `resume: false` (each copied page keeps only the images it draws). Nothing is drawn until a
+try has finished; `openResult` then opens the searchable sample with pdf.js, and each tried page is shown
+as scanned beside the sample's page with pdf.js's selectable text layer (ADR 36).
 Only one preview is open at a time; starting a conversion closes it, and the conversion waits until its
 copies of the file are released.
 
@@ -339,3 +344,8 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [33](adr/0033-text-under-images.md)         | Text under an opaque full-page image is old hidden text too            |
 | [34](adr/0034-clip-only-text.md)            | Clip-only text (mode 7) goes where its clip changes nothing            |
 | [35](adr/0035-owner-password-files.md)      | Owner-password PDFs convert, and stay protected the same way           |
+| [36](adr/0036-page-ranges-and-compare.md)   | Pages to try typed as ranges; results compared side by side            |
+| [37](adr/0037-exact-quarter-turns.md)       | Text layers drawn with exact quarter turns; pdf.js keeps lines whole   |
+| [38](adr/0038-scan-resolution.md)           | Scans read at their own resolution, not always 300 dpi                 |
+| [39](adr/0039-motion-rules.md)              | Motion rules: purposeful, fast, transform and opacity, reduced = fades |
+| [40](adr/0040-noise-rows-kept.md)           | Rows of small specks kept, not dropped as noise: Arabic lines stay     |

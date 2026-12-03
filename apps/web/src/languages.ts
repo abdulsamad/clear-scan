@@ -1,5 +1,6 @@
 // Language picker: a native <dialog> with search and checkboxes. The choice is remembered per browser.
 import { allLanguages, DEFAULT_LANGUAGES, type LanguageInfo } from '@clearscan/core/langs';
+import { closeAnimated } from './dialog';
 
 const STORAGE_KEY = 'ocr-languages';
 /** Each extra language slows recognition, so keep the set small. */
@@ -131,28 +132,15 @@ export function initLanguagePicker(onChange?: () => void): void {
     }
   });
 
-  // Close with an exit transition: mark the dialog as closing (CSS fades it out while it is still in
-  // the top layer), wait for that to finish, then really close it. Esc goes through the same path.
-  const closeAnimated = async (value: string) => {
-    if (dialog.hasAttribute('data-closing')) return;
-    dialog.setAttribute('data-closing', '');
-    getComputedStyle(dialog).opacity; // flush styles so the exit transition exists before we look
-    const running = dialog.getAnimations({ subtree: true });
-    await Promise.race([
-      Promise.allSettled(running.map((a) => a.finished)),
-      new Promise((resolve) => setTimeout(resolve, 500)),
-    ]);
-    dialog.removeAttribute('data-closing');
-    dialog.close(value);
-  };
+  // Close with an exit transition; Esc goes through the same path.
   dialog.querySelector('form')?.addEventListener('submit', (event) => {
     event.preventDefault();
     const button = event.submitter;
-    void closeAnimated(button instanceof HTMLButtonElement ? button.value : 'cancel');
+    void closeAnimated(dialog, button instanceof HTMLButtonElement ? button.value : 'cancel');
   });
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
-    void closeAnimated('cancel');
+    void closeAnimated(dialog, 'cancel');
   });
 
   dialog.addEventListener('close', () => {

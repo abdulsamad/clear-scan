@@ -4,7 +4,8 @@
 
 import * as pdfjs from 'pdfjs-dist';
 import { ocrPdf } from '../../../packages/core/src/pipeline';
-import { renderPage } from '../../../packages/core/src/render';
+import { analysePage } from '../../../packages/core/src/classify';
+import { readingDpi, renderPage } from '../../../packages/core/src/render';
 import { assets, createCanvas } from '../src/assets';
 
 // Pin one Tesseract build: relaxed-SIMD results can depend on the CPU, plain SIMD does not.
@@ -66,7 +67,9 @@ async function run(language = 'eng') {
 async function renderForReference(pageNumber: number) {
   const task = await openWithPdfjs(new Uint8Array(await selectedFile().arrayBuffer()));
   const doc = await task.promise;
-  const { image, dpi } = await renderPage(doc, pageNumber, createCanvas);
+  // At the resolution the pipeline reads the page at (ADR 38).
+  const { scanDpi } = await analysePage(await doc.getPage(pageNumber));
+  const { image, dpi } = await renderPage(doc, pageNumber, createCanvas, readingDpi(scanDpi));
   await task.destroy();
   // PPM -> canvas -> PNG keeps the pixels identical while shrinking the transfer.
   const ppm = new Uint8Array(image);

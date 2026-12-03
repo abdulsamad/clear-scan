@@ -14,7 +14,14 @@ export {
   type PageResult,
 } from './pipeline';
 export { prepareEngine } from './prepare';
-export { openPreview, type PdfPreview, type PreviewOptions } from './preview';
+export {
+  openPreview,
+  type PageImages,
+  type PageSize,
+  type PdfPreview,
+  type PreviewOptions,
+  type SampleResult,
+} from './preview';
 export { type CanvasFactory, TARGET_DPI } from './render';
 export { forgetJob, PIPELINE_VERSION } from './store';
 export { stripInvisibleTextOps } from './strip/tokenizer';

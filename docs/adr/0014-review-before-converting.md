@@ -14,7 +14,8 @@ returns per-page confidence, the output size and what happened to each page.
 **Files wait on a review card.** A dropped file no longer starts on its own. Its card shows the page
 count and a strip of page thumbnails, with three pages ticked (the second, the middle and the
 second-to-last; all pages of a short file). The visitor can tick up to five, try them, and then convert the
-whole file - or convert straight away. Several dropped files share a "Convert all files" button.
+whole file - or convert straight away. Several dropped files share a "Convert all files" button. (Since
+ADR 36 the pages are typed as ranges, with no limit and no thumbnails.)
 
 **Trying pages runs the unchanged pipeline on a small PDF.** `openPreview` (`packages/core/src/preview.ts`)
 opens the file the same way `ocrPdf` does (`open.ts`: pdf-lib for the editable copy and clear errors,
@@ -32,7 +33,8 @@ copies the page it points to - either would make a three-page sample as big as t
 The document's layer settings (optional content) are copied too, so content hidden in the original stays
 hidden. `ocrPdf` runs on that PDF with `resume: false`. The result is shown per page
 (image, text read, confidence) and offered as a download, so the visitor can try search and copy-paste
-in their own PDF reader. Nothing in the pipeline changed, so `PIPELINE_VERSION` and the benchmark are
+in their own PDF reader. (Since ADR 36 each page is shown as scanned beside the searchable result, with
+its text selectable in place.) Nothing in the pipeline changed, so `PIPELINE_VERSION` and the benchmark are
 unaffected.
 
 - A sample is never saved for resume and never counted: the usage event (ADR 13) still means one
@@ -56,7 +58,8 @@ unaffected.
 - So a conversion's peak memory (ADR 8) only grows if the visitor opens a preview by hand while it runs.
 - Thumbnails are small JPEGs drawn on the main thread, one at a time, as they scroll into view, so a
   1,000-page file opens at once. One that scrolls away before its turn is dropped from the queue, so
-  the pages in view never wait behind ones flicked past.
+  the pages in view never wait behind ones flicked past. (Gone since ADR 36: nothing is drawn before a
+  try.)
 
 **A summary when a file is done** (`apps/web/src/summary.ts`): size before and after, pages read, kept
 and blank, time per page, average confidence, words and characters, and a confidence chart with one bar
