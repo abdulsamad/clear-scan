@@ -116,6 +116,21 @@ test('tries a few pages before converting, then summarises the whole file', asyn
     return text;
   });
   expect(selected.replace(/\s+/g, ' ')).toContain('quick brown fox');
+  // A right-click opens the browser's menu only for selected text, to copy it (ADR 43).
+  await page.evaluate(() =>
+    addEventListener(
+      'contextmenu',
+      (e) => (document.documentElement.dataset.menu = String(!e.defaultPrevented)),
+    ),
+  );
+  await original.locator('.textLayer span:not(.markedContent)').first().click({ button: 'right' });
+  await expect(page.locator('html')).toHaveAttribute('data-menu', 'false');
+  expect(await page.evaluate(() => String(getSelection()))).toBe(''); // nor a word selected (Safari)
+  await layer.evaluate((element) => getSelection()?.selectAllChildren(element));
+  await layer.locator('span:not(.markedContent)').first().click({ button: 'right' });
+  await expect(page.locator('html')).toHaveAttribute('data-menu', 'true');
+  expect(await page.evaluate(() => String(getSelection()))).toContain('quick brown fox');
+  await page.evaluate(() => getSelection()?.removeAllRanges());
   // "Show text" makes the hidden words visible where they sit, on both sides.
   await compare.getByLabel('Show text').check();
   await expect(layer.locator('span').first()).not.toHaveCSS('color', 'rgba(0, 0, 0, 0)');

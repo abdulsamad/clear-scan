@@ -455,6 +455,27 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
     },
     listen,
   );
+  // A right-click on a page opens the browser's menu only for text already selected, to copy or look
+  // it up: on a bare page its items are about the web page, not this one (ADR 43). Safari selects
+  // the word under the pointer as it opens; that goes too. Touch is left alone: a long press is how
+  // text is selected there.
+  let quietMenu = false;
+  for (const box of [originalBox, resultBox]) {
+    box.addEventListener(
+      'pointerdown',
+      (event) => (quietMenu = event.pointerType === 'mouse' && (getSelection()?.isCollapsed ?? true)),
+      listen,
+    );
+    box.addEventListener(
+      'contextmenu',
+      (event) => {
+        if (!quietMenu) return;
+        event.preventDefault();
+        getSelection()?.removeAllRanges();
+      },
+      listen,
+    );
+  }
   // Close with an exit transition; Esc goes through the same path.
   q<HTMLButtonElement>('.compare-close').addEventListener('click', () => void closeAnimated(dialog), listen);
   dialog.addEventListener(

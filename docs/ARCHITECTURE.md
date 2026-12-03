@@ -351,3 +351,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [40](adr/0040-noise-rows-kept.md)           | Rows of small specks kept, not dropped as noise: Arabic lines stay     |
 | [41](adr/0041-show-where-files-went.md)     | Added files scrolled into view and glow once; Convert all beside them  |
 | [42](adr/0042-original-text-selectable.md)  | The original in the comparison is as selectable as the file itself     |
+| [43](adr/0043-page-menu-for-text-only.md)   | A right-click on a compared page opens a menu only for selected text   |
