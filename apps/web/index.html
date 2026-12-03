@@ -183,11 +183,15 @@
         This tab was in the background, so processing slowed down. Keep it visible on screen to finish faster.
       </p>
 
-      <div class="batch" id="batch" hidden>
-        <button type="button" class="btn primary" id="convert-all">Convert all files</button>
-      </div>
+      <!-- What a drop added, for screen readers: cards arrive with their status already set (ADR 41). -->
+      <p class="visually-hidden" id="added-note" role="status"></p>
 
-      <ul class="jobs" id="jobs" aria-label="Files"></ul>
+      <ul class="jobs" id="jobs" aria-label="Files">
+        <!-- Moved to just above the first waiting file while two or more wait (main.ts, ADR 41). -->
+        <li class="batch" id="batch" hidden>
+          <button type="button" class="btn primary" id="convert-all">Convert all files</button>
+        </li>
+      </ul>
     </main>
 
     <footer>

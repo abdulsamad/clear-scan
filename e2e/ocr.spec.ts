@@ -79,6 +79,7 @@ test('rejects files that are not PDFs', async ({ page }) => {
     buffer: Buffer.from('hello'),
   });
   await expect(page.locator('.job.error')).toContainText('Not a PDF file.');
+  await expect(page.locator('#added-note')).toHaveText('Added notes.txt. It is not a PDF file.');
 });
 
 test('replaces the bad text layer with fresh OCR, including rotated pages', async ({ page }) => {

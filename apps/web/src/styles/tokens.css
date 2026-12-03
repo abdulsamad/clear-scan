@@ -58,6 +58,8 @@
   --dur-base: 240ms;
   --dur-enter: 400ms;
   --stagger: 40ms;
+  /* A new card's glow: long enough to be found after the page scrolls to it (ADR 41). */
+  --dur-glow: 1600ms;
 }
 
 @media (prefers-color-scheme: dark) {

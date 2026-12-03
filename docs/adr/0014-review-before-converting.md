@@ -15,7 +15,8 @@ returns per-page confidence, the output size and what happened to each page.
 count and a strip of page thumbnails, with three pages ticked (the second, the middle and the
 second-to-last; all pages of a short file). The visitor can tick up to five, try them, and then convert the
 whole file - or convert straight away. Several dropped files share a "Convert all files" button. (Since
-ADR 36 the pages are typed as ranges, with no limit and no thumbnails.)
+ADR 36 the pages are typed as ranges, with no limit and no thumbnails. Since ADR 41 the button sits just
+above the first waiting file.)
 
 **Trying pages runs the unchanged pipeline on a small PDF.** `openPreview` (`packages/core/src/preview.ts`)
 opens the file the same way `ocrPdf` does (`open.ts`: pdf-lib for the editable copy and clear errors,

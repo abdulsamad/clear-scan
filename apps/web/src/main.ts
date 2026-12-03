@@ -45,6 +45,7 @@ const dropZone = byId('drop');
 const forceOcr = byId<HTMLInputElement>('force-ocr');
 const batchBar = byId('batch');
 const convertAllButton = byId<HTMLButtonElement>('convert-all');
+const addedNote = byId('added-note');
 
 // Remember the "re-read pages with text" choice per browser.
 try {
@@ -97,17 +98,23 @@ window.addEventListener('drop', (event) => event.preventDefault());
 function addFiles(files: FileList): void {
   if (!files.length) return;
   absorb();
+  const added: HTMLElement[] = [];
   let first: Job | null = null;
+  let notPdf = 0;
   for (const [index, file] of [...files].entries()) {
     const job = createJob(file, index);
+    added.push(job.el);
     if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
       setState(job, 'error', 'Not a PDF file.');
+      notPdf++;
       continue;
     }
     ready.add(job);
     first ??= job;
   }
   updateBatch();
+  showArrivals(added);
+  announceAdded(files, notPdf);
   // Show the pages of the first new file straight away, unless another file is being looked at or
   // converted (each open preview holds two copies of its file); the others open on request.
   if (first && !previewing && !running) void showPreview(first);
@@ -118,6 +125,93 @@ function absorb(): void {
   dropZone.classList.remove('absorb');
   void dropZone.offsetWidth; // restart the animation
   dropZone.classList.add('absorb');
+}
+
+// --- Where added files went (ADR 41) ------------------------------------------------------------
+
+/** Watches the cards of the latest drop until each has been on screen once. */
+let arrivals: IntersectionObserver | null = null;
+/** The first card of the latest drop, and what the page scrolled to show it, until its pages open. */
+let arrival: { card: HTMLElement; target: HTMLElement } | null = null;
+// Once the visitor scrolls, clicks or types, the page no longer scrolls on its own (settleArrival).
+for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const) {
+  addEventListener(type, () => (arrival = null), { capture: true, passive: true });
+}
+
+/**
+ * Show where a drop's cards went. The list sits below the drop zone, often past the bottom of the
+ * window, and new cards join its end. Unless the first one already starts in the upper half of the
+ * window, with room below for its pages to open, the page scrolls it near the top: together with
+ * "Convert all files" when that sits above it and both fit. Each card glows once on screen.
+ */
+function showArrivals(cards: HTMLElement[]): void {
+  const [first] = cards;
+  if (!first) return;
+  arrival = null;
+  const half = innerHeight / 2;
+  const top = first.getBoundingClientRect().top;
+  if (top < 0 || top > half) {
+    // (Below the first card when that one is not a PDF and the waiting files come after it.)
+    const above = batchBar.hidden ? -1 : top - batchBar.getBoundingClientRect().top;
+    arrival = { card: first, target: above >= 0 && above <= half ? batchBar : first };
+    scrollNearTop(arrival.target);
+  }
+  arrivals?.disconnect();
+  const unseen = new Set<Element>(cards);
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        observer.unobserve(entry.target);
+        unseen.delete(entry.target);
+        entry.target.classList.add('fresh');
+      }
+      if (!unseen.size) observer.disconnect();
+    },
+    // On screen: above the lowest quarter of the window, so a card glows where the eye is.
+    { rootMargin: '0px 0px -25% 0px' },
+  );
+  for (const card of cards) observer.observe(card);
+  arrivals = observer;
+}
+
+/**
+ * Once a card just scrolled to has opened its pages, scroll to it again if it now runs past the
+ * bottom: the page below it may have been too short to bring it near the top, and is longer now.
+ * Not if the visitor has scrolled, clicked or typed in the meantime.
+ */
+function settleArrival(card: HTMLElement): void {
+  if (arrival?.card !== card) return;
+  const { target } = arrival;
+  arrival = null;
+  if (card.getBoundingClientRect().bottom > innerHeight) scrollNearTop(target);
+}
+
+/** Scroll `el` to just under the top of the window (its scroll margin): gliding, or at once under reduced motion. */
+function scrollNearTop(el: HTMLElement): void {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({ block: 'start', behavior: reduced ? 'instant' : 'smooth' });
+}
+
+let announceTimer: ReturnType<typeof setTimeout> | undefined;
+
+/** Tell screen readers what a drop added: its cards arrive with their status already set, unannounced. */
+function announceAdded(files: FileList, notPdf: number): void {
+  const [only] = files;
+  const count = files.length;
+  const added = count === 1 && only ? `Added ${only.name}.` : `Added ${plural(count, 'file')}.`;
+  const rejected =
+    notPdf === 0
+      ? ''
+      : count === 1
+        ? ' It is not a PDF file.'
+        : notPdf === 1
+          ? ' 1 is not a PDF file.'
+          : ` ${notPdf} are not PDF files.`;
+  // Emptied first and filled a moment later, so the same words twice in a row are read out again.
+  addedNote.textContent = '';
+  clearTimeout(announceTimer);
+  announceTimer = setTimeout(() => (addedNote.textContent = added + rejected), 100);
 }
 
 // --- Jobs --------------------------------------------------------------------
@@ -151,6 +245,9 @@ function createJob(file: File, batchIndex: number): Job {
   job.bar.value = 0;
   el.classList.add('ready');
   job.cancelButton.textContent = 'Remove';
+  el.addEventListener('animationend', (event) => {
+    if (event.animationName === 'glow') el.classList.remove('fresh'); // it glows once (showArrivals)
+  });
   showReady(job);
   job.convertButton.addEventListener('click', () => convert([job]));
   job.previewButton.addEventListener('click', () => void showPreview(job));
@@ -174,12 +271,17 @@ const scopedTransitions = 'startViewTransition' in Element.prototype;
 /**
  * Apply a change that reshapes a card (it finished, failed or was cancelled). Where supported, the
  * card's parts glide to their new places; elsewhere the change is simply applied. Scoped to the card,
- * so the rest of the page stays interactive and other cards can transition at the same time.
+ * so the rest of the page stays interactive and other cards can transition at the same time. Settles
+ * once the change is in place, with the card at its new size: during the update it keeps its old one.
  */
-function reshape(job: Job, update: () => void): void {
-  if (!scopedTransitions) return update();
+function reshape(job: Job, update: () => void): Promise<void> {
+  if (!scopedTransitions) {
+    update();
+    return Promise.resolve();
+  }
   const transition = (job.el as unknown as ScopedTransitions).startViewTransition(update);
   transition.ready.catch(() => {}); // skipped (e.g. a newer change on the same card): nothing to do
+  return transition.updateCallbackDone.catch(() => {});
 }
 
 /** The list's own transition while one runs (moveCards); its cards are named only for that. */
@@ -321,11 +423,11 @@ async function showPreview(job: Job): Promise<void> {
   }
   current.review = review;
   job.pageCount = preview.pageCount;
-  reshape(job, () => {
+  void reshape(job, () => {
     if (previewing !== current) return; // closed in the frame before this ran
     job.actions.before(review.element);
     showReady(job);
-  });
+  }).then(() => settleArrival(job.el));
 }
 
 function closePreview(): void {
@@ -394,25 +496,38 @@ function convert(jobs: Job[]): void {
 
 function removeJob(job: Job): void {
   ready.delete(job);
-  updateBatch();
   // The focused Remove button goes with the card: move focus to a neighbouring card (not one of its
-  // buttons, which a repeated Enter would press), or to the file picker.
+  // buttons, which a repeated Enter would press, nor "Convert all files", which shares the list), or
+  // to the file picker.
   const hadFocus = job.el.contains(document.activeElement);
-  const neighbour = (job.el.nextElementSibling ?? job.el.previousElementSibling) as HTMLElement | null;
-  // The card leaves whole: its preview closes in the same update, so it doesn't shrink first.
+  const cards = [...jobsList.querySelectorAll<HTMLElement>(':scope > .job')];
+  const at = cards.indexOf(job.el);
+  const neighbour = cards[at + 1] ?? cards[at - 1] ?? null;
+  // The card leaves whole: its preview closes in the same update, so it doesn't shrink first, and
+  // "Convert all files" moves or goes in it too.
   moveCards(() => {
     if (previewing?.job === job) closePreview();
     job.el.remove();
+    updateBatch();
     if (!hadFocus) return;
     if (neighbour) neighbour.tabIndex = -1;
     (neighbour ?? fileInput).focus();
   });
 }
 
-/** "Convert all files" appears while two or more files are waiting. */
+/**
+ * "Convert all files" appears while two or more files are waiting, just above the first of them: with
+ * the files it converts, not above finished ones (ADR 41). Cards join the list in the order they are
+ * added, as they join `ready`, so its first is the topmost waiting card.
+ */
 function updateBatch(): void {
   batchBar.hidden = ready.size < 2;
   convertAllButton.textContent = `Convert all ${ready.size} files`;
+  const [first] = ready;
+  if (batchBar.hidden || !first || batchBar.nextElementSibling === first.el) return;
+  const hadFocus = batchBar.contains(document.activeElement);
+  first.el.before(batchBar);
+  if (hadFocus) convertAllButton.focus({ preventScroll: true }); // moving it in the page let go of focus
 }
 convertAllButton.addEventListener('click', () => convert([...ready]));
 

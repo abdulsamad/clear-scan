@@ -262,6 +262,55 @@ test('several files wait together: one preview at a time, and convert them all a
   await expect(page.locator('.job.done')).toHaveCount(2, { timeout: 120_000 });
 });
 
+test('added files are brought into view beside "Convert all", glow once and are announced (ADR 41)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const card = (name: string) => page.locator('.job', { hasText: name });
+  const note = page.locator('#added-note');
+  // Even a first file's card starts below the drop zone, past the bottom of a laptop's window.
+  await drop(page, 'first.pdf', await makeScannedPdf(page, [PAGES[1] as FixturePage]));
+  // All of it, once its pages are open: the page below was too short to bring it up before.
+  const convertFirst = card('first.pdf').getByRole('button', { name: 'Convert 1 page' });
+  await expect(convertFirst).toBeInViewport({ ratio: 1 });
+  await expect(note).toHaveText('Added first.pdf.');
+  await convertFirst.click();
+  await expect(card('first.pdf')).toHaveClass(/\bdone\b/, { timeout: 120_000 });
+
+  // Back at the drop zone, two more: they join the end of the list, under the finished card.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const pdf = Buffer.from(await makeScannedPdf(page, [PAGES[2] as FixturePage]));
+  await page.setInputFiles('#file', [
+    { name: 'second.pdf', mimeType: 'application/pdf', buffer: pdf },
+    { name: 'third.pdf', mimeType: 'application/pdf', buffer: pdf },
+  ]);
+  const batch = page.locator('#batch');
+  await expect(batch).toBeInViewport();
+  await expect(card('second.pdf')).toBeInViewport();
+  // "Convert all" sits with the files it converts, not above the finished one.
+  await expect(page.locator('#batch + .job')).toHaveText(/second\.pdf/);
+  await expect(card('second.pdf')).toHaveClass(/\bfresh\b/);
+  await expect(card('second.pdf')).not.toHaveClass(/\bfresh\b/, { timeout: 5_000 }); // only once
+  await expect(note).toHaveText('Added 2 files.');
+});
+
+test('with reduced motion, the page jumps to an added file instead of gliding', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const pdf = Buffer.from(await makeScannedPdf(page, [PAGES[1] as FixturePage])).toString('base64');
+  // Dropped from inside the page, to read where it is the moment the drop has been handled.
+  const scrolled = await page.evaluate((base64) => {
+    const data = new DataTransfer();
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    data.items.add(new File([bytes], 'still.pdf', { type: 'application/pdf' }));
+    const drop = new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true });
+    document.getElementById('drop')?.dispatchEvent(drop);
+    return window.scrollY;
+  }, pdf);
+  expect(scrolled).toBeGreaterThan(0);
+  await expect(page.locator('.job')).toBeInViewport();
+});
+
 test('a one-page try opens its comparison with focus on Close, as there is no page to move to', async ({
   page,
 }) => {
