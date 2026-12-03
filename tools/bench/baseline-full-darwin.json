@@ -6,7 +6,7 @@
   "tesseractCore": "tesseract.js-core simd-lstm",
   "model": "tessdata_fast eng @ 874164186573",
   "referenceTesseract": "tesseract 5.5.5",
-  "date": "2026-11-29",
+  "date": "2026-12-03",
   "categories": {
     "clean": {
       "description": "Clean 300 dpi, lossless",
@@ -25,251 +25,251 @@
         "wer": 0.32,
         "pages": 40
       },
-      "pagesPerMinute": 74
+      "pagesPerMinute": 77
     },
     "scan-200": {
       "description": "Typical office scan: 200 dpi JPEG, light noise",
       "ocr": {
-        "cer": 2.16,
-        "wer": 8.92,
+        "cer": 0.54,
+        "wer": 4.73,
         "pages": 40
       },
       "layer": {
-        "cer": 2.14,
-        "wer": 9.06,
+        "cer": 0.54,
+        "wer": 4.74,
         "pages": 40
       },
       "reference": {
-        "cer": 2.11,
-        "wer": 8.82,
+        "cer": 0.53,
+        "wer": 4.72,
         "pages": 40
       },
-      "pagesPerMinute": 64
+      "pagesPerMinute": 98
     },
     "lowres-150": {
       "description": "Low resolution: 150 dpi, slight blur, JPEG q75",
       "ocr": {
-        "cer": 4.16,
-        "wer": 15.63,
+        "cer": 0.61,
+        "wer": 5.14,
         "pages": 40
       },
       "layer": {
-        "cer": 4.11,
-        "wer": 15.64,
+        "cer": 0.61,
+        "wer": 5.15,
         "pages": 40
       },
       "reference": {
-        "cer": 4.02,
-        "wer": 15.49,
+        "cer": 0.6,
+        "wer": 5.04,
         "pages": 40
       },
-      "pagesPerMinute": 68
+      "pagesPerMinute": 113
     },
     "noisy": {
       "description": "Heavy noise: 2% salt-and-pepper, blur",
       "ocr": {
-        "cer": 11.53,
-        "wer": 37.8,
+        "cer": 3.47,
+        "wer": 23.32,
         "pages": 40
       },
       "layer": {
-        "cer": 11.38,
-        "wer": 37.82,
+        "cer": 3.46,
+        "wer": 23.38,
         "pages": 40
       },
       "reference": {
-        "cer": 12.32,
-        "wer": 38.54,
+        "cer": 3.55,
+        "wer": 23.31,
         "pages": 40
       },
-      "pagesPerMinute": 58
+      "pagesPerMinute": 102
     },
     "skewed": {
       "description": "Crooked scan: up to 3 degrees of skew",
       "ocr": {
-        "cer": 2.32,
-        "wer": 8.95,
+        "cer": 0.31,
+        "wer": 2.57,
         "pages": 40
       },
       "layer": {
-        "cer": 2.31,
-        "wer": 8.93,
+        "cer": 0.31,
+        "wer": 2.57,
         "pages": 40
       },
       "reference": {
-        "cer": 13.99,
-        "wer": 19.36,
+        "cer": 11.78,
+        "wer": 14.76,
         "pages": 40
       },
-      "pagesPerMinute": 49
+      "pagesPerMinute": 70
     },
     "small-print": {
       "description": "Small print: 8 pt text at 200 dpi",
       "ocr": {
-        "cer": 1.71,
-        "wer": 8.04,
+        "cer": 0.6,
+        "wer": 5.18,
         "pages": 40
       },
       "layer": {
-        "cer": 1.7,
-        "wer": 8.13,
+        "cer": 0.6,
+        "wer": 5.19,
         "pages": 40
       },
       "reference": {
-        "cer": 1.65,
-        "wer": 8.11,
+        "cer": 0.61,
+        "wer": 5.24,
         "pages": 40
       },
-      "pagesPerMinute": 45
+      "pagesPerMinute": 52
     },
     "two-column": {
       "description": "Two-column layout (reading order)",
       "ocr": {
-        "cer": 2.51,
-        "wer": 10.51,
+        "cer": 0.54,
+        "wer": 4.39,
         "pages": 40
       },
       "layer": {
-        "cer": 2.51,
-        "wer": 10.65,
+        "cer": 0.54,
+        "wer": 4.4,
         "pages": 40
       },
       "reference": {
-        "cer": 2.53,
-        "wer": 10.6,
+        "cer": 0.56,
+        "wer": 4.58,
         "pages": 40
       },
-      "pagesPerMinute": 58
+      "pagesPerMinute": 85
     },
     "rotated": {
       "description": "Pages stored with /Rotate 90/180/270",
       "ocr": {
-        "cer": 2.05,
-        "wer": 8.51,
+        "cer": 0.54,
+        "wer": 4.67,
         "pages": 40
       },
       "layer": {
-        "cer": 2.05,
-        "wer": 8.5,
+        "cer": 0.54,
+        "wer": 4.68,
         "pages": 40
       },
       "reference": {
-        "cer": 2.05,
-        "wer": 8.53,
+        "cer": 0.53,
+        "wer": 4.57,
         "pages": 40
       },
-      "pagesPerMinute": 71
+      "pagesPerMinute": 90
     },
     "french": {
       "description": "French text (Hugo), 200 dpi scan",
       "ocr": {
-        "cer": 1.64,
-        "wer": 7.63,
+        "cer": 0.36,
+        "wer": 2.35,
         "pages": 12
       },
       "layer": {
-        "cer": 1.62,
-        "wer": 7.72,
+        "cer": 0.36,
+        "wer": 2.35,
         "pages": 12
       },
       "reference": {
-        "cer": 1.87,
-        "wer": 7.75,
+        "cer": 0.36,
+        "wer": 2.37,
         "pages": 12
       },
-      "pagesPerMinute": 60
+      "pagesPerMinute": 94
     },
     "german": {
       "description": "German text (Kafka), 200 dpi scan",
       "ocr": {
-        "cer": 1.25,
-        "wer": 7.36,
+        "cer": 0.47,
+        "wer": 4.24,
         "pages": 12
       },
       "layer": {
-        "cer": 1.24,
-        "wer": 7.39,
+        "cer": 0.47,
+        "wer": 4.3,
         "pages": 12
       },
       "reference": {
-        "cer": 1.29,
-        "wer": 7.47,
+        "cer": 0.46,
+        "wer": 4.3,
         "pages": 12
       },
-      "pagesPerMinute": 57
+      "pagesPerMinute": 76
     },
     "spanish": {
       "description": "Spanish text (Cervantes), 200 dpi scan",
       "ocr": {
-        "cer": 1.54,
-        "wer": 6.35,
+        "cer": 0.36,
+        "wer": 3.05,
         "pages": 12
       },
       "layer": {
-        "cer": 1.57,
-        "wer": 6.84,
+        "cer": 0.37,
+        "wer": 3.06,
         "pages": 12
       },
       "reference": {
-        "cer": 1.78,
-        "wer": 6.67,
+        "cer": 0.35,
+        "wer": 2.95,
         "pages": 12
       },
-      "pagesPerMinute": 77
+      "pagesPerMinute": 87
     },
     "portuguese": {
       "description": "Portuguese text (Machado de Assis), 200 dpi scan",
       "ocr": {
-        "cer": 1.74,
-        "wer": 8.33,
+        "cer": 0.46,
+        "wer": 3.89,
         "pages": 12
       },
       "layer": {
-        "cer": 1.73,
-        "wer": 8.51,
+        "cer": 0.47,
+        "wer": 3.92,
         "pages": 12
       },
       "reference": {
-        "cer": 1.74,
-        "wer": 8.05,
+        "cer": 0.47,
+        "wer": 3.95,
         "pages": 12
       },
-      "pagesPerMinute": 73
+      "pagesPerMinute": 79
     },
     "historical-1827": {
       "description": "Real 1827 book scan (Wikisource-validated transcription)",
       "ocr": {
-        "cer": 0.85,
-        "wer": 3.88,
+        "cer": 0.78,
+        "wer": 3.69,
         "pages": 15
       },
       "layer": {
-        "cer": 0.85,
-        "wer": 3.88,
+        "cer": 0.8,
+        "wer": 3.77,
         "pages": 15
       },
       "reference": {
-        "cer": 0.8,
-        "wer": 3.58,
+        "cer": 0.79,
+        "wer": 3.4,
         "pages": 15
       },
-      "pagesPerMinute": 145
+      "pagesPerMinute": 172
     }
   },
   "overall": {
     "ocr": {
-      "cer": 2.96,
-      "wer": 11.38,
+      "cer": 0.77,
+      "wer": 5.85,
       "pages": 383
     },
     "layer": {
-      "cer": 2.93,
-      "wer": 11.45,
+      "cer": 0.77,
+      "wer": 5.87,
       "pages": 383
     },
     "reference": {
-      "cer": 4.17,
-      "wer": 12.49,
+      "cer": 1.91,
+      "wer": 7.07,
       "pages": 383
     }
   }
