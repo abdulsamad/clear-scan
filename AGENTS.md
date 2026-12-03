@@ -103,7 +103,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `pages.ts`                   | The one page list: pdf.js's pages matched to pdf-lib's copy by object, never by number (ADR 20)                               |
 | `preview.ts`, `sample.ts`    | `openPreview()`: page count, chosen pages cut into a small PDF to try, its result's pages and text layer (ADR 14, 36)         |
 | `prepare.ts`, `download.ts`  | Engine scripts and models with byte progress; one shared transfer per URL (preload and job can share)                         |
-| `engine/tesseract.ts`        | Everything Tesseract-specific: core build choice, workers, PSM 3, deskew, turned pages, recognise (ADR 1, 7)                  |
+| `engine/tesseract.ts`        | Everything Tesseract-specific: core build, workers, PSM 3, noise rows kept, deskew, turned pages (ADR 1, 7, 40)               |
 | `engine/layer.ts`            | Tesseract's layer with right-to-left words in visual order, as other PDFs write them (ADR 30)                                 |
 | `skew.ts`                    | A page's tilt measured from its pixels (Leptonica's method), for tilts Tesseract misses (ADR 16)                              |
 | `render.ts`                  | pdf.js page -> RGB image at the scan's resolution or 300 dpi (ADR 38, form fields left out); turning, halving; yields ~15 ms  |
