@@ -10,3 +10,4 @@ playwright-report/
 tools/bench/results/
 .serena/
 .claude/.headroom_*
+graphify-out
