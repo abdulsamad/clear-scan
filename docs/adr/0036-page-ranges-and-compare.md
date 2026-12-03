@@ -32,10 +32,11 @@ is the original page; the right side is the same page of the sample's searchable
 (`openResult` on the preview, `packages/core/src/preview.ts`) and drawn with pdf.js's own `TextLayer` on
 top: transparent text over each word, which the visitor can select, copy and find with the browser's
 find, as in a PDF reader built on pdf.js. "Show text" makes those words visible where they sit, with the
-scan faded behind them. Previous and Next (and the arrow keys) move between the tried pages; only the
-pair on screen is drawn. The dialog opens on its own when a try finishes, unless the tab is hidden or
-another dialog is open; "Compare pages" opens it again. The per-page text list is gone: the page itself
-shows the text, and the sample PDF is still offered for the visitor's own reader.
+scan faded behind them. (Since ADR 42 the original has its own text layer too.) Previous and Next (and
+the arrow keys) move between the tried pages; only the pair on screen is drawn. The dialog opens on its
+own when a try finishes, unless the tab is hidden or another dialog is open; "Compare pages" opens it
+again. The per-page text list is gone: the page itself shows the text, and the sample PDF is still
+offered for the visitor's own reader.
 
 - The result's pdf.js copy uses the original's pdf-lib copy to decide on ImageBitmaps (ADR 8): the
   sample holds a subset of the file's images, so that choice is never less safe. Original and result

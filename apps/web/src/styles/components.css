@@ -1091,7 +1091,7 @@ footer {
   }
 }
 
-/* The searchable page's text layer: from pdf.js 6.5.438's web/pdf_viewer.css (Apache-2.0), only
+/* Each page's text layer: from pdf.js 6.5.438's web/pdf_viewer.css (Apache-2.0), only
    what its TextLayer needs - transparent text placed over each word, there to select, copy and find.
    pdf.js sets each span's position and --font-height, --scale-x and --rotate; this CSS sizes them by
    --total-scale-factor (review.ts: the box's width over the page's). Check against pdf_viewer.css
@@ -1171,14 +1171,15 @@ footer {
   transform: rotate(270deg) translateX(-100%);
 }
 /* "Show text": the hidden words made visible where they sit, the scan faded behind them so they can
-   be read (both are drawn in the page's own light colours, whatever the theme). */
+   be read (both are drawn in the page's own light colours, whatever the theme). A side without text
+   (review.ts marks it) keeps its scan in view: there is nothing to read over it. */
 .compare-page .compare-image {
   transition: opacity var(--dur-base) var(--ease-out);
 }
-.compare.show-text .compare-page:has(.textLayer) {
+.compare.show-text .compare-pane:not(.no-text) .compare-page {
   background: var(--paper);
 }
-.compare.show-text .compare-page:has(.textLayer) .compare-image {
+.compare.show-text .compare-pane:not(.no-text) .compare-image {
   opacity: 0.15;
 }
 .compare.show-text .textLayer :is(span, br) {

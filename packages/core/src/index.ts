@@ -16,8 +16,8 @@ export {
 export { prepareEngine } from './prepare';
 export {
   openPreview,
-  type PageImages,
   type PageSize,
+  type PageViews,
   type PdfPreview,
   type PreviewOptions,
   type SampleResult,

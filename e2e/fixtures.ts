@@ -35,6 +35,8 @@ export interface FixturePage {
   /** CSS font list for the text (Georgia otherwise), and its direction: right-to-left lines end at the right margin. */
   font?: string;
   direction?: 'ltr' | 'rtl';
+  /** Only the scan: no old invisible text layer, so the page has no text at all. */
+  imageOnly?: boolean;
 }
 
 /** Wrong text the old, bad OCR layer contains. It must be gone from the output. */
@@ -133,6 +135,7 @@ export async function makeScannedPdf(browserPage: Page, pages: FixturePage[]): P
     const H = page.getHeight();
     const origin = { 0: [0, 0], 90: [W, 0], 180: [W, H], 270: [0, H] }[rotate] as [number, number];
     page.drawImage(image, { x: origin[0], y: origin[1], ...PAGE, rotate: degrees(rotate) });
+    if (spec.imageOnly) continue;
     page.drawPage(form, { x: 0, y: 0 });
     drawInvisibleText(page, font, OLD_PAGE_TEXT, 200);
   }

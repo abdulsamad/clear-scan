@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, type Page, test } from '@playwright/test';
 import { PDFDocument, PDFName } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { type FixturePage, makeScannedPdf, OLD_PAGE_TEXT } from './fixtures';
+import { type FixturePage, makeScannedPdf, OLD_FORM_TEXT, OLD_PAGE_TEXT } from './fixtures';
 
 const STANDARD_FONTS = `${dirname(fileURLToPath(import.meta.resolve('pdfjs-dist/package.json')))}/standard_fonts/`;
 
@@ -87,9 +87,27 @@ test('tries a few pages before converting, then summarises the whole file', asyn
   await expect(compare.locator('.compare-position')).toHaveText('1 of 2');
   await expect(compare.locator('.compare-score')).toHaveText(/\d+% confidence/);
   await expect(compare.locator('.compare-image[src]')).toHaveCount(2);
-  const layer = compare.locator('.textLayer');
+  const layer = compare.locator('.compare-pane.result .textLayer');
   await expect(layer).toContainText('quick brown fox');
   await expect(layer).not.toContainText(OLD_PAGE_TEXT);
+  // The original is as selectable as the file: here its old, wrong text layer, page and form (ADR 42).
+  const original = compare.locator('.compare-pane.original');
+  await expect(original.locator('.textLayer')).toContainText(OLD_PAGE_TEXT);
+  await expect(original.locator('.textLayer')).toContainText(OLD_FORM_TEXT);
+  await expect(original.locator('.endOfContent')).toHaveCount(1); // laid out, caption set
+  await expect(original.locator('figcaption')).toHaveText('Original');
+  // Scaled to its own box: the old text is 14 pt on a 612 pt wide page (fixtures.ts).
+  const sizes = await original.evaluate((pane) => {
+    const box = pane.querySelector('.compare-page') as HTMLElement;
+    const span = [...pane.querySelectorAll('.textLayer span:not(.markedContent)')].find((s) =>
+      s.textContent?.includes('PageLayer'),
+    );
+    return {
+      expected: (14 * box.clientWidth) / 612,
+      actual: span ? parseFloat(getComputedStyle(span).fontSize) : 0,
+    };
+  });
+  expect(sizes.actual).toBeCloseTo(sizes.expected, 0);
   // The text can be selected and copied from the page itself.
   const selected = await layer.evaluate((element) => {
     getSelection()?.selectAllChildren(element);
@@ -98,9 +116,10 @@ test('tries a few pages before converting, then summarises the whole file', asyn
     return text;
   });
   expect(selected.replace(/\s+/g, ' ')).toContain('quick brown fox');
-  // "Show text" makes the hidden words visible where they sit.
+  // "Show text" makes the hidden words visible where they sit, on both sides.
   await compare.getByLabel('Show text').check();
   await expect(layer.locator('span').first()).not.toHaveCSS('color', 'rgba(0, 0, 0, 0)');
+  await expect(original.locator('.textLayer span').first()).not.toHaveCSS('color', 'rgba(0, 0, 0, 0)');
   // Next page by button and by arrow key; neither steps past the ends.
   await expect(compare.getByRole('button', { name: 'Previous' })).toBeDisabled();
   await compare.getByRole('button', { name: 'Next' }).click();
@@ -309,6 +328,26 @@ test('with reduced motion, the page jumps to an added file instead of gliding', 
   }, pdf);
   expect(scrolled).toBeGreaterThan(0);
   await expect(page.locator('.job')).toBeInViewport();
+});
+
+test('an original page without any text says so beside its searchable copy (ADR 42)', async ({ page }) => {
+  await page.goto('/');
+  const clean = { ...(PAGES[1] as FixturePage), imageOnly: true };
+  await drop(page, 'clean-scan.pdf', await makeScannedPdf(page, [clean]));
+  const card = page.locator('.job');
+  await card.getByRole('button', { name: 'Try 1 page' }).click();
+  const compare = card.getByRole('dialog');
+  await expect(compare).toBeVisible({ timeout: 120_000 });
+  const original = compare.locator('.compare-pane.original');
+  await expect(original.locator('figcaption')).toHaveText('Original - no text to select');
+  await expect(original.locator('.textLayer span')).toHaveCount(0);
+  const result = compare.locator('.compare-pane.result');
+  await expect(result.locator('.textLayer')).toContainText('quick brown fox');
+  // "Show text" fades only the side with text to read; the scan without any stays in view.
+  await expect(compare.locator('.compare-image[src]')).toHaveCount(2);
+  await compare.getByLabel('Show text').check();
+  await expect(result.locator('.compare-image')).toHaveCSS('opacity', '0.15');
+  await expect(original.locator('.compare-image')).toHaveCSS('opacity', '1');
 });
 
 test('a one-page try opens its comparison with focus on Close, as there is no page to move to', async ({

@@ -2,7 +2,7 @@
 // try OCR on just those, then compare each page as scanned with the searchable result, side by side
 // (ADR 14, 36). No page is drawn until a try has finished, so a file of any length opens at once.
 
-import type { OcrProgress, OcrResult, PdfPreview, SampleResult } from '@clearscan/core';
+import type { OcrProgress, OcrResult, PageSize, PdfPreview, SampleResult } from '@clearscan/core';
 import { closeAnimated } from './dialog';
 import { downloadLink } from './download';
 import { logError, SAMPLE_FAILED, userMessage } from './errors';
@@ -78,14 +78,26 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
   const position = q<HTMLElement>('.compare-position');
   const score = q<HTMLElement>('.compare-score');
   const pagesBox = q<HTMLElement>('.compare-pages');
+  const [originalPane, resultPane] = element.querySelectorAll<HTMLElement>('.compare-pane');
   const [originalImage, resultImage] = element.querySelectorAll<HTMLImageElement>('.compare-image');
   const [originalBox, resultBox] = element.querySelectorAll<HTMLElement>('.compare-page');
-  const textLayer = q<HTMLElement>('.textLayer');
+  const [originalText, resultText] = element.querySelectorAll<HTMLElement>('.textLayer');
+  const originalCaption = q<HTMLElement>('.compare-pane.original figcaption');
   const showText = q<HTMLInputElement>('.show-text');
   const prevButton = q<HTMLButtonElement>('.compare-prev');
   const nextButton = q<HTMLButtonElement>('.compare-next');
-  if (!originalImage || !resultImage || !originalBox || !resultBox)
+  if (
+    !originalPane ||
+    !resultPane ||
+    !originalImage ||
+    !resultImage ||
+    !originalBox ||
+    !resultBox ||
+    !originalText ||
+    !resultText
+  )
     throw new Error('review-tpl is incomplete');
+  const textLayers = [originalText, resultText];
 
   const id = `review-${++reviews}`;
   hint.id = `${id}-hint`;
@@ -287,13 +299,14 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
 
   let at = 0;
   let pairRun: AbortController | null = null;
-  /** The shown page's width in points: the text layer is scaled to the box from it. */
-  let pageWidth = 0;
+  /** Each box's shown page width in points: its text layer is scaled to the box from it. */
+  const pageWidths = new Map<HTMLElement, number>();
   const scaleText = () => {
-    if (pageWidth)
-      resultBox.style.setProperty('--total-scale-factor', String(resultBox.clientWidth / pageWidth));
+    for (const [box, width] of pageWidths)
+      box.style.setProperty('--total-scale-factor', String(box.clientWidth / width));
   };
   const resized = new ResizeObserver(scaleText);
+  resized.observe(originalBox);
   resized.observe(resultBox);
 
   /**
@@ -353,23 +366,55 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
     if (focused === nextButton && nextButton.disabled) prevButton.focus();
 
     pagesBox.scrollTop = 0; // another page starts at its top, as in a PDF reader
-    textLayer.classList.remove('selecting');
-    void result.renderTextLayer(k, textLayer, run.signal).then(
-      (size) => {
-        if (pairRun !== run) return;
-        for (const box of [originalBox, resultBox]) box.style.aspectRatio = `${size.width} / ${size.height}`;
-        pageWidth = size.width;
+    for (const layer of textLayers) layer.classList.remove('selecting');
+    // As pdf.js's viewer does: an element past the text for a drag to end on, so selecting into the
+    // margin doesn't jump to selecting the whole page.
+    const endText = (layer: HTMLElement) => {
+      const end = document.createElement('div');
+      end.className = 'endOfContent';
+      layer.append(end);
+    };
+    /**
+     * Fit a side's text to its box once pdf.js has placed it: the box takes that page's own shape, the
+     * layer its scale. Text that couldn't be placed is cleared, not left from the previous page. A side
+     * without text keeps its scan in view under "Show text" (components.css). Resolves to whether the
+     * side has text, or null if that is unknown.
+     */
+    const placeText = async (
+      pane: HTMLElement,
+      box: HTMLElement,
+      layer: HTMLElement,
+      placing: Promise<PageSize>,
+    ) => {
+      let hasText: boolean | null = null;
+      try {
+        const { width, height } = await placing;
+        if (run.signal.aborted) return null;
+        box.style.aspectRatio = `${width} / ${height}`;
+        pageWidths.set(box, width);
         scaleText();
-        // As pdf.js's viewer does: an element past the text for a drag to end on, so selecting into
-        // the margin doesn't jump to selecting the whole page.
-        const end = document.createElement('div');
-        end.className = 'endOfContent';
-        textLayer.append(end);
-      },
-      (error) => {
-        if (!run.signal.aborted) logError(error);
-      },
-    );
+        endText(layer);
+        hasText = Boolean(layer.textContent?.trim());
+      } catch (error) {
+        if (run.signal.aborted) return null;
+        logError(error);
+        layer.replaceChildren();
+      }
+      pane.classList.toggle('no-text', !hasText);
+      return hasText;
+    };
+    void placeText(resultPane, resultBox, resultText, result.renderTextLayer(k, resultText, run.signal));
+    // The original as selectable as the file itself is (ADR 42). A page with no text says so, so an
+    // unselectable side reads as a fact about the file rather than a limit of this view.
+    void placeText(
+      originalPane,
+      originalBox,
+      originalText,
+      preview.renderTextLayer(index, originalText, run.signal),
+    ).then((hasText) => {
+      if (!run.signal.aborted)
+        originalCaption.textContent = hasText === false ? 'Original - no text to select' : 'Original';
+    });
     const width = pixels(resultBox.clientWidth || 480);
     drawInto(originalImage, `o${index}`, () => preview.renderPage(index, width, run.signal), run);
     drawInto(resultImage, `r${k}`, () => result.renderPage(k, width, run.signal), run);
@@ -400,8 +445,16 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
   showText.addEventListener('change', () => dialog.classList.toggle('show-text', showText.checked), listen);
   // While a drag selects text, the end element covers the layer (see the CSS) so the selection
   // follows the pointer instead of jumping.
-  textLayer.addEventListener('pointerdown', () => textLayer.classList.add('selecting'), listen);
-  document.addEventListener('pointerup', () => textLayer.classList.remove('selecting'), listen);
+  for (const layer of textLayers) {
+    layer.addEventListener('pointerdown', () => layer.classList.add('selecting'), listen);
+  }
+  document.addEventListener(
+    'pointerup',
+    () => {
+      for (const layer of textLayers) layer.classList.remove('selecting');
+    },
+    listen,
+  );
   // Close with an exit transition; Esc goes through the same path.
   q<HTMLButtonElement>('.compare-close').addEventListener('click', () => void closeAnimated(dialog), listen);
   dialog.addEventListener(
