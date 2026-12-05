@@ -89,7 +89,7 @@ let wakeLock: WakeLockSentinel | null = null;
 // --- Input -------------------------------------------------------------------
 
 fileInput.addEventListener('change', () => {
-  if (fileInput.files) addFiles(fileInput.files);
+  if (fileInput.files) addFiles([...fileInput.files]);
   fileInput.value = '';
 });
 
@@ -104,7 +104,7 @@ for (const type of ['dragleave', 'drop'] as const) {
 }
 dropZone.addEventListener('drop', (event) => {
   event.preventDefault();
-  if (event.dataTransfer) addFiles(event.dataTransfer.files);
+  if (event.dataTransfer) addFiles([...event.dataTransfer.files]);
 });
 dropZone.addEventListener('animationend', (event) => {
   if (event.target === dropZone) dropZone.classList.remove('absorb');
@@ -113,7 +113,26 @@ dropZone.addEventListener('animationend', (event) => {
 window.addEventListener('dragover', (event) => event.preventDefault());
 window.addEventListener('drop', (event) => event.preventDefault());
 
-function addFiles(files: FileList): void {
+// PDFs opened from the file manager ("Open with" ClearScan, once installed as an app; ADR 46) arrive
+// through launchQueue, which TypeScript's DOM types don't know yet, and are added as a drop is. The
+// manifest's launch_handler hands them to a window that is already open, mid-conversion or not.
+interface LaunchParams {
+  readonly files: readonly { getFile(): Promise<File> }[];
+}
+interface LaunchQueue {
+  setConsumer(consumer: (params: LaunchParams) => void): void;
+}
+
+/** Turn what the OS opened us with into files, skipping any that can't be read any more. */
+function openLaunchedFiles({ files }: LaunchParams): void {
+  void Promise.allSettled(files.map((handle) => handle.getFile())).then((results) => {
+    const opened = results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []));
+    if (opened.length) addFiles(opened);
+  });
+}
+if ('launchQueue' in window) (window.launchQueue as LaunchQueue).setConsumer(openLaunchedFiles);
+
+function addFiles(files: readonly File[]): void {
   if (!files.length) return;
   absorb();
   const added: HTMLElement[] = [];
@@ -214,7 +233,7 @@ function scrollNearTop(el: HTMLElement): void {
 let announceTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Tell screen readers what a drop added: its cards arrive with their status already set, unannounced. */
-function announceAdded(files: FileList, notPdf: number): void {
+function announceAdded(files: readonly File[], notPdf: number): void {
   const [only] = files;
   const count = files.length;
   const added = count === 1 && only ? `Added ${only.name}.` : `Added ${plural(count, 'file')}.`;
@@ -1099,15 +1118,23 @@ interface NetworkInformation {
   effectiveType?: string;
 }
 
-function preload(): void {
+/** Whether the visitor asked to save data or is on a very slow connection. */
+function savingData(): boolean {
   const connection = (navigator as Navigator & { connection?: NetworkInformation }).connection;
-  if (connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType ?? '')) return;
+  return Boolean(connection?.saveData) || /(^|-)2g$/.test(connection?.effectiveType ?? '');
+}
+
+/** The latest preload, so a second one can wait for it (see registerWorker). */
+let preloading: Promise<unknown> = Promise.resolve();
+
+function preload(): void {
+  if (savingData()) return;
   // The review, summary, comparison and saving code too, so a file dropped later works even if the
   // network has gone. (The ZIP library is not: it is fetched when a ZIP is made.)
   void Promise.all([import('./review'), import('./summary'), import('./compare'), import('./save')]).catch(
     () => {},
   );
-  void import('@clearscan/core')
+  preloading = import('@clearscan/core')
     .then(({ prepareEngine }) => prepareEngine(assets, selectedLanguages()))
     .catch(() => {
       // Offline or a network hiccup: the job will try again and report a real failure.
@@ -1120,6 +1147,26 @@ function whenIdle(run: () => void): void {
 }
 if (document.readyState === 'complete') whenIdle(preload);
 else window.addEventListener('load', () => whenIdle(preload), { once: true });
+
+// --- Work offline (ADR 46) ----------------------------------------------------------------------
+// The service worker stores the page, its code and pdf.js's data (about 4 MB) and, as the app fetches
+// them, the engine scripts. Best effort, like preload(): without it the site works as it always did.
+// Not in `pnpm dev` (nothing is built there to store), and not for a visitor saving data, who asked
+// for the opposite of a few more MB downloaded in the background.
+
+function registerWorker(): void {
+  if (!import.meta.env.PROD || !('serviceWorker' in navigator) || savingData()) return;
+  const { serviceWorker } = navigator;
+  // On the first visit the worker takes the page over once it is installed, usually while the engine
+  // is still downloading without it. Once that is done, fetch it again, this time through the worker,
+  // so it keeps the engine too (from the browser's cache, not the network). A download in progress
+  // can't be joined: concurrent fetches of one file share a single transfer (core's download.ts).
+  if (!serviceWorker.controller)
+    serviceWorker.addEventListener('controllerchange', () => void preloading.then(preload), { once: true });
+  serviceWorker.register('/sw.js').catch(() => {});
+}
+if (document.readyState === 'complete') whenIdle(registerWorker);
+else window.addEventListener('load', () => whenIdle(registerWorker), { once: true });
 
 // Before M3, Tesseract.js cached language models in its own IndexedDB database ("keyval-store",
 // from idb-keyval). Models now live in the Cache API, checked against known hashes, so that copy

@@ -81,6 +81,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `apps/web/src/review.ts`, `summary.ts`      | Pages to try as ranges, compared side by side (`compare.ts`), before and after converting. The summary: stat tiles, size bars, chart. ADR 14, 36, 44.          |
 | `apps/web/src/save.ts`                      | Download all as a ZIP (fflate, loaded on click) or save all to a folder: names, limits, streaming. ADR 45.                                                     |
 | `apps/web/vite/libs.ts`                     | Build plugin: copies runtime files into versioned `/lib/` folders, fetches and verifies hosted models, fills the CDN URL into the CSP.                         |
+| `apps/web/sw/`, `apps/web/vite/sw.ts`       | The service worker (`sw.ts`, with its pure routing in `rules.ts`) and the build step that compiles it into `/sw.js` with the precache list. ADR 46.            |
 | `apps/web/src/usage.ts`                     | Sends the one anonymous usage event (skipped under Global Privacy Control).                                                                                    |
 | `functions/api/event.ts`                    | The only server code: validates and stores the usage event in Workers Analytics Engine.                                                                        |
 | `e2e/`                                      | Playwright tests on synthetic PDFs built in `e2e/fixtures.ts`.                                                                                                 |
@@ -159,6 +160,12 @@ and the conversion waits until its copies are released.
   delete that folder to clear stale versions locally.
 - The `BUNDLED_LANGUAGES` models are hosted under `/lib/tessdata_fast@<commit>/`; the rest come from
   one pinned jsDelivr folder. All are checked against `packages/core/src/langs/manifest.json` before use.
+- A service worker (`/sw.js`, ADR 46) makes the site work offline after a first visit. It stores the page,
+  `/assets/` and pdf.js's data at install and the engine scripts when first fetched. It never answers
+  language models (core caches those, verified), other origins, `/api/event`, non-GETs or range
+  requests; keep it that way (invariants 1 and 3). Its caches are `app-shell-<version>` and
+  `app-runtime`; it deletes only those. Adding a file the worker must hold offline means listing it in
+  `vite/precache.ts`.
 - Deploy is Cloudflare Pages Git integration: every push to `main` runs `pnpm build` and deploys
   `apps/web/dist` plus `functions/`, configured by `wrangler.toml`.
 
@@ -195,7 +202,7 @@ and the conversion waits until its copies are released.
   `verbatimModuleSyntax` (use `import type` for types). ES2022 target, ES modules everywhere.
 - **Prettier:** single quotes, 110-column lines. Run `pnpm format` rather than hand-formatting.
 - **Typecheck covers separate tsconfigs:** core `src` and `test`, the web app (with `spikes/`, `bench/`
-  and `test/`), the Vite config, and the root project (`e2e`, `functions`, `scripts`, `test`, `tools`).
+  and `test/`), the Vite config, the service worker (`apps/web/sw`, WebWorker types), and the root project (`e2e`, `functions`, `scripts`, `test`, `tools`).
 - **Scripts run by Node directly** (`node scripts/*.ts`, `node tools/**/*.ts`) use Node's type
   stripping: relative imports need the `.ts` extension, and only erasable syntax is allowed (no
   `enum`, `namespace` or constructor parameter properties).

@@ -53,6 +53,9 @@ so the document looks exactly like the original.
 - **Ready when you are** - the page itself is about 25 KB. The OCR engine and your languages (about 4 MB
   the first time, cached after) load quietly while you read, unless your browser is saving data; a
   first file that arrives sooner shows the download's progress.
+- **Works offline** - after the first visit it converts with no connection (the site stores about 4 MB
+  more for that, unless your browser is saving data); installed from Chrome or Edge, it can open PDFs
+  straight from your file manager.
 - **Static site** - plain HTML/JS plus one tiny counter function; nothing to maintain on a server.
 
 ## How it works

@@ -63,6 +63,9 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   src/usage.ts          anonymous usage counter: the one event, skipped under GPC (ADR 13)
   src/styles/           tokens.css (design tokens), base.css, components.css
   vite/libs.ts          copies workers/wasm/models into versioned /lib/ folders
+  vite/sw.ts            after the build: lists and hashes the files, compiles the service worker into /sw.js (ADR 46)
+  vite/precache.ts      which built files the worker stores at install
+  sw/sw.ts, sw/rules.ts the service worker, and its routing and clean-up decisions (pure; ADR 46)
   spikes/, bench/       dev-server-only harness pages (never in the build)
 functions/api/event.ts  Cloudflare Pages Function: validates and stores the usage event (ADR 13)
 wrangler.toml         Pages settings read by every Git build: output dir, Analytics Engine binding
@@ -122,7 +125,8 @@ Key details:
   CPU runs (relaxed-SIMD, SIMD or plain, picked on the main thread with the same probes tesseract.js
   uses, so the exact file is known in advance), the pdf.js worker, and the chosen language models,
   with combined byte progress. Scripts land in the HTTP cache, where the workers' own requests find
-  them; models are verified and kept in the Cache API. The web app runs the same step while idle as a
+  them (and, once the service worker controls the page, in its cache: ADR 46); models are verified and
+  kept in the Cache API. The web app runs the same step while idle as a
   preload (skipped for data saver and 2G), and again when the visitor picks new languages.
   `download.ts` shares one transfer per URL, so a job that starts mid-preload joins it instead of
   downloading twice.
@@ -211,6 +215,15 @@ and its output (`openPreview` and `openResult` again, on request, released when 
 - Language models: 25 hosted ones are downloaded at build time from the pinned tessdata_fast commit,
   verified and gzipped into `/lib/tessdata_fast@<commit>/`. In the browser they are cached with the
   Cache API in a bucket named after the commit, and re-verified on every load.
+- **Offline (ADR 46):** a service worker at `/sw.js` (no-cache; built from `apps/web/sw/` by
+  `vite/sw.ts`, which injects the precache list and a version hash of it) keeps the page, everything
+  under `/assets/` and pdf.js's data (about 3.9 MB, `app-shell-<version>`), and stores the engine
+  scripts when first fetched (`app-runtime`). Page loads go network first, falling back to the stored
+  page; files under `/assets/` and `/lib/` go cache first. Language models, other origins, `/api/event`,
+  non-GETs and range requests are never intercepted. No `skipWaiting()`: a new worker waits until no tab
+  uses the old one, so a running job keeps its files. It registers only in production builds, while
+  idle. The manifest also registers the installed app as a PDF handler (`file_handlers`,
+  `launch_handler`); the page adds files from `launchQueue` as a drop does.
 - The site is a static folder (`apps/web/dist`, ~240 files, ~47 MB). `scripts/check-dist.ts` enforces
   Cloudflare Pages limits (20,000 files, 25 MiB per file). Deploy: every push to `main` is built and
   deployed by Cloudflare Pages' Git integration, which reads `wrangler.toml` and `functions/` from the
@@ -357,3 +370,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [43](adr/0043-page-menu-for-text-only.md)   | A right-click on a compared page opens a menu only for selected text   |
 | [44](adr/0044-compare-after-converting.md)  | Compare pages after converting: same dialog, opened on demand          |
 | [45](adr/0045-download-all.md)              | Download all as a ZIP (fflate, streamed), save all to a folder         |
+| [46](adr/0046-offline-and-open-with.md)     | Offline after a first visit (service worker); installed app opens PDFs |
