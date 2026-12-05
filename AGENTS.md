@@ -113,7 +113,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `strip/`                     | Content-stream tokenizer that removes old hidden text (mode 3, mode 7, under a full-page image), in forms and annotations too |
 | `graft.ts`                   | Places a text layer on a page: crop boxes, `/Rotate` 0/90/180/270 as exact turns, deskewed layers (ADR 6, 37)                 |
 | `compact.ts`                 | One shared glyph-less font for all layers; removes unreachable objects before saving                                          |
-| `store.ts`                   | IndexedDB page results for resume (ADR 4); `PIPELINE_VERSION`                                                                 |
+| `store.ts`, `resume.ts`      | IndexedDB page results for resume (ADR 4), kept with the file's name; `unfinishedJobs()`; `PIPELINE_VERSION` (ADR 47)         |
 | `langs/`                     | `catalog.ts` (`LANGUAGES`, `BUNDLED_LANGUAGES`, `VERTICAL_MODELS`), `manifest.json` (commit + SHA-256s), verified loader      |
 
 ### Dependency rules (the main thing to protect)
@@ -123,8 +123,9 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 - `core` must not touch `document` or `window` at import time. Browser-only APIs (canvas, `caches`,
   `crypto.subtle`, IndexedDB) are used inside functions or injected (`CanvasFactory`).
 - PDF and OCR logic stays in `core`; UI stays in `apps/web`.
-- `@clearscan/core` has two entry points: `.` (full pipeline and `openPreview`, ~900 KB with pdf.js and
-  pdf-lib) and `./langs` (catalog only). Code that runs at page load may only use `import type` from
+- `@clearscan/core` has three entry points: `.` (full pipeline and `openPreview`, ~900 KB with pdf.js and
+  pdf-lib), `./langs` (catalog only) and `./resume` (list and forget saved jobs, ~3 KB; `store.ts` imports
+  only types so it stays light). Code that runs at page load may only use `import type` from
   `.`; the pipeline itself is loaded with a dynamic `import()` (see `apps/web/src/main.ts`). The web
   app's `review.ts`, `compare.ts`, `summary.ts` and `save.ts` are loaded the same way, so keep `main.ts`
   importing only their types. `fflate` is loaded by `save.ts` only when a ZIP is made.

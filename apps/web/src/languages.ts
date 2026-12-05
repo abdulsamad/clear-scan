@@ -30,6 +30,13 @@ export const selectedLanguages = (): readonly string[] => selected;
 /** A language's name as the picker shows it ("French" for `fra`). */
 export const languageName = (code: string): string => byCode.get(code)?.name ?? code;
 
+let openPicker: (() => void) | null = null;
+
+/** Open the language dialog, as the "Change" button does (for the hint that a language may be wrong). */
+export function openLanguagePicker(): void {
+  openPicker?.();
+}
+
 /** `onChange` runs after the visitor picks a different set of languages. */
 export function initLanguagePicker(onChange?: () => void): void {
   const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -102,13 +109,15 @@ export function initLanguagePicker(onChange?: () => void): void {
     chosen.textContent = selected.map(languageName).join(', ');
   };
 
-  openButton.addEventListener('click', () => {
+  const open = () => {
     for (const box of boxes) box.checked = selected.includes(box.value);
     search.value = '';
     filter();
     sync();
     dialog.showModal();
-  });
+  };
+  openButton.addEventListener('click', open);
+  openPicker = open;
   list.addEventListener('change', sync);
 
   const filter = () => {

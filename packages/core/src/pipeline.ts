@@ -60,6 +60,11 @@ export interface OcrOptions {
   forceOcr?: boolean;
   /** Save each finished page and reuse saved pages of the same job (IndexedDB). On by default. */
   resume?: boolean;
+  /**
+   * The file's name, kept with saved progress on this device only (never sent anywhere), so an app can
+   * say which file stopped part-way (ADR 47).
+   */
+  fileName?: string;
 }
 
 export interface PageResult {
@@ -182,7 +187,14 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
           forceOcr: Boolean(options.forceOcr),
         }),
       );
-      store = await unlessAborted(openPageStore(job));
+      store = await unlessAborted(
+        openPageStore(job, {
+          name: options.fileName,
+          pages: total,
+          languages,
+          force: Boolean(options.forceOcr),
+        }),
+      );
       for (const saved of (await store?.saved()) ?? []) {
         if (saved.index < total) results[saved.index] = saved;
       }

@@ -134,6 +134,15 @@ export function checkPlan(
   return { pages: Array.from({ length: summary.pages }, (_, i) => i + 1), label: 'Compare pages' };
 }
 
+/**
+ * Whether the document's language may have been chosen wrong (the hint that follows a try or a
+ * conversion): half or more of the pages read by OCR with text came out below LOW_CONFIDENCE. Kept,
+ * blank and failed pages say nothing about the language, so they are not counted.
+ */
+export function languageMayBeWrong(summary: Pick<Summary, 'read' | 'lowPages'>): boolean {
+  return summary.read > 0 && summary.lowPages.length * 2 >= summary.read;
+}
+
 export interface Bar {
   /** First and last page (1-based) in this bar; the same for one page per bar. */
   from: number;

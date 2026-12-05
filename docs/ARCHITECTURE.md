@@ -51,7 +51,8 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/graft.ts          places a text layer on a page (crop box, /Rotate, deskew)
   src/classify.ts       decides whether a page needs OCR (visible text vs. image coverage)
   src/compact.ts        shares identical fonts, removes unreachable objects before saving
-  src/store.ts          saved page results (IndexedDB) so a job resumes after the tab closes
+  src/store.ts          saved page results (IndexedDB) so a job resumes after the tab closes; lists them (ADR 47)
+  src/resume.ts         light entry point: list and forget saved jobs, no pdf.js or Tesseract (ADR 47)
   src/langs/            language catalog, model manifest (SHA-256s), verified loader
 apps/web/             the website (Vite, plain TypeScript, no framework)
   src/main.ts           review cards, queue, progress, downloads
@@ -83,9 +84,10 @@ patches/              pnpm patches to dependencies (currently one, see ADR 11)
 repo. `tools/` may import from both. Nothing in `core` may touch `document`/`window` at import time -
 browser-only things (canvas, `caches`, `crypto.subtle`) are used inside functions or injected.
 
-`@clearscan/core` has two entry points: `.` (the full pipeline and `openPreview`, about 900 KB with
-pdf.js and pdf-lib, loaded lazily on the first file) and `./langs` (catalog only, safe on page load). The
-web app's review and summary code loads the same way, with the pipeline.
+`@clearscan/core` has three entry points: `.` (the full pipeline and `openPreview`, about 900 KB with
+pdf.js and pdf-lib, loaded lazily on the first file), `./langs` (catalog only, safe on page load) and
+`./resume` (list and forget saved work, about 3 KB, read at idle after load; ADR 47). The web app's
+review and summary code loads the same way as the pipeline.
 
 ## 3. The pipeline
 
@@ -276,6 +278,10 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
   model hashes + options + `PIPELINE_VERSION`); re-dropping the file restores saved pages and runs only the
   rest. Bump `PIPELINE_VERSION` in `store.ts` whenever a change would alter saved results. Never await
   `navigator.storage.persist()` - Firefox may never settle it.
+- **Unfinished work is listed (ADR 47):** each job record also keeps the file's name, page count and
+  languages, on this device only, so the page can show "Unfinished from earlier" with a Forget button per
+  file. The list is read through `@clearscan/core/resume` at idle after load and again whenever a job
+  ends; where IndexedDB fails, there is simply no list.
 - **Background tabs:** browsers throttle hidden pages; the UI warns. Moving rendering into a worker
   (OffscreenCanvas) would reduce main-thread work but pdf.js's display layer depends on the DOM - spike first.
 - **Parallelism:** worker count is `cores - 1` capped at 8 (`defaultWorkerCount`). Memory per worker is
@@ -371,3 +377,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [44](adr/0044-compare-after-converting.md)  | Compare pages after converting: same dialog, opened on demand          |
 | [45](adr/0045-download-all.md)              | Download all as a ZIP (fflate, streamed), save all to a folder         |
 | [46](adr/0046-offline-and-open-with.md)     | Offline after a first visit (service worker); installed app opens PDFs |
+| [47](adr/0047-unfinished-work.md)           | Unfinished files listed; tab progress, language hint, Cancel all       |
