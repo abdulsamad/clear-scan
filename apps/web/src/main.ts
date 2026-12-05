@@ -3,16 +3,19 @@ import './styles/base.css';
 import './styles/components.css';
 
 import type { OcrProgress, OcrResult, PdfPreview } from '@clearscan/core';
+import type { UnfinishedJob } from '@clearscan/core/resume';
 import { assets, createCanvas } from './assets';
 import { downloadLink, outputName, saveBlob } from './download';
 import { CONVERT_FAILED, isOcrError, logError, logPageFailures, userMessage } from './errors';
 import { formatDuration, formatSize, pageList, pageListParts, plural } from './format';
-import { initLanguagePicker, languageName, selectedLanguages } from './languages';
+import { initLanguagePicker, languageName, openLanguagePicker, selectedLanguages } from './languages';
 // Loaded with the pipeline once a file arrives, so the page itself stays small.
 import type { Compare } from './compare';
 import type { Review } from './review';
 import type { CheckPlan, Summary } from './summary';
+import { finishedTitle, titleStage, type TitleStage, workingTitle } from './tabtitle';
 import { countJob } from './usage';
+import { languageHintText, nameList, unfinishedText } from './wording';
 
 /** The pipeline module, loaded on first use (see preload). */
 type Core = typeof import('@clearscan/core');
@@ -59,6 +62,8 @@ const dropZone = byId('drop');
 const forceOcr = byId<HTMLInputElement>('force-ocr');
 const batchBar = byId('batch');
 const convertAllButton = byId<HTMLButtonElement>('convert-all');
+const cancelBar = byId('cancel-batch');
+const cancelAllButton = byId<HTMLButtonElement>('cancel-all');
 const addedNote = byId('added-note');
 const resultsBar = byId('results');
 const zipButton = byId<HTMLButtonElement>('zip-all');
@@ -73,6 +78,7 @@ try {
 }
 forceOcr.addEventListener('change', () => {
   previewing?.review?.invalidate();
+  renderUnfinished(); // "turn on ... to continue" depends on it
   try {
     localStorage.setItem('ocr-force', forceOcr.checked ? '1' : '0');
   } catch {
@@ -83,6 +89,8 @@ forceOcr.addEventListener('change', () => {
 /** Files waiting for the visitor to try a few pages or convert them, in the order they were added. */
 const ready = new Set<Job>();
 const queue: Job[] = [];
+/** The file converting now: it has left the queue. */
+let current: Job | null = null;
 let running = false;
 let wakeLock: WakeLockSentinel | null = null;
 
@@ -289,15 +297,7 @@ function createJob(file: File, batchIndex: number): Job {
   showReady(job);
   job.convertButton.addEventListener('click', () => convert([job]));
   job.previewButton.addEventListener('click', () => void showPreview(job));
-  job.cancelButton.addEventListener('click', () => {
-    if (ready.has(job)) return removeJob(job);
-    job.controller.abort();
-    const queued = queue.indexOf(job);
-    if (queued >= 0) {
-      queue.splice(queued, 1);
-      reshape(job, () => setState(job, 'cancelled', 'Cancelled'));
-    }
-  });
+  job.cancelButton.addEventListener('click', () => cancelJob(job));
   jobsList.append(el);
   return job;
 }
@@ -524,6 +524,7 @@ function convert(jobs: Job[]): void {
     queue.push(job);
   }
   updateBatch();
+  updateCancelAll();
   // The button that was clicked is gone. Keep keyboard focus on the card itself - not on its Cancel
   // button, where a repeated Enter would stop the job it just started.
   if (focused && first) {
@@ -555,6 +556,21 @@ function removeJob(job: Job): void {
 }
 
 /**
+ * What a card's own button does: take a ready file off the list, stop the running one, or drop a
+ * queued one before it starts. (A running file's card turns "Cancelled" when its job has stopped.)
+ */
+function cancelJob(job: Job): void {
+  if (ready.has(job)) return removeJob(job);
+  job.controller.abort();
+  const queued = queue.indexOf(job);
+  if (queued >= 0) {
+    queue.splice(queued, 1);
+    reshape(job, () => setState(job, 'cancelled', 'Cancelled'));
+  }
+  updateCancelAll();
+}
+
+/**
  * "Convert all files" appears while two or more files are waiting, just above the first of them: with
  * the files it converts, not above finished ones (ADR 41). Cards join the list in the order they are
  * added, as they join `ready`, so its first is the topmost waiting card.
@@ -570,6 +586,58 @@ function updateBatch(): void {
 }
 convertAllButton.addEventListener('click', () => convert([...ready]));
 
+/** The files converting or waiting, the running one first (a cancelled running file no longer counts). */
+function activeJobs(): Job[] {
+  return [...(current && !current.controller.signal.aborted ? [current] : []), ...queue];
+}
+
+/**
+ * "Cancel all" appears while two or more files are converting or waiting, in the same way as "Convert all
+ * files" (ADR 41): an item of the list, just above the topmost of them. Ready files are not among them.
+ */
+function updateCancelAll(): void {
+  const active = activeJobs();
+  const hadFocus = cancelBar.contains(document.activeElement);
+  cancelBar.hidden = active.length < 2;
+  if (cancelBar.hidden) {
+    // It went away under the keyboard (the run is down to one file): focus the card it sat above.
+    const below = cancelBar.nextElementSibling;
+    if (hadFocus && below instanceof HTMLElement) {
+      below.tabIndex = -1;
+      below.focus({ preventScroll: true });
+    }
+    return;
+  }
+  const top = topmost(active);
+  if (!top || cancelBar.nextElementSibling === top.el) return;
+  top.el.before(cancelBar);
+  if (hadFocus) cancelAllButton.focus({ preventScroll: true }); // moving it in the page let go of focus
+}
+
+/** The card nearest the top of the list: cards sit in the order they were added, not converted. */
+function topmost(jobs: readonly Job[]): Job | undefined {
+  return jobs.reduce<Job | undefined>(
+    (top, job) =>
+      top && !(job.el.compareDocumentPosition(top.el) & Node.DOCUMENT_POSITION_FOLLOWING) ? top : job,
+    undefined,
+  );
+}
+
+/** Cancel the running file and every queued one, as each card's own Cancel does. */
+function cancelAll(): void {
+  const jobs = activeJobs();
+  const hadFocus = cancelBar.contains(document.activeElement);
+  const first = topmost(jobs);
+  for (const job of jobs) cancelJob(job);
+  updateCancelAll();
+  // The button is gone. Keep keyboard focus on the first card it cancelled, as converting does.
+  if (hadFocus && first) {
+    first.el.tabIndex = -1;
+    first.el.focus({ preventScroll: true });
+  }
+}
+cancelAllButton.addEventListener('click', cancelAll);
+
 const stem = (file: File) => file.name.replace(/\.pdf$/i, '');
 
 // --- Converting --------------------------------------------------------------------------------
@@ -583,17 +651,83 @@ async function runQueue(): Promise<void> {
   hiddenWarning.hidden = true;
   await keepAwake(true);
   try {
-    for (let job = queue.shift(); job; job = queue.shift()) await runJob(job);
+    for (let job = queue.shift(); job; job = queue.shift()) {
+      current = job;
+      jobStarted();
+      jobEnded(await runJob(job));
+    }
   } finally {
     running = false;
+    current = null;
+    updateCancelAll();
+    runEnded();
     await keepAwake(false);
   }
+}
+
+// --- Progress in the tab title -------------------------------------------------------------------
+// Visitors are told to keep the tab visible, so they glance at the tab strip (text in tabtitle.ts).
+
+/** The page's title at load: the brand name. Every title is built from it. */
+const brand = document.title;
+/**
+ * This run of the queue, until it empties: files started so far (a queued file cancelled before its
+ * turn never starts, so it never moves the count), and how many ended done or failed.
+ */
+const run = { started: 0, finished: 0, failed: 0 };
+/** Whether the title now reports a finished run ("Done - ...") that the visitor hasn't seen yet. */
+let reportsResult = false;
+
+/** Show how the running file is getting on, with its place among this run's files if there are several. */
+function showWorkingTitle(stage: TitleStage): void {
+  reportsResult = false;
+  document.title = workingTitle(brand, stage, { at: run.started, of: run.started + queue.length });
+}
+
+/** The queue has emptied: report how the run went, or go back to the plain title if nothing was kept. */
+function runEnded(): void {
+  const title = finishedTitle(brand, run);
+  run.started = run.finished = run.failed = 0;
+  reportsResult = title !== null;
+  document.title = title ?? brand;
+}
+
+/** The visitor is back (touched the page, or came to the tab): the result has been seen. Not mid-run. */
+function acknowledgeResult(): void {
+  if (!reportsResult || running) return;
+  reportsResult = false;
+  document.title = brand;
+}
+for (const type of ['pointerdown', 'keydown'] as const) {
+  addEventListener(type, acknowledgeResult, { capture: true, passive: true });
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') acknowledgeResult();
+});
+
+/** What happened to a file that was converting. */
+type Outcome = 'done' | 'failed' | 'cancelled';
+
+/** A file left the queue and starts converting. */
+function jobStarted(): void {
+  run.started++;
+  showWorkingTitle({ kind: 'starting' });
+  updateCancelAll();
+  renderUnfinished(); // its saved pages, if any, are about to change: its row waits
+}
+
+/** A file stopped converting: done, failed or cancelled. */
+function jobEnded(outcome: Outcome): void {
+  if (outcome !== 'cancelled') run[outcome === 'done' ? 'finished' : 'failed']++;
+  current = null;
+  updateCancelAll();
+  void refreshUnfinished(); // pages saved by this run, or none left
 }
 
 /** A download shorter than this (ms) is shown as "Getting ready" rather than as a download. */
 const DOWNLOAD_NOTICE_AFTER = 400;
 
-async function runJob(job: Job): Promise<void> {
+async function runJob(job: Job): Promise<Outcome> {
   const startedAt = performance.now();
   const languages = selectedLanguages();
   let firstPageAt = 0;
@@ -621,6 +755,7 @@ async function runJob(job: Job): Promise<void> {
   const onProgress = (progress: OcrProgress) => {
     if (stale()) return;
     const { stage, done, total } = progress;
+    showWorkingTitle(titleStage(progress));
     if (stage !== 'downloading') {
       clearTimeout(downloadTimer);
       workStartedAt ||= performance.now();
@@ -684,10 +819,12 @@ async function runJob(job: Job): Promise<void> {
       signal: job.controller.signal,
       languages,
       forceOcr: forceOcr.checked,
+      fileName: job.file.name, // kept with the saved pages, on this device only (ADR 47)
     });
     const finishedAt = performance.now();
     const elapsedMs = finishedAt - startedAt;
     logPageFailures(result.failures);
+    if (result.jobKey) finishedKeys.add(result.jobKey); // its saved pages wait for the download (see below)
     const summaryModule = await views;
     const summarise = () => {
       if (!summaryModule) throw new Error('Summary unavailable');
@@ -700,8 +837,16 @@ async function runJob(job: Job): Promise<void> {
       });
       return { summary, view: renderSummary(summary, job.file.name), plan: checkPlan(summary) };
     };
-    reshape(job, () => finish(job, result, elapsedMs, forgetJob, summarise));
+    // Once the visitor has the file its saved pages go, and so does its row in the unfinished list.
+    // Its key stays among `finishedKeys` until the pages are gone, so no read in between lists it.
+    const forgetThenRefresh = (key: string) =>
+      forgetJob(key).then(() => {
+        finishedKeys.delete(key);
+        return refreshUnfinished();
+      });
+    reshape(job, () => finish(job, result, elapsedMs, forgetThenRefresh, summarise));
     countJob('done', job.file.size, result.pages.length, languages.length);
+    return 'done';
   } catch (error) {
     ended = true;
     const cancelled = error instanceof DOMException && error.name === 'AbortError';
@@ -717,6 +862,7 @@ async function runJob(job: Job): Promise<void> {
       logError(error);
       reshape(job, () => setState(job, 'error', userMessage(error, CONVERT_FAILED)));
     }
+    return cancelled ? 'cancelled' : 'failed';
   }
 }
 
@@ -766,6 +912,7 @@ function finish(
     const { summary, view, plan } = summarise();
     const check = plan && addCheck(job, summary, plan);
     showQuality(job, summary, check);
+    showLanguageHint(job, summary);
     job.actions.before(view);
   } catch (error) {
     console.error(error);
@@ -985,12 +1132,21 @@ function sayResult(text: string, error = false): void {
   resultsNote.textContent = text;
 }
 
-/** The saved page results of these files are no longer needed: the visitor has the files (best effort). */
+/**
+ * The saved page results of these files are no longer needed: the visitor has the files (best effort).
+ * The list of unfinished work is read again afterwards, as after a single PDF link (ADR 47).
+ */
 function forgetSaved(jobs: readonly Job[]): void {
-  void import('@clearscan/core')
+  const keys = jobs.flatMap(({ outputs }) => (outputs?.jobKey ? [outputs.jobKey] : []));
+  // Each key stays among `finishedKeys` until its pages are gone, so no read in between lists it.
+  void import('@clearscan/core/resume')
     .then(async ({ forgetJob }) => {
-      for (const { outputs } of jobs) if (outputs?.jobKey) await forgetJob(outputs.jobKey);
+      for (const key of keys) {
+        await forgetJob(key);
+        finishedKeys.delete(key);
+      }
     })
+    .then(refreshUnfinished)
     .catch(() => {});
 }
 
@@ -1071,6 +1227,136 @@ saveButton.addEventListener('click', () => {
   }, saveButton);
 });
 
+// --- A likely wrong language ---------------------------------------------------------------------
+// OCR in the wrong language gives poor text with no warning but a low confidence. After a try the
+// same hint is part of its status line (review.ts).
+
+const hintTemplate = byId<HTMLTemplateElement>('hint-tpl');
+
+interface LanguageHint {
+  el: HTMLElement;
+  /** Offered once the languages chosen are not the ones the file was read with. */
+  again: HTMLButtonElement;
+  /** Names of the languages the file was read with. */
+  languages: readonly string[];
+}
+const languageHints = new Set<LanguageHint>();
+
+/**
+ * When half or more of a finished file's pages read with low confidence, say so under its quality line,
+ * with the way to change the language (and, once it has changed, to convert the file again with it). A
+ * line of its own, not part of `job.detail`, which the next state of the card replaces.
+ */
+function showLanguageHint(job: Job, summary: Summary): void {
+  // The summary's code is loaded (it made this summary); main.ts may only import its types.
+  import('./summary')
+    .then(({ languageMayBeWrong }) => {
+      if (!languageMayBeWrong(summary)) return;
+      const el = hintTemplate.content.firstElementChild?.cloneNode(true) as HTMLElement;
+      const q = <T extends Element>(selector: string) => el.querySelector(selector) as T;
+      const hint: LanguageHint = { el, again: q('.hint-again'), languages: summary.languages };
+      q<HTMLButtonElement>('.hint-change').addEventListener('click', openLanguagePicker);
+      // A new card for the same file, which the page scrolls to and opens (ADR 41); this one stays.
+      hint.again.addEventListener('click', () => addFiles([job.file]));
+      job.detail.after(el);
+      // Its text is a live region filled once it is in the page, so screen readers say it as well.
+      setTimeout(() => (q<HTMLElement>('.hint-text').textContent = languageHintText(summary.languages)), 100);
+      languageHints.add(hint);
+      syncLanguageHints();
+    })
+    .catch(console.error); // an extra: the finished file is there either way
+}
+
+/** "Convert again in French" on each hint whose file was read with other languages than the ones chosen now. */
+function syncLanguageHints(): void {
+  const chosen = selectedLanguages().map(languageName);
+  for (const hint of languageHints) {
+    if (!hint.el.isConnected) {
+      languageHints.delete(hint);
+      continue;
+    }
+    const changed = chosen.join() !== hint.languages.join();
+    hint.again.hidden = !changed;
+    if (changed) hint.again.textContent = `Convert again in ${nameList(chosen)}`;
+  }
+}
+
+// --- Unfinished work from earlier visits (ADR 47) -------------------------------------------------
+// Pages already read are saved on this device (core's store). Nobody was told until they happened to
+// drop the same file again, so they are listed, with a way to forget each.
+
+const unfinishedSection = byId('unfinished');
+const unfinishedList = byId<HTMLUListElement>('unfinished-list');
+const unfinishedRowTemplate = byId<HTMLTemplateElement>('unfinished-row-tpl');
+let unfinished: UnfinishedJob[] = [];
+/** Counts reads and forgets: a read that started before the latest one must not bring a row back. */
+let unfinishedVersion = 0;
+/**
+ * Jobs finished on this page whose file hasn't been downloaded: their saved pages stay until it is. They
+ * are not "unfinished" while the finished card is right here, so their rows wait for the next visit.
+ */
+const finishedKeys = new Set<string>();
+
+/** Read the saved jobs and show them. Best effort: where IndexedDB or the code isn't there, no section. */
+async function refreshUnfinished(): Promise<void> {
+  const version = ++unfinishedVersion;
+  try {
+    // Light, apart from the pipeline: nothing here pulls in pdf.js or Tesseract.js.
+    const { unfinishedJobs } = await import('@clearscan/core/resume');
+    const jobs = await unfinishedJobs();
+    if (version !== unfinishedVersion) return;
+    unfinished = jobs;
+  } catch {
+    return;
+  }
+  renderUnfinished();
+}
+
+/**
+ * Bring the section up to date with what was read. Rows already there stay (the visitor may be on one's
+ * button); a file that is converting now waits, as its saved pages are about to change.
+ */
+function renderUnfinished(): void {
+  const converting = current?.file.name;
+  const shown = unfinished.filter(
+    ({ key, name }) => !finishedKeys.has(key) && !(name && name === converting),
+  );
+  const rows = new Map(
+    [...unfinishedList.children].map((row) => [(row as HTMLElement).dataset.key, row as HTMLElement]),
+  );
+  const keys = new Set(shown.map(({ key }) => key));
+  for (const [key, row] of rows) if (!keys.has(key ?? '')) row.remove();
+  for (const [at, job] of shown.entries()) {
+    let row = rows.get(job.key);
+    if (!row) {
+      row = unfinishedRowTemplate.content.firstElementChild?.cloneNode(true) as HTMLElement;
+      row.dataset.key = job.key;
+      const forget = row.querySelector('button') as HTMLButtonElement;
+      forget.setAttribute('aria-label', `Forget ${job.name || 'this file'}`);
+      forget.addEventListener('click', () => forgetUnfinished(job.key));
+    }
+    const text = row.querySelector('.unfinished-text') as HTMLElement;
+    const words = unfinishedText(job, selectedLanguages(), languageName, forceOcr.checked);
+    if (text.textContent !== words) text.textContent = words;
+    if (unfinishedList.children[at] !== row)
+      unfinishedList.insertBefore(row, unfinishedList.children[at] ?? null);
+  }
+  unfinishedSection.hidden = shown.length === 0;
+}
+
+/** Delete a job's saved pages and its row. Focus goes to the next row's button, the previous one's, or the file picker. */
+function forgetUnfinished(key: string): void {
+  const rows = [...unfinishedList.children] as HTMLElement[];
+  const at = rows.findIndex((row) => row.dataset.key === key);
+  const hadFocus = rows[at]?.contains(document.activeElement) ?? false;
+  const neighbour = rows[at + 1] ?? rows[at - 1];
+  unfinished = unfinished.filter((job) => job.key !== key);
+  unfinishedVersion++;
+  renderUnfinished();
+  if (hadFocus) (neighbour?.querySelector('button') ?? fileInput).focus();
+  import('@clearscan/core/resume').then(({ forgetJob }) => forgetJob(key)).catch(() => {}); // best effort, like all of resume
+}
+
 // --- Keep the machine awake and the tab open while working -------------------
 
 async function keepAwake(on: boolean): Promise<void> {
@@ -1104,6 +1390,8 @@ window.addEventListener('beforeunload', (event) => {
 
 initLanguagePicker(() => {
   previewing?.review?.invalidate(); // a try with the old languages no longer says how it would go
+  syncLanguageHints();
+  renderUnfinished(); // "switch to French to continue" depends on the languages chosen
   preload();
 });
 
@@ -1145,8 +1433,16 @@ function whenIdle(run: () => void): void {
   if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 4000 });
   else setTimeout(run, 1500);
 }
-if (document.readyState === 'complete') whenIdle(preload);
-else window.addEventListener('load', () => whenIdle(preload), { once: true });
+/**
+ * What waits for the page to be idle after load: the preload, and the list of unfinished work. The list
+ * is local and tiny, so it is read even where the preload is skipped to save data.
+ */
+function atIdle(): void {
+  preload();
+  void refreshUnfinished();
+}
+if (document.readyState === 'complete') whenIdle(atIdle);
+else window.addEventListener('load', () => whenIdle(atIdle), { once: true });
 
 // --- Work offline (ADR 46) ----------------------------------------------------------------------
 // The service worker stores the page, its code and pdf.js's data (about 4 MB) and, as the app fetches

@@ -47,7 +47,8 @@ so the document looks exactly like the original.
 - **Lean output** - files usually come out smaller than they went in (a 116 MB journal became 107.5 MB),
   and pages that already have real text are kept exactly as they are.
 - **Survives a closed tab** - every finished page is saved in your browser; drop the same file again and
-  it continues where it stopped.
+  it continues where it stopped. Next visit, the page reminds you which files stopped part-way, with a
+  button to forget each (their names are kept on your device only).
 - **Tells you where to look** - average OCR confidence per file, and which pages read with low confidence:
   click one (or "Check 3 pages") to see it beside the original, as you can for tried pages.
 - **Ready when you are** - the page itself is about 25 KB. The OCR engine and your languages (about 4 MB

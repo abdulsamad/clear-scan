@@ -8,8 +8,10 @@ import { type Compare, createCompare } from './compare';
 import { downloadLink } from './download';
 import { logError, SAMPLE_FAILED, userMessage } from './errors';
 import { formatDuration, plural } from './format';
+import { languageName, openLanguagePicker, selectedLanguages } from './languages';
 import { defaultSamplePages, estimateTryMs, formatPageRanges, parsePageRanges } from './sample';
-import { summarize } from './summary';
+import { languageMayBeWrong, summarize } from './summary';
+import { languageHintText } from './wording';
 
 export interface ReviewOptions {
   preview: PdfPreview;
@@ -224,6 +226,17 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
         const average = summary.averageConfidence;
         status.textContent =
           average === null ? 'Sample ready' : `Sample ready - average confidence ${Math.round(average)}%`;
+        if (languageMayBeWrong(summary)) {
+          // The sentence and the way out sit in the status line, which a change of languages replaces
+          // ("Settings changed - try again ..."): the hint goes with the try it was about.
+          const change = document.createElement('button');
+          change.type = 'button';
+          change.className = 'link accent';
+          change.textContent = 'Change language';
+          change.setAttribute('aria-haspopup', 'dialog');
+          change.addEventListener('click', openLanguagePicker);
+          status.append(`. ${languageHintText(selectedLanguages().map(languageName), 'try')} `, change);
+        }
         // Straight to the comparison, unless the visitor has gone elsewhere meanwhile.
         if (document.visibilityState === 'visible' && !document.querySelector('dialog:modal'))
           tried?.compare.open();
@@ -261,10 +274,13 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
     element,
     invalidate() {
       if (!sampleRun && !tried) return; // nothing tried yet
+      // The status line's "Change language" goes with it: keep keyboard focus nearby.
+      const hadFocus = status.contains(document.activeElement);
       sampleRun?.abort();
       forgetTry();
       status.classList.remove('error');
       status.textContent = 'Settings changed - try again to see how the pages read now.';
+      if (hadFocus) (tryButton.disabled ? input : tryButton).focus();
     },
     dispose() {
       lifetime.abort();

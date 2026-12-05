@@ -272,6 +272,49 @@
   }
 }
 
+/* ---- Unfinished from earlier (main.ts; ADR 47) ---------------------------------------------- */
+.unfinished {
+  margin-top: 8px;
+  padding: 14px;
+  border-radius: var(--radius-m);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-2);
+  animation: fade-in var(--dur-base) var(--ease-out);
+}
+.unfinished h2 {
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.unfinished p {
+  margin: 0;
+}
+.unfinished-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.unfinished-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+/* A long name wraps rather than push Forget off a phone's screen. */
+.unfinished-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.unfinished-row .link {
+  flex: none;
+}
+
 .warn {
   margin: 16px 0 0;
   padding: 12px 14px;
@@ -870,9 +913,28 @@ footer {
   color: var(--ink-2);
   font-variant-numeric: tabular-nums;
 }
+/* A finished card's hint that the language may be wrong (main.ts, showLanguageHint): its sentence on
+   its own line, then what to do about it. */
+.job-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+  animation: fade-in var(--dur-base) var(--ease-out);
+}
+.hint-text {
+  flex: 1 1 100%;
+}
+.job-hint .btn {
+  height: 32px;
+}
 
 /* ---- Before converting: ready cards, pages to try, comparing them (review.ts) ------------------ */
-/* An item of the list, just above the first waiting file (main.ts, updateBatch; ADR 41). */
+/* An item of the list, just above the first waiting file (main.ts, updateBatch; ADR 41). "Cancel all" is
+   the same kind of item, above the first file converting or waiting (updateCancelAll). */
 .batch {
   display: flex;
   justify-content: flex-end;

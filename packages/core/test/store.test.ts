@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { jobKey } from '../src/store';
+import { jobKey, unfinishedJobs } from '../src/store';
 
 const file = new TextEncoder().encode('%PDF-1.7 pretend file');
 const base = { modelHashes: ['aaa'], forceOcr: false };
@@ -18,5 +18,14 @@ describe('jobKey', () => {
   });
   it('is a hex SHA-256', async () => {
     expect(await jobKey(file, base)).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe('unfinishedJobs', () => {
+  // The store itself is covered end to end (e2e/ux.spec.ts, e2e/resume.spec.ts): there is no
+  // IndexedDB in Node. What can be checked here is that its absence is no error (best effort, ADR 47).
+  it('is none where the browser has no IndexedDB', async () => {
+    expect('indexedDB' in globalThis).toBe(false);
+    expect(await unfinishedJobs()).toEqual([]);
   });
 });

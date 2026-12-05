@@ -179,6 +179,13 @@
         </div>
       </div>
 
+      <!-- Saved progress from earlier visits, with what to do about it (main.ts, ADR 47). -->
+      <section class="unfinished glass" id="unfinished" aria-labelledby="unfinished-title" hidden>
+        <h2 id="unfinished-title">Unfinished from earlier</h2>
+        <p>Drop the same file again to continue where it stopped.</p>
+        <ul class="unfinished-list" id="unfinished-list"></ul>
+      </section>
+
       <p class="warn" id="hidden-warn" role="status" hidden>
         This tab was in the background, so processing slowed down. Keep it visible on screen to finish faster.
       </p>
@@ -196,6 +203,10 @@
           <span class="results-note" id="results-note" role="status"></span>
           <button type="button" class="btn primary" id="zip-all">Download all files (ZIP)</button>
           <button type="button" class="btn" id="save-all" hidden>Save all to a folder</button>
+        </li>
+        <!-- "Cancel all", above the first file converting or waiting while two or more are (main.ts). -->
+        <li class="batch" id="cancel-batch" hidden>
+          <button type="button" class="btn" id="cancel-all">Cancel all</button>
         </li>
       </ul>
     </main>
@@ -291,6 +302,22 @@
             <button class="link cancel" type="button">Cancel</button>
           </div>
         </div>
+      </li>
+    </template>
+
+    <!-- A finished card's hint that the language may be wrong (main.ts, showLanguageHint). -->
+    <template id="hint-tpl">
+      <p class="job-hint">
+        <span class="hint-text" role="status"></span>
+        <button class="link accent hint-change" type="button" aria-haspopup="dialog">Change language</button>
+        <button class="btn hint-again" type="button" hidden></button>
+      </p>
+    </template>
+
+    <template id="unfinished-row-tpl">
+      <li class="unfinished-row">
+        <span class="unfinished-text"></span>
+        <button class="link" type="button">Forget</button>
       </li>
     </template>
 

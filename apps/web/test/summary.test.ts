@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { pageList, pageListParts } from '../src/format';
-import { chartBars, checkPlan, LOW_CONFIDENCE, sizeChange, summarize } from '../src/summary';
+import {
+  chartBars,
+  checkPlan,
+  LOW_CONFIDENCE,
+  languageMayBeWrong,
+  sizeChange,
+  summarize,
+} from '../src/summary';
 
 const page = (
   text: string,
@@ -226,5 +233,47 @@ describe('checkPlan', () => {
   it('agrees with what summarize reports', () => {
     const summary = summarize(result, { inputBytes: 1, elapsedMs: 1, workMs: 1, languages: [] });
     expect(checkPlan(summary)).toEqual({ pages: [2, 5], label: 'Check 2 pages' });
+  });
+});
+
+describe('languageMayBeWrong', () => {
+  const summaryOf = (pages: ReturnType<typeof page>[]) =>
+    summarize(
+      { pdf: new Uint8Array(1), restoredPages: 0, pages },
+      { inputBytes: 1, elapsedMs: 1, workMs: 1, languages: [] },
+    );
+  const good = page('Clear text', 90);
+  const low = page('Garbled text', LOW_CONFIDENCE - 1);
+
+  it('is false when no page was read with text', () => {
+    expect(languageMayBeWrong(summaryOf([]))).toBe(false);
+    expect(languageMayBeWrong(summaryOf([page('', 20), page('Real', null, false)]))).toBe(false);
+  });
+
+  it('is true when half of the pages read are low', () => {
+    expect(languageMayBeWrong(summaryOf([good, low]))).toBe(true);
+    expect(languageMayBeWrong(summaryOf([low]))).toBe(true);
+  });
+
+  it('is false when fewer than half are low', () => {
+    expect(languageMayBeWrong(summaryOf([good, low, good]))).toBe(false);
+  });
+
+  it('counts a page at the confidence limit as read, not low', () => {
+    const edge = page('Edge', LOW_CONFIDENCE);
+    expect(languageMayBeWrong(summaryOf([edge, low, low]))).toBe(true);
+    expect(languageMayBeWrong(summaryOf([edge, edge, low]))).toBe(false);
+  });
+
+  it('does not count kept, blank or failed pages either way', () => {
+    const kept = page('Born digital', null, false);
+    const blank = page('', 30);
+    const failed = page('', null, false, 0, true);
+    // The only page read with text is low.
+    expect(languageMayBeWrong(summaryOf([kept, blank, failed, low]))).toBe(true);
+    // The only page read with text is good, among many that say nothing.
+    expect(languageMayBeWrong(summaryOf([kept, kept, blank, blank, failed, good]))).toBe(false);
+    // Half low among the pages read, however many others there are.
+    expect(languageMayBeWrong(summaryOf([kept, blank, failed, good, low]))).toBe(true);
   });
 });
