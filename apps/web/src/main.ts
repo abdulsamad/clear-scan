@@ -668,8 +668,14 @@ async function runQueue(): Promise<void> {
 // --- Progress in the tab title -------------------------------------------------------------------
 // Visitors are told to keep the tab visible, so they glance at the tab strip (text in tabtitle.ts).
 
-/** The page's title at load: the brand name. Every title is built from it. */
-const brand = document.title;
+/** The product's name (brand.json, filled in by vite.config.ts). */
+declare const __BRAND_NAME__: string;
+/**
+ * What progress titles end with: the name alone, so "42% - ClearScan" stays readable in a narrow tab.
+ * The page's own title is longer, for search (ADR 48), and comes back once the visitor has seen a result.
+ */
+const brand = __BRAND_NAME__;
+const pageTitle = document.title;
 /**
  * This run of the queue, until it empties: files started so far (a queued file cancelled before its
  * turn never starts, so it never moves the count), and how many ended done or failed.
@@ -689,14 +695,14 @@ function runEnded(): void {
   const title = finishedTitle(brand, run);
   run.started = run.finished = run.failed = 0;
   reportsResult = title !== null;
-  document.title = title ?? brand;
+  document.title = title ?? pageTitle;
 }
 
 /** The visitor is back (touched the page, or came to the tab): the result has been seen. Not mid-run. */
 function acknowledgeResult(): void {
   if (!reportsResult || running) return;
   reportsResult = false;
-  document.title = brand;
+  document.title = pageTitle;
 }
 for (const type of ['pointerdown', 'keydown'] as const) {
   addEventListener(type, acknowledgeResult, { capture: true, passive: true });

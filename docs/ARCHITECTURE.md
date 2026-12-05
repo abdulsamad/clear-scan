@@ -67,6 +67,8 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   vite/sw.ts            after the build: lists and hashes the files, compiles the service worker into /sw.js (ADR 46)
   vite/precache.ts      which built files the worker stores at install
   sw/sw.ts, sw/rules.ts the service worker, and its routing and clean-up decisions (pure; ADR 46)
+  vite/seo.ts           sitemap.xml, robots.txt and the page's JSON-LD from brand.json; adds 404.html as an input (ADR 48)
+  404.html              the real 404 page: no script, noindex (ADR 48)
   spikes/, bench/       dev-server-only harness pages (never in the build)
 functions/api/event.ts  Cloudflare Pages Function: validates and stores the usage event (ADR 13)
 wrangler.toml         Pages settings read by every Git build: output dir, Analytics Engine binding
@@ -231,13 +233,17 @@ and its output (`openPreview` and `openResult` again, on request, released when 
   deployed by Cloudflare Pages' Git integration, which reads `wrangler.toml` and `functions/` from the
   repository root. The site is served at `clearscan.abdulsamad.dev` (canonical; `brand.json`
   `siteUrl`) and `clearscan-ocr.pages.dev`.
+- `vite/seo.ts` generates `sitemap.xml` and `robots.txt` into `dist/` from `brand.json`, and `apps/web/404.html`
+  is a second page: with a top-level `404.html` Cloudflare Pages answers unknown paths with status 404;
+  without one it serves `index.html` with 200 for all of them. `check-dist.ts` fails if any of the three is
+  missing (ADR 48).
 
 ## 5. Quality system
 
 | Layer                       | What it catches                                                                                            | Where                                                                         |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | Type checking (strict)      | API misuse, nulls                                                                                          | `pnpm typecheck` (browser code, Node tools and tests have separate tsconfigs) |
-| Unit tests (Vitest)         | Tokenizer edge cases, rotation math, model verification, scoring, the regression gate                      | `packages/core/test`, `apps/web/test`, `tools/**/*.test.ts`                   |
+| Unit tests (Vitest)         | Tokenizer edge cases, rotation math, model verification, scoring, the regression gate                      | `packages/core/test`, `apps/web/{test,vite}`, `tools/**/*.test.ts`            |
 | E2E (Playwright, 3 engines) | The real app end to end: OCR, rotated and tilted pages, old-layer removal, cancel, languages, CSP blocking | `e2e/`                                                                        |
 | Accuracy benchmark          | Recognition quality per category vs. a committed baseline and the native Tesseract CLI                     | `tools/bench/`, [BENCHMARK.md](../BENCHMARK.md)                               |
 | Spikes                      | Measured feasibility before building (memory, storage, CSP, orientation...)                                | `tools/spikes/`, ADRs 4-9                                                     |
@@ -258,7 +264,7 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | Peak memory, 385 MB / 792-page PDF            | Chromium 1.64 GB, Firefox 2.03 GB, WebKit 3.34 GB                                         | ADR 8       |
 | Saving page results to IndexedDB              | 0.24-1.1 ms per page (<0.2% of runtime)                                                   | ADR 4       |
 | Output size                                   | usually smaller than the input: 116.1 MB journal -> 107.5 MB (was 142.4 MB before ADR 12) | ADR 12      |
-| Initial page load                             | ~25 KB compressed (HTML, JS, CSS); the ~900 KB pipeline loads on first file               | ADR 14      |
+| Initial page load                             | ~34 KB compressed (HTML, JS, CSS); the ~900 KB pipeline loads on first file               | ADR 14      |
 
 ## 7. Scaling: where each kind of growth goes
 
@@ -378,3 +384,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [45](adr/0045-download-all.md)              | Download all as a ZIP (fflate, streamed), save all to a folder         |
 | [46](adr/0046-offline-and-open-with.md)     | Offline after a first visit (service worker); installed app opens PDFs |
 | [47](adr/0047-unfinished-work.md)           | Unfinished files listed; tab progress, language hint, Cancel all       |
+| [48](adr/0048-seo.md)                       | Sitemap, structured data, a real 404 page and a Questions section      |

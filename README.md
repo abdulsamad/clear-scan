@@ -51,7 +51,7 @@ so the document looks exactly like the original.
   button to forget each (their names are kept on your device only).
 - **Tells you where to look** - average OCR confidence per file, and which pages read with low confidence:
   click one (or "Check 3 pages") to see it beside the original, as you can for tried pages.
-- **Ready when you are** - the page itself is about 25 KB. The OCR engine and your languages (about 4 MB
+- **Ready when you are** - the page itself is about 34 KB. The OCR engine and your languages (about 4 MB
   the first time, cached after) load quietly while you read, unless your browser is saving data; a
   first file that arrives sooner shows the download's progress.
 - **Works offline** - after the first visit it converts with no connection (the site stores about 4 MB

@@ -100,7 +100,7 @@ test('after a first visit it opens and converts a PDF with no network', async ({
   ).toBe('offline');
   // The network is down, so the page can only have come from the worker's stored copy.
   expect((await page.reload())?.fromServiceWorker()).toBe(true);
-  await expect(page).toHaveTitle(brand.name);
+  await expect(page).toHaveTitle(new RegExp(`^${brand.name} - `)); // the page's own title (ADR 48)
   await expect(page.locator('#drop')).toBeVisible();
 
   const pdf = await makeScannedPdf(page, [{ lines: ['The quick brown fox jumps over the lazy dog.'] }]);

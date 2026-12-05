@@ -3,12 +3,15 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>%BRAND_NAME%</title>
+    <!-- Search and sharing (ADR 48). The JSON-LD block is added by vite/seo.ts. -->
+    <title>%BRAND_NAME% - Make scanned PDFs searchable, free and private</title>
     <meta name="description" content="%BRAND_DESCRIPTION%" />
-    <meta property="og:title" content="%BRAND_NAME%" />
-    <meta property="og:description" content="%BRAND_DESCRIPTION%" />
     <link rel="canonical" href="%BRAND_SITE_URL%/" />
-    <meta property="og:url" content="%BRAND_SITE_URL%" />
+    <meta property="og:site_name" content="%BRAND_NAME%" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="%BRAND_NAME% - Make scanned PDFs searchable, free and private" />
+    <meta property="og:description" content="%BRAND_DESCRIPTION%" />
+    <meta property="og:url" content="%BRAND_SITE_URL%/" />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="%BRAND_SITE_URL%/social.png" />
     <meta property="og:image:width" content="1280" />
@@ -209,6 +212,83 @@
           <button type="button" class="btn" id="cancel-all">Cancel all</button>
         </li>
       </ul>
+
+      <!-- Questions (ADR 48): real text for visitors and search engines, below the tool. Every claim must
+           match README.md (or BENCHMARK.md and the ADRs); keep the two in step. No script. -->
+      <section class="faq" aria-labelledby="faq-title">
+        <h2 id="faq-title">Questions</h2>
+        <details class="glass">
+          <summary>How does it work?</summary>
+          <p>
+            For each page, it reads the image with Tesseract and writes a fresh text layer into the same PDF.
+            The page images are never touched, so the document looks exactly like the original.
+          </p>
+        </details>
+        <details class="glass">
+          <summary>Are my files uploaded?</summary>
+          <p>
+            No. All the reading happens in your browser, and nothing on the page can send a PDF anywhere. When
+            a job finishes, the site counts
+            <a
+              href="%BRAND_REPO_URL%/blob/main/docs/adr/0013-anonymous-usage-counter.md"
+              target="_blank"
+              rel="noopener"
+              >one anonymous event</a
+            >
+            on its own domain: how it ended, the size rounded to a megabyte, the page count rounded up to ten,
+            and how many languages were used. It holds no file names, contents, cookies or IDs, and it is
+            skipped if your browser sends Global Privacy Control.
+          </p>
+        </details>
+        <details class="glass">
+          <summary>Is it free?</summary>
+          <p>
+            Yes. It is free and open source under the MIT license, and the code is on
+            <a href="%BRAND_REPO_URL%" target="_blank" rel="noopener">GitHub</a>.
+          </p>
+        </details>
+        <details class="glass">
+          <summary>Which languages can it read?</summary>
+          <p>
+            It reads 123 languages. Of those, 25 widely used ones are hosted on this site, and any other is
+            downloaded once on first use and cached. You can mix up to 4 per document, and Japanese and
+            Traditional Chinese also read vertical columns.
+          </p>
+        </details>
+        <details class="glass">
+          <summary>How accurate is it?</summary>
+          <p>
+            It uses the same Tesseract engine and models as desktop <code>ocrmypdf --redo-ocr</code>. On a
+            public benchmark of 383 scanned pages in English, French, German, Spanish and Portuguese, its
+            character error rate was 0.77%, and 0.54% for a typical 200 dpi office scan. See the
+            <a href="%BRAND_REPO_URL%/blob/main/BENCHMARK.md" target="_blank" rel="noopener">full benchmark</a
+            >.
+          </p>
+        </details>
+        <details class="glass">
+          <summary>How long does it take?</summary>
+          <p>
+            About 1-2 seconds per page, depending on the computer, so 15-40 minutes per 1,000 pages. Keep the
+            tab visible, because browsers slow hidden ones down a lot. It has been tested on a 1,244-page, 116
+            MB scan.
+          </p>
+        </details>
+        <details class="glass">
+          <summary>What about PDFs that already have text?</summary>
+          <p>
+            A scan's old hidden text layer, often poor OCR, is replaced with a fresh one. Pages with real text
+            are kept exactly as they are, unless you tick "Re-read pages that already have real text".
+          </p>
+        </details>
+        <details class="glass">
+          <summary>Can it open password-protected PDFs?</summary>
+          <p>
+            Not ones that need a password to open. PDFs that only restrict what can be done with them (an
+            owner password) convert and keep their protection, unless the owner forbids changes or copying
+            text.
+          </p>
+        </details>
+      </section>
     </main>
 
     <footer>

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import brandJson from '../brand.json' with { type: 'json' };
 import { convert, type FixturePage, makeScannedPdf } from './fixtures';
 
 // Progress in the tab title, Cancel all, unfinished work from earlier visits (ADR 47) and the hint
@@ -36,6 +37,9 @@ async function recordTitles(page: Page): Promise<() => Promise<string[]>> {
   return () => page.evaluate(() => (window as unknown as { titles: string[] }).titles);
 }
 
+/** Progress titles end with the product's name; the page's own, longer title (ADR 48) comes back after. */
+const brand = brandJson.name;
+
 const card = (page: Page, name: string) => page.locator('.job', { hasText: name });
 
 async function savedPageCount(page: Page): Promise<number> {
@@ -61,8 +65,8 @@ async function savedPageCount(page: Page): Promise<number> {
 
 test('the tab title shows progress, then Done, until the visitor is back', async ({ page }) => {
   await page.goto('/');
-  const brand = await page.title();
-  expect(brand).not.toBe('');
+  const pageTitle = await page.title();
+  expect(pageTitle.startsWith(brand)).toBe(true);
   const titles = await recordTitles(page);
   await page.setInputFiles('#file', file('three.pdf', await pdfOf(page, 3)));
   await convert(page);
@@ -77,12 +81,12 @@ test('the tab title shows progress, then Done, until the visitor is back', async
   expect(seen.at(-1)).toBe(`Done - ${brand}`);
 
   await page.locator('body').click();
-  await expect(page).toHaveTitle(brand);
+  await expect(page).toHaveTitle(pageTitle);
 });
 
 test('with several files the title says which one it is on', async ({ page }) => {
   await page.goto('/');
-  const brand = await page.title();
+  const pageTitle = await page.title();
   const titles = await recordTitles(page);
   await page.setInputFiles('#file', [
     file('one.pdf', await pdfOf(page, 1)),
@@ -95,12 +99,11 @@ test('with several files the title says which one it is on', async ({ page }) =>
   expect(seen.some((title) => title.endsWith(` - file 1 of 2 - ${brand}`))).toBe(true);
   expect(seen.some((title) => title.endsWith(` - file 2 of 2 - ${brand}`))).toBe(true);
   await page.keyboard.press('Shift');
-  await expect(page).toHaveTitle(brand);
+  await expect(page).toHaveTitle(pageTitle);
 });
 
 test('a queued file cancelled before its turn does not move the running one along', async ({ page }) => {
   await page.goto('/');
-  const brand = await page.title();
   const long = await pdfOf(page, 40);
   await page.setInputFiles('#file', [file('one.pdf', long), file('two.pdf', long)]);
   const titles = await recordTitles(page);
@@ -119,7 +122,7 @@ test('a queued file cancelled before its turn does not move the running one alon
 
 test('Cancel all stops the running file and the queued ones', async ({ page }) => {
   await page.goto('/');
-  const brand = await page.title();
+  const pageTitle = await page.title();
   // Long enough that none can finish before the click lands, on a fast or a busy machine.
   const long = await pdfOf(page, 80);
   await page.setInputFiles('#file', [file('a.pdf', long), file('b.pdf', long), file('c.pdf', long)]);
@@ -139,7 +142,7 @@ test('Cancel all stops the running file and the queued ones', async ({ page }) =
   for (const status of await page.locator('.job-status').all()) await expect(status).toHaveText('Cancelled');
   await expect(page.getByRole('link', { name: /searchable pdf/i })).toHaveCount(0);
   await expect(cancelAll).toBeHidden();
-  await expect(page).toHaveTitle(brand); // every file was cancelled: nothing to report
+  await expect(page).toHaveTitle(pageTitle); // every file was cancelled: nothing to report
   // The button had focus: the first card it cancelled has it now.
   await expect(card(page, 'a.pdf')).toBeFocused();
 });

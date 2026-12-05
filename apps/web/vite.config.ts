@@ -1,9 +1,10 @@
 import { defineConfig, type Plugin } from 'vite';
 import brand from '../../brand.json' with { type: 'json' };
 import { libs, libsPlugin } from './vite/libs.ts';
+import { seoPlugin } from './vite/seo.ts';
 import { swPlugin } from './vite/sw.ts';
 
-/** Replaces `%BRAND_NAME%`, `%BRAND_DESCRIPTION%` etc. in index.html from brand.json. */
+/** Replaces `%BRAND_NAME%`, `%BRAND_DESCRIPTION%` etc. in the HTML pages from brand.json. */
 function brandPlugin(): Plugin {
   const values: Record<string, string> = {
     BRAND_NAME: brand.name,
@@ -12,14 +13,14 @@ function brandPlugin(): Plugin {
     BRAND_AUTHOR: brand.author,
     BRAND_AUTHOR_INITIALS: brand.authorInitials,
     BRAND_REPO_URL: brand.repoUrl,
-    BRAND_SITE_URL: brand.siteUrl,
+    BRAND_SITE_URL: brand.siteUrl.replace(/\/+$/, ''), // pages add the `/`, as seo.ts does
   };
   return {
     name: 'clearscan-brand',
     transformIndexHtml(html) {
       return html.replace(/%(BRAND_[A-Z_]+)%/g, (match, key: string) => {
         const value = values[key];
-        if (value === undefined) throw new Error(`Unknown brand placeholder ${match} in index.html`);
+        if (value === undefined) throw new Error(`Unknown brand placeholder ${match} in an HTML page`);
         return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
       });
     },
@@ -27,8 +28,9 @@ function brandPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [brandPlugin(), libsPlugin(), swPlugin()],
-  define: { __LIBS__: JSON.stringify(libs) },
+  // The service worker's step comes last: it lists what the others have written (ADR 46).
+  plugins: [brandPlugin(), libsPlugin(), seoPlugin(), swPlugin()],
+  define: { __LIBS__: JSON.stringify(libs), __BRAND_NAME__: JSON.stringify(brand.name) },
   build: { target: 'es2022' },
   worker: { format: 'es' },
 });

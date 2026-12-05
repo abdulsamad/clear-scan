@@ -45,6 +45,7 @@ of change belongs.
 | `packages/core/src/engine/tesseract.ts` | Everything Tesseract-specific.                                                          |
 | `apps/web`                              | The website: `index.html`, `src/main.ts`, styles.                                       |
 | `apps/web/vite/libs.ts`                 | Copies workers, WebAssembly and models into versioned `/lib/` folders.                  |
+| `apps/web/vite/seo.ts`                  | Generates `sitemap.xml`, `robots.txt` and the page's JSON-LD from `brand.json`.         |
 | `e2e/`                                  | Playwright tests. Fixtures are synthetic PDFs built in `e2e/fixtures.ts`.               |
 | `brand.json`                            | Product name and links (see `docs/RENAMING.md`).                                        |
 | `docs/adr/`                             | Short records of technical decisions.                                                   |
