@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from 'vite';
 import brand from '../../brand.json' with { type: 'json' };
 import { libs, libsPlugin } from './vite/libs.ts';
+import { swPlugin } from './vite/sw.ts';
 
 /** Replaces `%BRAND_NAME%`, `%BRAND_DESCRIPTION%` etc. in index.html from brand.json. */
 function brandPlugin(): Plugin {
@@ -26,7 +27,7 @@ function brandPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [brandPlugin(), libsPlugin()],
+  plugins: [brandPlugin(), libsPlugin(), swPlugin()],
   define: { __LIBS__: JSON.stringify(libs) },
   build: { target: 'es2022' },
   worker: { format: 'es' },

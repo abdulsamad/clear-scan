@@ -2,10 +2,23 @@
   "name": "ClearScan",
   "short_name": "ClearScan",
   "description": "Make scanned PDFs searchable and copy-pasteable. Runs entirely in your browser - files never leave your computer.",
+  "id": "/",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "theme_color": "#356ef6",
   "background_color": "#f3f4f8",
+  "file_handlers": [
+    {
+      "action": "/",
+      "accept": {
+        "application/pdf": [".pdf"]
+      }
+    }
+  ],
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  },
   "icons": [
     {
       "src": "/icon-192.png",
