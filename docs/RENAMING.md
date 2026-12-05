@@ -6,6 +6,11 @@ The page title, header, footer, meta tags and source links all read from it, so 
 
 Colours, radii and motion live in [`apps/web/src/styles/tokens.css`](../apps/web/src/styles/tokens.css).
 
+The sitemap, `robots.txt`, the page's structured data (JSON-LD) and the canonical and `og:` URLs are generated
+from `brand.json` at build (`apps/web/vite/seo.ts`, `index.html`), and the 404 page shows the name from it, so
+a new `siteUrl` or `name` reaches all of them with a rebuild. The page title's wording and the Questions
+section in `apps/web/index.html` are plain text: check them if the product's purpose changes.
+
 The favicons, app icons, web manifest and social preview card are generated from `brand.json` and the
 logo glyph in [`scripts/brand-assets.ts`](../scripts/brand-assets.ts). After changing either, run
 `pnpm brand:assets` and commit the files it writes to `apps/web/public/`. Then upload the new

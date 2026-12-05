@@ -315,6 +315,87 @@
   flex: none;
 }
 
+/* ---- Questions (ADR 48) ------------------------------------------------------- */
+/* Below the tool, so it never pushes the drop zone down. Native <details>: no script, keyboard and
+   screen-reader support for free, and the answers are in the page for search engines. */
+.faq {
+  margin-top: 48px;
+}
+.faq h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.faq details {
+  border-radius: var(--radius-m);
+}
+.faq details + details {
+  margin-top: 8px;
+}
+.faq summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  list-style: none;
+  border-radius: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.faq summary::-webkit-details-marker {
+  display: none;
+}
+/* One chevron at the end: down while closed, up while open. */
+.faq summary::after {
+  content: '';
+  flex: none;
+  width: 12px;
+  height: 12px;
+  background: var(--ink-3);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    no-repeat center / contain;
+}
+.faq details[open] > summary::after {
+  rotate: 180deg;
+}
+/* Pressed, like the text buttons: dims, no movement. */
+.faq summary:active {
+  opacity: 0.7;
+}
+.faq details > p {
+  margin: 0;
+  padding: 4px 16px 16px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.faq a {
+  color: var(--accent);
+  text-underline-offset: 2px;
+}
+.faq details[open] > p {
+  animation: fade-in var(--dur-base) var(--ease-out);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .faq summary::after {
+    transition:
+      rotate var(--dur-fast) var(--ease-out),
+      background-color var(--dur-fast) var(--ease-out);
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .faq summary:hover::after {
+    background: var(--accent);
+  }
+}
+
 .warn {
   margin: 16px 0 0;
   padding: 12px 14px;

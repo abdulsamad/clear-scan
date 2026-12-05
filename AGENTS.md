@@ -82,6 +82,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `apps/web/src/save.ts`                      | Download all as a ZIP (fflate, loaded on click) or save all to a folder: names, limits, streaming. ADR 45.                                                     |
 | `apps/web/vite/libs.ts`                     | Build plugin: copies runtime files into versioned `/lib/` folders, fetches and verifies hosted models, fills the CDN URL into the CSP.                         |
 | `apps/web/sw/`, `apps/web/vite/sw.ts`       | The service worker (`sw.ts`, with its pure routing in `rules.ts`) and the build step that compiles it into `/sw.js` with the precache list. ADR 46.            |
+| `apps/web/vite/seo.ts`, `apps/web/404.html` | Build plugin: `sitemap.xml`, `robots.txt` and the page's JSON-LD from `brand.json`; the real 404 page it adds as an input (ADR 48).                            |
 | `apps/web/src/usage.ts`                     | Sends the one anonymous usage event (skipped under Global Privacy Control).                                                                                    |
 | `functions/api/event.ts`                    | The only server code: validates and stores the usage event in Workers Analytics Engine.                                                                        |
 | `e2e/`                                      | Playwright tests on synthetic PDFs built in `e2e/fixtures.ts`.                                                                                                 |
@@ -89,7 +90,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `tools/spikes/`, `apps/web/spikes/`         | Measurement spikes behind ADRs 4-9. Harness pages are dev-server only.                                                                                         |
 | `tools/langs/hash-models.ts`                | Maintainer script: rehashes every language model into the manifest (needs `gh`).                                                                               |
 | `scripts/`                                  | Build checks, `THIRD_PARTY_NOTICES.md` generator, brand assets, README screenshots.                                                                            |
-| `test/`                                     | Unit tests for the Pages Function. The web app's own unit tests are in `apps/web/test/`.                                                                       |
+| `test/`                                     | Unit tests for the Pages Function. The web app's own unit tests are in `apps/web/test/` and `apps/web/vite/`.                                                  |
 | `patches/`                                  | pnpm patch for tesseract.js (ADR 11).                                                                                                                          |
 | `brand.json`, `src/styles/tokens.css`       | Single sources for name/links and for colours, radii, motion (`docs/RENAMING.md`).                                                                             |
 | `wrangler.toml`, `apps/web/public/_headers` | Cloudflare Pages config (output dir, Analytics Engine binding) and security/cache headers (CSP).                                                               |
@@ -194,6 +195,7 @@ and the conversion waits until its copies are released.
 | The usage event                                              | Update `parseEvent` and its types, `test/usage-event.test.ts`, `e2e/usage.spec.ts`, ADR 13 and the README privacy note together.                          |
 | The CSP or any network access                                | Needs an ADR. `e2e/languages.spec.ts` asserts other hosts are blocked.                                                                                    |
 | UI                                                           | Use tokens from `tokens.css` only; motion follows ADR 39. Check light and dark mode, phone width, keyboard use and `prefers-reduced-motion`.              |
+| Product facts in README (languages, speed, privacy, limits)  | Keep the Questions (FAQ) in `apps/web/index.html` in step.                                                                                                |
 | Product name, tagline or links                               | Edit `brand.json`, then follow `docs/RENAMING.md` (`pnpm brand:assets`, `pnpm readme:screenshots`).                                                       |
 | Architecture, a module's responsibility or a measured number | Update `docs/ARCHITECTURE.md` (and this file if the map or rules change).                                                                                 |
 
@@ -217,7 +219,8 @@ and the conversion waits until its copies are released.
   Best-effort features (resume, preload, usage) fail silently and never break a job.
 - **No frameworks in `apps/web`.** DOM work goes through `index.html` templates and small helpers.
 - Tests live next to what they protect: `packages/core/test`, `apps/web/test`, `test/`,
-  `tools/**/*.test.ts`, `e2e/`.
+  `tools/**/*.test.ts`, `e2e/`. The Node-side build plugins in `apps/web/vite/` keep theirs beside
+  them (`seo.test.ts`): the browser tsconfig of `apps/web/test` can't typecheck Node imports.
 
 ## Known pitfalls
 
@@ -236,7 +239,7 @@ and the conversion waits until its copies are released.
 - **Storage:** never `await navigator.storage.persist()` (Firefox may never settle it). IndexedDB can
   be missing or full; resume must degrade to off, not fail the job.
 - **Build output:** `_headers` must keep the `%MODEL_CDN_URL%` placeholder; the build fails without it.
-  `brand.json` placeholders in `index.html` are `%BRAND_*%`; an unknown one fails the build.
+  `brand.json` placeholders in the HTML pages are `%BRAND_*%`; an unknown one fails the build.
 
 ## Before you hand off
 
