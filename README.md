@@ -40,14 +40,16 @@ so the document looks exactly like the original.
   select, copy and find the text, with its confidence - and you can download them as a small searchable
   PDF to test in your own reader - before committing to the whole file.
 - **Batch** - drop several PDFs at once and convert them all; each gets a searchable PDF and a `.txt`
-  with the text.
+  with the text. Once two are done, download everything as one ZIP - or, in Chrome and Edge, save it all
+  into a folder (files already there are never overwritten).
 - **A summary for every file** - size before and after, pages read, kept, blank and not read, time per page,
   words found, and a confidence chart with one bar per page.
 - **Lean output** - files usually come out smaller than they went in (a 116 MB journal became 107.5 MB),
   and pages that already have real text are kept exactly as they are.
 - **Survives a closed tab** - every finished page is saved in your browser; drop the same file again and
   it continues where it stopped.
-- **Tells you where to look** - average OCR confidence per file, and which pages read with low confidence.
+- **Tells you where to look** - average OCR confidence per file, and which pages read with low confidence:
+  click one (or "Check 3 pages") to see it beside the original, as you can for tried pages.
 - **Ready when you are** - the page itself is about 25 KB. The OCR engine and your languages (about 4 MB
   the first time, cached after) load quietly while you read, unless your browser is saving data; a
   first file that arrives sooner shows the download's progress.

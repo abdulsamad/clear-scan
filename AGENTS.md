@@ -78,7 +78,8 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `packages/core` (`@clearscan/core`)         | The OCR pipeline. No UI. Entry point: `ocrPdf()` in `src/pipeline.ts`.                                                                                         |
 | `apps/web`                                  | The website: Vite + plain TypeScript, no framework. `index.html`, `src/main.ts` (review cards, queue, progress, downloads), `src/languages.ts`, `src/styles/`. |
-| `apps/web/src/review.ts`, `summary.ts`      | Before converting: pages to try as ranges, compared side by side once tried. After: the summary (stat tiles, size bars, confidence chart). ADR 14, 36.         |
+| `apps/web/src/review.ts`, `summary.ts`      | Pages to try as ranges, compared side by side (`compare.ts`), before and after converting. The summary: stat tiles, size bars, chart. ADR 14, 36, 44.          |
+| `apps/web/src/save.ts`                      | Download all as a ZIP (fflate, loaded on click) or save all to a folder: names, limits, streaming. ADR 45.                                                     |
 | `apps/web/vite/libs.ts`                     | Build plugin: copies runtime files into versioned `/lib/` folders, fetches and verifies hosted models, fills the CDN URL into the CSP.                         |
 | `apps/web/src/usage.ts`                     | Sends the one anonymous usage event (skipped under Global Privacy Control).                                                                                    |
 | `functions/api/event.ts`                    | The only server code: validates and stores the usage event in Workers Analytics Engine.                                                                        |
@@ -124,7 +125,8 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 - `@clearscan/core` has two entry points: `.` (full pipeline and `openPreview`, ~900 KB with pdf.js and
   pdf-lib) and `./langs` (catalog only). Code that runs at page load may only use `import type` from
   `.`; the pipeline itself is loaded with a dynamic `import()` (see `apps/web/src/main.ts`). The web
-  app's `review.ts` and `summary.ts` are loaded the same way, so keep `main.ts` importing only their types.
+  app's `review.ts`, `compare.ts`, `summary.ts` and `save.ts` are loaded the same way, so keep `main.ts`
+  importing only their types. `fflate` is loaded by `save.ts` only when a ZIP is made.
 - Package `exports` point at TypeScript source, which only resolves inside this workspace.
 
 ### The pipeline

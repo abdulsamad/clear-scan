@@ -5,6 +5,7 @@ import { join } from 'node:path';
 
 const root = join(import.meta.dirname, '..');
 const coreModules = join(root, 'packages/core/node_modules');
+const webModules = join(root, 'apps/web/node_modules');
 const manifest = JSON.parse(readFileSync(join(root, 'packages/core/src/langs/manifest.json'), 'utf8'));
 
 interface Row {
@@ -15,8 +16,8 @@ interface Row {
   shipped: string;
 }
 
-const pkg = (name: string, shipped: string): Row => {
-  const json = JSON.parse(readFileSync(join(realpathSync(join(coreModules, name)), 'package.json'), 'utf8'));
+const pkg = (name: string, shipped: string, modules = coreModules): Row => {
+  const json = JSON.parse(readFileSync(join(realpathSync(join(modules, name)), 'package.json'), 'utf8'));
   const repo = typeof json.repository === 'string' ? json.repository : json.repository?.url;
   const url = (json.homepage ?? repo ?? `https://www.npmjs.com/package/${name}`)
     .replace(/^git\+/, '')
@@ -29,6 +30,7 @@ const rows: Row[] = [
   pkg('tesseract.js-core', 'Tesseract OCR compiled to WebAssembly (LSTM-only builds)'),
   pkg('pdfjs-dist', 'Bundled JS, worker, cmaps, standard fonts, ICC profiles, wasm decoders'),
   pkg('pdf-lib', 'Bundled JS'),
+  pkg('fflate', 'Bundled JS, loaded when a ZIP of finished files is made (ADR 45)', webModules),
   {
     name: 'tessdata_fast',
     version: `commit ${manifest.commit.slice(0, 12)}`,

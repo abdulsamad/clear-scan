@@ -4,17 +4,29 @@ import './styles/components.css';
 
 import type { OcrProgress, OcrResult, PdfPreview } from '@clearscan/core';
 import { assets, createCanvas } from './assets';
-import { downloadLink } from './download';
+import { downloadLink, outputName, saveBlob } from './download';
 import { CONVERT_FAILED, isOcrError, logError, logPageFailures, userMessage } from './errors';
-import { formatDuration, formatSize, pageList, plural } from './format';
+import { formatDuration, formatSize, pageList, pageListParts, plural } from './format';
 import { initLanguagePicker, languageName, selectedLanguages } from './languages';
 // Loaded with the pipeline once a file arrives, so the page itself stays small.
+import type { Compare } from './compare';
 import type { Review } from './review';
-import type { Summary } from './summary';
+import type { CheckPlan, Summary } from './summary';
 import { countJob } from './usage';
 
 /** The pipeline module, loaded on first use (see preload). */
 type Core = typeof import('@clearscan/core');
+
+/** What a finished file's downloads, the ZIP and the folder save are all made from (ADR 45). */
+interface Outputs {
+  stem: string;
+  pdf: Blob;
+  pdfName: string;
+  text: Blob;
+  textName: string;
+  /** Key of the page results saved for resume, forgotten once the file is saved; null if none. */
+  jobKey: string | null;
+}
 
 interface Job {
   file: File;
@@ -29,6 +41,8 @@ interface Job {
   previewButton: HTMLButtonElement;
   /** Known once the file has been opened for previewing. */
   pageCount: number | null;
+  /** Set once the file is converted. */
+  outputs: Outputs | null;
 }
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -46,6 +60,10 @@ const forceOcr = byId<HTMLInputElement>('force-ocr');
 const batchBar = byId('batch');
 const convertAllButton = byId<HTMLButtonElement>('convert-all');
 const addedNote = byId('added-note');
+const resultsBar = byId('results');
+const zipButton = byId<HTMLButtonElement>('zip-all');
+const saveButton = byId<HTMLButtonElement>('save-all');
+const resultsNote = byId('results-note');
 
 // Remember the "re-read pages with text" choice per browser.
 try {
@@ -117,7 +135,7 @@ function addFiles(files: FileList): void {
   announceAdded(files, notPdf);
   // Show the pages of the first new file straight away, unless another file is being looked at or
   // converted (each open preview holds two copies of its file); the others open on request.
-  if (first && !previewing && !running) void showPreview(first);
+  if (first && !previewing && !checking && !running) void showPreview(first);
 }
 
 /** Play the drop zone's "took the files" press (restarting it if one is still playing). */
@@ -240,6 +258,7 @@ function createJob(file: File, batchIndex: number): Job {
     convertButton: q('.convert'),
     previewButton: q('.preview'),
     pageCount: null,
+    outputs: null,
   };
   job.bar.setAttribute('aria-label', `Progress for ${file.name}`);
   job.bar.value = 0;
@@ -358,6 +377,7 @@ function showReady(job: Job): void {
 async function showPreview(job: Job): Promise<void> {
   if (previewing?.job === job || !ready.has(job)) return;
   closePreview();
+  closeCheck(); // one file's pages at a time (ADR 44)
   const current: Previewing = {
     job,
     opening: null,
@@ -652,14 +672,14 @@ async function runJob(job: Job): Promise<void> {
     const summaryModule = await views;
     const summarise = () => {
       if (!summaryModule) throw new Error('Summary unavailable');
-      const { renderSummary, summarize } = summaryModule;
+      const { checkPlan, renderSummary, summarize } = summaryModule;
       const summary = summarize(result, {
         inputBytes: job.file.size,
         elapsedMs,
         workMs: finishedAt - (workStartedAt || startedAt),
         languages: languages.map(languageName),
       });
-      return { summary, view: renderSummary(summary, job.file.name) };
+      return { summary, view: renderSummary(summary, job.file.name), plan: checkPlan(summary) };
     };
     reshape(job, () => finish(job, result, elapsedMs, forgetJob, summarise));
     countJob('done', job.file.size, result.pages.length, languages.length);
@@ -686,7 +706,7 @@ function finish(
   result: OcrResult,
   elapsedMs: number,
   forgetJob: (key: string) => Promise<void>,
-  summarise: () => { summary: Summary; view: HTMLElement },
+  summarise: () => { summary: Summary; view: HTMLElement; plan: CheckPlan | null },
 ): void {
   const name = stem(job.file);
   const pages = result.pages.length;
@@ -701,50 +721,336 @@ function finish(
   else if (failed.length) note += `. Couldn't read pages ${pageList(failed)}, so they're kept as they were`;
   setState(job, 'done', note);
 
-  const pdfLink = downloadLink(
-    new Blob([result.pdf as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }),
-    `${name}-ocr.pdf`,
-    'Searchable PDF',
-  );
+  // The two files, kept on the job: the links, the ZIP, the folder save and the comparison all use these
+  // same Blobs (ADR 45), so the PDF's bytes exist once.
+  const outputs: Outputs = {
+    stem: name,
+    pdf: new Blob([result.pdf as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }),
+    pdfName: outputName(name, 'pdf'),
+    text: new Blob([result.text], { type: 'text/plain;charset=utf-8' }),
+    textName: outputName(name, 'txt'),
+    jobKey: result.jobKey,
+  };
+  job.outputs = outputs;
+  const pdfLink = downloadLink(outputs.pdf, outputs.pdfName, 'Searchable PDF');
   pdfLink.classList.add('primary');
   // Once the user has the file, the saved per-page results are no longer needed.
-  const { jobKey } = result;
+  const { jobKey } = outputs;
   if (jobKey) pdfLink.addEventListener('click', () => void forgetJob(jobKey), { once: true });
-  const textLink = downloadLink(
-    new Blob([result.text], { type: 'text/plain;charset=utf-8' }),
-    `${name}-ocr.txt`,
-    'Text file',
-  );
+  const textLink = downloadLink(outputs.text, outputs.textName, 'Text file');
   job.actions.append(pdfLink, textLink);
+  finished.add(job);
+  updateResults();
 
   // The summary comes last: if drawing it fails, the files are still there to download.
   try {
-    const { summary, view } = summarise();
-    showQuality(job, summary);
+    const { summary, view, plan } = summarise();
+    const check = plan && addCheck(job, summary, plan);
+    showQuality(job, summary, check);
     job.actions.before(view);
   } catch (error) {
     console.error(error);
   }
 }
 
-function showQuality(job: Job, summary: Summary): void {
+function showQuality(job: Job, summary: Summary, check: CheckView | null): void {
   const parts: string[] = [];
   if (summary.restored) parts.push(`${plural(summary.restored, 'page')} restored from an earlier run`);
   if (summary.kept) parts.push(`${plural(summary.kept, 'page')} already had real text, kept as is`);
-  if (summary.averageConfidence !== null) {
+  if (summary.averageConfidence !== null)
     parts.push(`average confidence ${Math.round(summary.averageConfidence)}%`);
-    const low = summary.lowPages;
-    if (low.length)
-      parts.push(`worth checking: page${low.length === 1 ? '' : 's'} ${pageList(low)} (low confidence)`);
-  }
   const text = parts.join(' - ');
-  showDetail(job, text && text.charAt(0).toUpperCase() + text.slice(1));
+  const detail: (string | Node)[] = [text && text.charAt(0).toUpperCase() + text.slice(1)];
+  // Pages low on confidence only exist beside an average, so the line before it is not empty. Each page
+  // number shown opens that page (ADR 44); the "and 4 more" of a long list is just text.
+  const low = summary.lowPages;
+  if (low.length) {
+    detail.push(` - worth checking: page${low.length === 1 ? '' : 's'} `);
+    for (const part of pageListParts(low)) {
+      if (typeof part === 'string') detail.push(part);
+      else detail.push(check ? pageButton(check, part) : part.toLocaleString());
+    }
+    detail.push(' (low confidence)');
+  }
+  showDetailParts(job, detail);
+}
+
+/** A page number in the detail line, as a button that opens the comparison at that page. */
+function pageButton(check: CheckView, page: number): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'link page';
+  button.textContent = page.toLocaleString();
+  button.setAttribute('aria-label', `Check page ${page.toLocaleString()}`);
+  button.addEventListener('click', () => void checkPages(check, check.plan.pages.indexOf(page)));
+  return button;
 }
 
 function showDetail(job: Job, text: string): void {
   job.detail.textContent = text;
   job.detail.hidden = !text;
 }
+
+/** The detail line made of text and buttons (see showQuality). */
+function showDetailParts(job: Job, parts: readonly (string | Node)[]): void {
+  job.detail.replaceChildren(...parts);
+  job.detail.hidden = !job.detail.textContent;
+}
+
+// --- After converting: compare the pages (ADR 44) ----------------------------------------------
+
+/** The controls that open a finished card's pages: its button, the line for what goes wrong, its plan. */
+interface CheckView {
+  job: Job;
+  summary: Summary;
+  plan: CheckPlan;
+  button: HTMLButtonElement;
+  note: HTMLElement;
+}
+
+interface Checking {
+  view: CheckView;
+  /** Set while the file is being opened; `preview` once it is. */
+  opening: Promise<PdfPreview> | null;
+  preview: PdfPreview | null;
+  compare: Compare | null;
+  abort: AbortController;
+}
+/**
+ * The one finished card whose pages are open: the file and its result, as a try's are (ADR 14). Opened
+ * when the visitor asks, released when the comparison closes. Never beside a review's preview.
+ */
+let checking: Checking | null = null;
+
+/** Add the button that opens a finished card's pages, beside its downloads. */
+function addCheck(job: Job, summary: Summary, plan: CheckPlan): CheckView {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn check-pages';
+  button.textContent = plan.label;
+  // For screen readers and sighted users alike: what went wrong, on the card, never in the downloads' way.
+  const note = document.createElement('span');
+  note.className = 'action-note';
+  note.setAttribute('role', 'status');
+  const view: CheckView = { job, summary, plan, button, note };
+  button.addEventListener('click', () => void checkPages(view, 0));
+  job.actions.append(button, note);
+  return view;
+}
+
+/**
+ * Open the comparison of a finished file at step `at` of its plan. Reads the file and the result's Blob
+ * only now and lets both go when the dialog closes. While opening, the button says so and keeps focus.
+ */
+async function checkPages(view: CheckView, at: number): Promise<void> {
+  const { job, summary, plan, button, note } = view;
+  const { outputs } = job;
+  if (!outputs || checking?.view.job === job) return; // opening or open already
+  closeCheck(); // another card's, still opening
+  closePreview(); // one file's pages at a time
+  const current: Checking = {
+    view,
+    opening: null,
+    preview: null,
+    compare: null,
+    abort: new AbortController(),
+  };
+  checking = current;
+  note.textContent = '';
+  button.textContent = 'Opening pages';
+  button.setAttribute('aria-busy', 'true');
+  try {
+    const [core, views] = await Promise.all([import('@clearscan/core'), import('./compare')]);
+    await released; // a preview closed just now may still be letting go of its copies of a file
+    if (checking !== current) return;
+    // The same way a try opens them, so the pages are drawn the same way.
+    const bytes = new Uint8Array(await job.file.arrayBuffer());
+    if (checking !== current) return;
+    current.opening = core.openPreview(bytes, { assets, createCanvas, signal: current.abort.signal });
+    const preview = await current.opening;
+    if (checking !== current) return; // closed while opening; closeCheck closes it
+    current.preview = preview;
+    const result = await preview.openResult(new Uint8Array(await outputs.pdf.arrayBuffer()));
+    if (checking !== current) return;
+    if (result.pageCount !== preview.pageCount) throw new Error('The result has a different number of pages');
+    // A converted file keeps its pages in place, so page n of the file is page n of the result.
+    const steps = plan.pages.map((page) => ({
+      original: page - 1,
+      result: page - 1,
+      point: summary.series[page - 1],
+    }));
+    const compare = views.createCompare({ original: preview, result, steps, start: at, onClose: closeCheck });
+    current.compare = compare;
+    job.el.append(compare.element);
+    compare.open();
+    // The dialog now covers the card; its button is as it was before, for when the dialog closes.
+    button.textContent = plan.label;
+    button.removeAttribute('aria-busy');
+  } catch (error) {
+    if (checking !== current) return; // closed meanwhile: nobody is waiting for this
+    logError(error);
+    closeCheck();
+    // The files are not affected: only looking at them is.
+    note.textContent = "Couldn't open the pages to compare. The files are still ready to download.";
+  }
+}
+
+/**
+ * Close the open comparison, if any, and let go of the file and its result. The release joins
+ * `released`, so a conversion starting meanwhile waits for it, as it does for a preview (closePreview).
+ */
+function closeCheck(): void {
+  if (!checking) return;
+  const { view, opening, preview, compare, abort } = checking;
+  checking = null;
+  abort.abort();
+  compare?.dispose(); // closes the dialog and revokes its page images
+  // Still opening: let go of it once it is open (an aborted open keeps nothing). Closing a preview
+  // closes its result too.
+  const release = preview ? preview.close() : (opening?.then((p) => p.close()) ?? Promise.resolve());
+  released = Promise.all([released, release.catch(() => {})]);
+  view.button.textContent = view.plan.label;
+  view.button.removeAttribute('aria-busy');
+  // Safari doesn't focus a button a mouse clicks, so closing the dialog left focus on nothing.
+  if (document.activeElement === document.body) view.button.focus({ preventScroll: true });
+}
+
+// --- After converting: all the files at once (ADR 45) -------------------------------------------
+
+/** Cards of files that are ready to download. A card never leaves once it is finished. */
+const finished = new Set<Job>();
+/** A ZIP or a folder save is under way: further clicks are ignored (focus stays where it is). */
+let saving = false;
+const ZIP_NAME = 'searchable-pdfs.zip';
+const canPickFolder = 'showDirectoryPicker' in window;
+
+/**
+ * Ask the visitor for a folder to save into (File System Access API, not in TypeScript's DOM types).
+ * Asked straight from the click, before save.ts loads: the picker needs the click's user activation,
+ * which loading a module could outlast. The same folder is offered next time, where the browser allows.
+ */
+const pickFolder = (): Promise<unknown> =>
+  (
+    window as unknown as { showDirectoryPicker(options: { id: string; mode: 'readwrite' }): Promise<unknown> }
+  ).showDirectoryPicker({ id: 'ocr-output', mode: 'readwrite' });
+
+/** The finished files in the order of their cards on the page: the order they go into a ZIP. */
+function finishedInOrder(): Job[] {
+  const byCard = new Map([...finished].map((job) => [job.el, job]));
+  return [...jobsList.querySelectorAll<HTMLElement>(':scope > .job')].flatMap((el) => byCard.get(el) ?? []);
+}
+
+/**
+ * "Download all" appears while two or more files are finished, just above the first of them, as
+ * "Convert all files" does above the waiting ones (updateBatch). It moves if a card above that one
+ * finishes later, and keeps keyboard focus when it does.
+ */
+function updateResults(): void {
+  const done = finishedInOrder();
+  resultsBar.hidden = done.length < 2;
+  saveButton.hidden = !canPickFolder;
+  if (!saving) {
+    zipButton.textContent = `Download all ${done.length.toLocaleString()} files (ZIP)`;
+    saveButton.textContent = 'Save all to a folder';
+  }
+  const [first] = done;
+  if (resultsBar.hidden || !first || resultsBar.nextElementSibling === first.el) return;
+  const focused = resultsBar.contains(document.activeElement) ? document.activeElement : null;
+  first.el.before(resultsBar);
+  if (focused instanceof HTMLElement) focused.focus({ preventScroll: true }); // moving it let go of focus
+}
+
+/** Say how a download or save went, for everyone: a status line in the bar. */
+function sayResult(text: string, error = false): void {
+  resultsNote.classList.toggle('error', error);
+  resultsNote.textContent = text;
+}
+
+/** The saved page results of these files are no longer needed: the visitor has the files (best effort). */
+function forgetSaved(jobs: readonly Job[]): void {
+  void import('@clearscan/core')
+    .then(async ({ forgetJob }) => {
+      for (const { outputs } of jobs) if (outputs?.jobKey) await forgetJob(outputs.jobKey);
+    })
+    .catch(() => {});
+}
+
+/** Run a ZIP or folder save once at a time; whichever button was clicked keeps focus and shows the progress. */
+async function saveAll(
+  run: (jobs: Job[], progress: (text: string) => void) => Promise<void>,
+  button: HTMLButtonElement,
+): Promise<void> {
+  if (saving) return;
+  saving = true;
+  for (const each of [zipButton, saveButton]) each.setAttribute('aria-disabled', 'true');
+  sayResult('');
+  try {
+    await run(finishedInOrder(), (text) => (button.textContent = text));
+  } finally {
+    saving = false;
+    for (const each of [zipButton, saveButton]) each.removeAttribute('aria-disabled');
+    updateResults(); // the counts, and the labels progress replaced
+  }
+}
+
+zipButton.addEventListener('click', () => {
+  void saveAll(async (jobs, progress) => {
+    try {
+      const save = await import('./save');
+      const entries = save.zipEntries(jobs.flatMap(({ outputs }) => (outputs ? [outputs] : [])));
+      const limit = save.zipLimit(entries);
+      if (limit) {
+        // fflate writes no ZIP64, so a ZIP can't pass these (ADR 45).
+        const problem =
+          limit === 'size' ? 'Too big for one ZIP (4 GB at most).' : 'Too many files for one ZIP.';
+        const way = canPickFolder
+          ? 'Save all to a folder, or download the files one by one.'
+          : 'Download the files one by one.';
+        sayResult(`${problem} ${way}`, true);
+        return;
+      }
+      progress('Making ZIP - 0%');
+      sayResult('Making ZIP');
+      const zip = await save.makeZip(entries, (fraction) =>
+        progress(`Making ZIP - ${Math.min(99, Math.floor(fraction * 100))}%`),
+      );
+      saveBlob(zip, ZIP_NAME);
+      forgetSaved(jobs);
+      sayResult(`Downloaded ${ZIP_NAME} - ${plural(entries.length, 'file')}.`);
+    } catch (error) {
+      logError(error);
+      sayResult("Couldn't make the ZIP. The files can still be downloaded one by one.", true);
+    }
+  }, zipButton);
+});
+
+saveButton.addEventListener('click', () => {
+  void saveAll(async (jobs, progress) => {
+    try {
+      const picking = pickFolder(); // first, while the click still counts as the visitor's
+      picking.catch(() => {}); // saveToFolder handles a closed picker; this covers save.ts failing to load
+      const save = await import('./save');
+      // A finished card always has its outputs, so `outcome.saved` indexes `jobs` as well as the files.
+      const outcome = await save.saveToFolder(
+        picking,
+        jobs.flatMap(({ outputs }) => (outputs ? [outputs] : [])),
+        (done, total) => progress(`Saving - ${done.toLocaleString()} of ${total.toLocaleString()}`),
+      );
+      if (!outcome) return; // the picker was closed: nothing to say
+      forgetSaved(outcome.saved.flatMap((i) => jobs[i] ?? []));
+      const { failed, written } = outcome;
+      sayResult(
+        failed
+          ? `Couldn't save ${failed}.${written ? ` ${plural(written, 'file')} saved before it.` : ''}`
+          : `Saved ${plural(written, 'file')} to the folder.`,
+        Boolean(failed),
+      );
+    } catch (error) {
+      logError(error);
+      sayResult("Couldn't save to that folder. Try another one.", true);
+    }
+  }, saveButton);
+});
 
 // --- Keep the machine awake and the tab open while working -------------------
 
@@ -773,7 +1079,8 @@ document.addEventListener('visibilitychange', () => {
 });
 
 window.addEventListener('beforeunload', (event) => {
-  if (running) event.preventDefault();
+  // Also while a ZIP is made or a folder save writes: leaving would lose the ZIP or cut a file short.
+  if (running || saving) event.preventDefault();
 });
 
 initLanguagePicker(() => {
@@ -795,8 +1102,11 @@ interface NetworkInformation {
 function preload(): void {
   const connection = (navigator as Navigator & { connection?: NetworkInformation }).connection;
   if (connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType ?? '')) return;
-  // The review and summary code too, so a file dropped later works even if the network has gone.
-  void Promise.all([import('./review'), import('./summary')]).catch(() => {});
+  // The review, summary, comparison and saving code too, so a file dropped later works even if the
+  // network has gone. (The ZIP library is not: it is fetched when a ZIP is made.)
+  void Promise.all([import('./review'), import('./summary'), import('./compare'), import('./save')]).catch(
+    () => {},
+  );
   void import('@clearscan/core')
     .then(({ prepareEngine }) => prepareEngine(assets, selectedLanguages()))
     .catch(() => {

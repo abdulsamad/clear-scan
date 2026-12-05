@@ -55,8 +55,10 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/langs/            language catalog, model manifest (SHA-256s), verified loader
 apps/web/             the website (Vite, plain TypeScript, no framework)
   src/main.ts           review cards, queue, progress, downloads
-  src/review.ts         pages to try typed as ranges; each tried page compared side by side (ADR 14, 36)
+  src/review.ts         pages to try typed as ranges, tried (ADR 14, 36)
+  src/compare.ts        the side-by-side dialog: a tried page, or a converted file's (ADR 36, 42-44)
   src/summary.ts        the summary of a finished file: stat tiles, size bars, confidence chart
+  src/save.ts           download all as a ZIP, save all to a folder: names, limits, streaming (ADR 45)
   src/languages.ts      language picker
   src/usage.ts          anonymous usage counter: the one event, skipped under GPC (ADR 13)
   src/styles/           tokens.css (design tokens), base.css, components.css
@@ -197,7 +199,8 @@ reads with `resume: false` (each copied page keeps only the images it draws). No
 try has finished; `openResult` then opens the searchable sample with pdf.js, and each tried page is shown
 as scanned beside the sample's page, both with pdf.js's selectable text layer (ADR 36, 42).
 Only one preview is open at a time; starting a conversion closes it, and the conversion waits until its
-copies of the file are released.
+copies of the file are released. After converting, the same comparison opens on a finished card's file
+and its output (`openPreview` and `openResult` again, on request, released when it closes; ADR 44).
 
 ## 4. Assets, caching and deployment
 
@@ -352,3 +355,5 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [41](adr/0041-show-where-files-went.md)     | Added files scrolled into view and glow once; Convert all beside them  |
 | [42](adr/0042-original-text-selectable.md)  | The original in the comparison is as selectable as the file itself     |
 | [43](adr/0043-page-menu-for-text-only.md)   | A right-click on a compared page opens a menu only for selected text   |
+| [44](adr/0044-compare-after-converting.md)  | Compare pages after converting: same dialog, opened on demand          |
+| [45](adr/0045-download-all.md)              | Download all as a ZIP (fflate, streamed), save all to a folder         |
