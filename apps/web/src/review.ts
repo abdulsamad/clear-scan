@@ -1,14 +1,15 @@
 // The review step before converting a file: type the pages to try, as in a browser's print dialog,
 // try OCR on just those, then compare each page as scanned with the searchable result, side by side
-// (ADR 14, 36). No page is drawn until a try has finished, so a file of any length opens at once.
+// (ADR 14, 36; the comparison itself is compare.ts). No page is drawn until a try has finished, so a
+// file of any length opens at once.
 
-import type { OcrProgress, OcrResult, PageSize, PdfPreview, SampleResult } from '@clearscan/core';
-import { closeAnimated } from './dialog';
+import type { OcrProgress, OcrResult, PdfPreview, SampleResult } from '@clearscan/core';
+import { type Compare, createCompare } from './compare';
 import { downloadLink } from './download';
 import { logError, SAMPLE_FAILED, userMessage } from './errors';
-import { formatDuration, formatTilt, formatTurn, plural } from './format';
+import { formatDuration, plural } from './format';
 import { defaultSamplePages, estimateTryMs, formatPageRanges, parsePageRanges } from './sample';
-import { type Summary, summarize } from './summary';
+import { summarize } from './summary';
 
 export interface ReviewOptions {
   preview: PdfPreview;
@@ -32,16 +33,11 @@ export interface Review {
   dispose(): void;
 }
 
-/** A finished try: its pages (0-based, in the original), and the searchable PDF it made. */
+/** A finished try: the searchable PDF it made, and the comparison of its pages with the original's. */
 interface Tried {
-  pages: number[];
   result: SampleResult;
-  summary: Summary;
-  /** Object URLs of the page images drawn so far: `o<page>` the original's, `r<k>` the result's. */
-  images: Map<string, string>;
+  compare: Compare;
 }
-
-const pixels = (cssWidth: number) => Math.round(cssWidth * Math.min(2, globalThis.devicePixelRatio || 1));
 
 let reviews = 0;
 
@@ -49,17 +45,6 @@ function template(id: string): HTMLElement {
   const tpl = document.getElementById(id);
   if (!(tpl instanceof HTMLTemplateElement)) throw new Error(`#${id} is missing from index.html`);
   return tpl.content.firstElementChild?.cloneNode(true) as HTMLElement;
-}
-
-/** How a page read, labelled the same way as the summary after converting (summarize decides). */
-function scoreText(point: Summary['series'][number]): string {
-  if (point.kind === 'failed') return "Couldn't be read, kept as it was";
-  if (point.kind === 'kept') return 'Already had real text, kept as is';
-  if (point.kind === 'blank') return 'No text found';
-  const tilt =
-    (point.rotation ? `, read ${formatTurn(point.rotation)}` : '') +
-    (point.skew ? `, ${formatTilt(point.skew)}` : '');
-  return `${Math.round(point.confidence ?? 0)}% confidence${tilt}${point.kind === 'low' ? ' - worth checking' : ''}`;
 }
 
 export function createReview({ preview, stem, workers, runSample }: ReviewOptions): Review {
@@ -73,37 +58,10 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
   const status = q<HTMLElement>('.sample-status');
   const bar = q<HTMLProgressElement>('.sample-progress');
   const download = q<HTMLElement>('.sample-download');
-  const dialog = q<HTMLDialogElement>('.compare');
-  const title = q<HTMLElement>('.compare-title');
-  const position = q<HTMLElement>('.compare-position');
-  const score = q<HTMLElement>('.compare-score');
-  const pagesBox = q<HTMLElement>('.compare-pages');
-  const [originalPane, resultPane] = element.querySelectorAll<HTMLElement>('.compare-pane');
-  const [originalImage, resultImage] = element.querySelectorAll<HTMLImageElement>('.compare-image');
-  const [originalBox, resultBox] = element.querySelectorAll<HTMLElement>('.compare-page');
-  const [originalText, resultText] = element.querySelectorAll<HTMLElement>('.textLayer');
-  const originalCaption = q<HTMLElement>('.compare-pane.original figcaption');
-  const showText = q<HTMLInputElement>('.show-text');
-  const prevButton = q<HTMLButtonElement>('.compare-prev');
-  const nextButton = q<HTMLButtonElement>('.compare-next');
-  if (
-    !originalPane ||
-    !resultPane ||
-    !originalImage ||
-    !resultImage ||
-    !originalBox ||
-    !resultBox ||
-    !originalText ||
-    !resultText
-  )
-    throw new Error('review-tpl is incomplete');
-  const textLayers = [originalText, resultText];
 
   const id = `review-${++reviews}`;
   hint.id = `${id}-hint`;
   input.setAttribute('aria-describedby', hint.id);
-  title.id = `${id}-title`;
-  dialog.setAttribute('aria-labelledby', title.id);
 
   const lifetime = new AbortController();
   const listen = { signal: lifetime.signal };
@@ -186,12 +144,10 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
   /** Let go of the last try's result: its comparison, page images and sample PDF. */
   const forgetTry = () => {
     if (tried) {
-      const { result, images } = tried;
+      const { result, compare } = tried;
       tried = null;
-      pairRun?.abort();
-      if (dialog.open) dialog.close();
+      compare.dispose(); // closes it, frees its page images
       void result.close().catch(() => {});
-      for (const url of images.values()) URL.revokeObjectURL(url);
     }
     if (sampleUrl) URL.revokeObjectURL(sampleUrl);
     sampleUrl = null;
@@ -204,12 +160,12 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
   /** Offer the finished try: its comparison and sample PDF. Returns the button that opens the comparison. */
   const showTry = (done: Tried, pdf: Uint8Array): HTMLButtonElement => {
     tried = done;
-    at = 0;
+    element.append(done.compare.element);
     const compare = document.createElement('button');
     compare.type = 'button';
     compare.className = 'btn compare-open';
     compare.textContent = 'Compare pages';
-    compare.addEventListener('click', openCompare);
+    compare.addEventListener('click', () => tried?.compare.open());
     const link = downloadLink(
       new Blob([pdf as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }),
       `${stem}-sample.pdf`,
@@ -257,14 +213,20 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
           void view.close().catch(() => {});
           return;
         }
-        const compare = showTry({ pages, result: view, summary, images: new Map() }, result.pdf);
+        // Page k of the sample is the k-th page tried: each is compared with its own page of the file.
+        const steps = pages.map((original, k) => ({ original, result: k, point: summary.series[k] }));
+        const compare = showTry(
+          { result: view, compare: createCompare({ original: preview, result: view, steps }) },
+          result.pdf,
+        );
         // Cancel is about to hide. Focus moves to Compare first, so closing the comparison returns there.
         if (document.activeElement === cancelButton) compare.focus();
         const average = summary.averageConfidence;
         status.textContent =
           average === null ? 'Sample ready' : `Sample ready - average confidence ${Math.round(average)}%`;
         // Straight to the comparison, unless the visitor has gone elsewhere meanwhile.
-        if (document.visibilityState === 'visible' && !document.querySelector('dialog:modal')) openCompare();
+        if (document.visibilityState === 'visible' && !document.querySelector('dialog:modal'))
+          tried?.compare.open();
       } catch (error) {
         if (run.signal.aborted) return;
         logError(error);
@@ -295,199 +257,6 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
     listen,
   );
 
-  // --- Comparing: one page at a time, as scanned and as searchable -------------------------------
-
-  let at = 0;
-  let pairRun: AbortController | null = null;
-  /** Each box's shown page width in points: its text layer is scaled to the box from it. */
-  const pageWidths = new Map<HTMLElement, number>();
-  const scaleText = () => {
-    for (const [box, width] of pageWidths)
-      box.style.setProperty('--total-scale-factor', String(box.clientWidth / width));
-  };
-  const resized = new ResizeObserver(scaleText);
-  resized.observe(originalBox);
-  resized.observe(resultBox);
-
-  /**
-   * Show `img` the page `draw` makes, drawn once per try and kept until the try is let go of. A page
-   * drawn before replaces the one shown at once; otherwise the box is emptied until the page is
-   * drawn, and then fades in (components.css).
-   */
-  const drawInto = (img: HTMLImageElement, key: string, draw: () => Promise<Blob>, run: AbortController) => {
-    const current = tried;
-    const cached = current?.images.get(key);
-    if (cached) {
-      img.src = cached;
-      return;
-    }
-    img.removeAttribute('src');
-    draw().then(
-      (blob) => {
-        if (tried !== current || !current) return; // that try was let go of meanwhile
-        // Coming back to a page while its first drawing was still running draws it again: keep the first.
-        let url = current.images.get(key);
-        if (!url) {
-          url = URL.createObjectURL(blob);
-          current.images.set(key, url);
-        }
-        if (pairRun === run) img.src = url;
-      },
-      () => {}, // skipped (moved on) or not drawable: the empty page box stays
-    );
-  };
-
-  const setNavigation = (k: number, count: number) => {
-    prevButton.disabled = k === 0;
-    nextButton.disabled = k === count - 1;
-  };
-
-  const showPair = (k: number) => {
-    if (!tried) return;
-    const { pages, result, summary } = tried;
-    const index = pages[k];
-    if (index === undefined) return;
-    at = k;
-    pairRun?.abort(); // the pages not drawn yet for the previous pair
-    const run = new AbortController();
-    pairRun = run;
-
-    const number = (index + 1).toLocaleString();
-    title.textContent = `Page ${number}`;
-    position.textContent = pages.length > 1 ? `${k + 1} of ${pages.length}` : '';
-    const point = summary.series[k];
-    score.textContent = point ? scoreText(point) : '';
-    score.classList.toggle('low', point?.kind === 'low' || point?.kind === 'failed');
-    originalImage.alt = `Page ${number} as scanned`;
-    // Keyboard focus stays on Previous/Next until the end, then moves to the other one.
-    const focused = document.activeElement;
-    setNavigation(k, pages.length);
-    if (focused === prevButton && prevButton.disabled) nextButton.focus();
-    if (focused === nextButton && nextButton.disabled) prevButton.focus();
-
-    pagesBox.scrollTop = 0; // another page starts at its top, as in a PDF reader
-    for (const layer of textLayers) layer.classList.remove('selecting');
-    // As pdf.js's viewer does: an element past the text for a drag to end on, so selecting into the
-    // margin doesn't jump to selecting the whole page.
-    const endText = (layer: HTMLElement) => {
-      const end = document.createElement('div');
-      end.className = 'endOfContent';
-      layer.append(end);
-    };
-    /**
-     * Fit a side's text to its box once pdf.js has placed it: the box takes that page's own shape, the
-     * layer its scale. Text that couldn't be placed is cleared, not left from the previous page. A side
-     * without text keeps its scan in view under "Show text" (components.css). Resolves to whether the
-     * side has text, or null if that is unknown.
-     */
-    const placeText = async (
-      pane: HTMLElement,
-      box: HTMLElement,
-      layer: HTMLElement,
-      placing: Promise<PageSize>,
-    ) => {
-      let hasText: boolean | null = null;
-      try {
-        const { width, height } = await placing;
-        if (run.signal.aborted) return null;
-        box.style.aspectRatio = `${width} / ${height}`;
-        pageWidths.set(box, width);
-        scaleText();
-        endText(layer);
-        hasText = Boolean(layer.textContent?.trim());
-      } catch (error) {
-        if (run.signal.aborted) return null;
-        logError(error);
-        layer.replaceChildren();
-      }
-      pane.classList.toggle('no-text', !hasText);
-      return hasText;
-    };
-    void placeText(resultPane, resultBox, resultText, result.renderTextLayer(k, resultText, run.signal));
-    // The original as selectable as the file itself is (ADR 42). A page with no text says so, so an
-    // unselectable side reads as a fact about the file rather than a limit of this view.
-    void placeText(
-      originalPane,
-      originalBox,
-      originalText,
-      preview.renderTextLayer(index, originalText, run.signal),
-    ).then((hasText) => {
-      if (!run.signal.aborted)
-        originalCaption.textContent = hasText === false ? 'Original - no text to select' : 'Original';
-    });
-    const width = pixels(resultBox.clientWidth || 480);
-    drawInto(originalImage, `o${index}`, () => preview.renderPage(index, width, run.signal), run);
-    drawInto(resultImage, `r${k}`, () => result.renderPage(k, width, run.signal), run);
-  };
-
-  function openCompare() {
-    if (!tried || dialog.open || !element.isConnected) return;
-    // Previous and Next as they will be before the dialog picks what to focus. Next has autofocus;
-    // disabled (a one-page try), it can't take focus, so the dialog gives it to Close.
-    setNavigation(at, tried.pages.length);
-    dialog.showModal();
-    showPair(at);
-  }
-
-  prevButton.addEventListener('click', () => showPair(at - 1), listen);
-  nextButton.addEventListener('click', () => showPair(at + 1), listen);
-  dialog.addEventListener(
-    'keydown',
-    (event) => {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return; // Shift+arrows select text
-      if (event.key === 'ArrowLeft' && !prevButton.disabled) showPair(at - 1);
-      else if (event.key === 'ArrowRight' && !nextButton.disabled) showPair(at + 1);
-      else return;
-      event.preventDefault();
-    },
-    listen,
-  );
-  showText.addEventListener('change', () => dialog.classList.toggle('show-text', showText.checked), listen);
-  // While a drag selects text, the end element covers the layer (see the CSS) so the selection
-  // follows the pointer instead of jumping.
-  for (const layer of textLayers) {
-    layer.addEventListener('pointerdown', () => layer.classList.add('selecting'), listen);
-  }
-  document.addEventListener(
-    'pointerup',
-    () => {
-      for (const layer of textLayers) layer.classList.remove('selecting');
-    },
-    listen,
-  );
-  // A right-click on a page opens the browser's menu only for text already selected, to copy or look
-  // it up: on a bare page its items are about the web page, not this one (ADR 43). Safari selects
-  // the word under the pointer as it opens; that goes too. Touch is left alone: a long press is how
-  // text is selected there.
-  let quietMenu = false;
-  for (const box of [originalBox, resultBox]) {
-    box.addEventListener(
-      'pointerdown',
-      (event) => (quietMenu = event.pointerType === 'mouse' && (getSelection()?.isCollapsed ?? true)),
-      listen,
-    );
-    box.addEventListener(
-      'contextmenu',
-      (event) => {
-        if (!quietMenu) return;
-        event.preventDefault();
-        getSelection()?.removeAllRanges();
-      },
-      listen,
-    );
-  }
-  // Close with an exit transition; Esc goes through the same path.
-  q<HTMLButtonElement>('.compare-close').addEventListener('click', () => void closeAnimated(dialog), listen);
-  dialog.addEventListener(
-    'cancel',
-    (event) => {
-      event.preventDefault();
-      void closeAnimated(dialog);
-    },
-    listen,
-  );
-  dialog.addEventListener('close', () => pairRun?.abort(), listen);
-
   return {
     element,
     invalidate() {
@@ -500,7 +269,6 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
     dispose() {
       lifetime.abort();
       sampleRun?.abort();
-      resized.disconnect();
       forgetTry();
     },
   };

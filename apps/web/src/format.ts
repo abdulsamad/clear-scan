@@ -22,11 +22,26 @@ export const formatTurn = (rotation: number) => (rotation === 180 ? 'upside down
 
 export const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
 
+/**
+ * A short list of page numbers as parts: each shown page number, and the words between them. "3, 7 and
+ * 12" is `[3, ', ', 7, ' and ', 12]`; "3, 7, 12, 19, 20 and 4 more" ends in the text `' and 4 more'`.
+ * For a list whose numbers are drawn as buttons (ADR 44); `pageList` is the same list as plain text.
+ */
+export function pageListParts(pages: readonly number[], shown = 5): (number | string)[] {
+  const head = pages.slice(0, shown);
+  const rest = pages.length - head.length;
+  const parts: (number | string)[] = [];
+  for (const [i, page] of head.entries()) {
+    if (i > 0) parts.push(i === head.length - 1 && rest === 0 ? ' and ' : ', ');
+    parts.push(page);
+  }
+  if (rest > 0) parts.push(` and ${rest} more`);
+  return parts;
+}
+
 /** A short list of page numbers: "3, 7 and 12", or "3, 7, 12, 19, 20 and 4 more". */
 export function pageList(pages: readonly number[], shown = 5): string {
-  const head = pages.slice(0, shown).map((n) => n.toLocaleString());
-  const rest = pages.length - head.length;
-  if (rest > 0) return `${head.join(', ')} and ${rest} more`;
-  if (head.length < 2) return head.join('');
-  return `${head.slice(0, -1).join(', ')} and ${head.at(-1)}`;
+  return pageListParts(pages, shown)
+    .map((part) => (typeof part === 'number' ? part.toLocaleString() : part))
+    .join('');
 }

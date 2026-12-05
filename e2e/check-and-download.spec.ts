@@ -1,0 +1,223 @@
+// After converting: compare a finished file's pages side by side (ADR 44), and download or save a
+// batch of finished files in one go (ADR 45).
+
+import { readFile } from 'node:fs/promises';
+import { expect, type Page, test } from '@playwright/test';
+import { unzipSync } from 'fflate';
+import { type FixturePage, makeScannedPdf, OLD_PAGE_TEXT } from './fixtures';
+
+const FOX: FixturePage = { lines: ['The quick brown fox jumps over the lazy dog.'] };
+const JUGS: FixturePage = { lines: ['Pack my box with five dozen liquor jugs.'] };
+const QUARTZ: FixturePage = { lines: ['Sphinx of black quartz, judge my vow.'] };
+
+const pdfFile = (name: string, pdf: Uint8Array) => ({
+  name,
+  mimeType: 'application/pdf',
+  buffer: Buffer.from(pdf),
+});
+
+test('a finished file opens beside its original, page by page, and lets go when closed (ADR 44)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await page.setInputFiles('#file', pdfFile('report.pdf', await makeScannedPdf(page, [FOX, JUGS])));
+  const card = page.locator('.job').first();
+  await card.getByRole('button', { name: 'Convert all 2 pages' }).click();
+  await expect(card).toHaveClass(/\bdone\b/, { timeout: 120_000 });
+
+  // Nothing is low or unread, so the button offers the whole file. It sits beside the downloads.
+  const open = card.getByRole('button', { name: 'Compare pages' });
+  await expect(open).toBeVisible();
+  await expect(card.locator('.actions .btn')).toHaveText([/Searchable PDF/, /Text file/, /Compare pages/]);
+  await expect(card.getByRole('dialog')).toHaveCount(0); // nothing opened until asked
+
+  // From the keyboard (a click doesn't focus a button in WebKit), so focus has somewhere to return to.
+  await open.focus();
+  await page.keyboard.press('Enter');
+  const compare = card.getByRole('dialog');
+  await expect(compare).toBeVisible();
+  await expect(compare).toHaveAccessibleName('Page 1');
+  await expect(compare.locator('.compare-position')).toHaveText('1 of 2');
+  await expect(compare.locator('.compare-score')).toHaveText(/\d+% confidence/);
+  await expect(compare.locator('.compare-image[src]')).toHaveCount(2);
+  // The searchable side has the words read; the original, its old wrong layer (ADR 42).
+  const result = compare.locator('.compare-pane.result .textLayer');
+  await expect(result).toContainText('quick brown fox');
+  await expect(result).not.toContainText(OLD_PAGE_TEXT);
+  await expect(compare.locator('.compare-pane.original .textLayer')).toContainText(OLD_PAGE_TEXT);
+  await expect(compare.getByRole('button', { name: 'Previous' })).toBeDisabled();
+  await compare.getByRole('button', { name: 'Next' }).click();
+  await expect(compare).toHaveAccessibleName('Page 2');
+  await expect(result).toContainText('five dozen liquor jugs');
+  await expect(compare.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await page.keyboard.press('ArrowLeft');
+  await expect(compare).toHaveAccessibleName('Page 1');
+
+  // Esc closes it, focus returns to the button, and the dialog and its page images are gone.
+  const images = await compare
+    .locator('.compare-image')
+    .evaluateAll((all) => all.map((i) => (i as HTMLImageElement).src));
+  expect(images.every((src) => src.startsWith('blob:'))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(compare).toHaveCount(0);
+  await expect(open).toBeFocused();
+  // fetch, not an <img>: Firefox's image cache still shows a revoked URL it has drawn before.
+  const loads = await page.evaluate(
+    (urls) =>
+      Promise.all(
+        urls.map((url) =>
+          fetch(url).then(
+            () => true,
+            () => false,
+          ),
+        ),
+      ),
+    images,
+  );
+  expect(loads).toEqual([false, false]); // revoked
+
+  // One file's pages at a time: a waiting file's preview, opened beside it, closes when this one opens.
+  await page.setInputFiles('#file', pdfFile('next.pdf', await makeScannedPdf(page, [QUARTZ])));
+  const waiting = page.locator('.job').nth(1);
+  await expect(waiting.getByRole('textbox', { name: 'Pages to try' })).toBeVisible();
+  await open.focus();
+  await page.keyboard.press('Enter');
+  await expect(card.getByRole('dialog')).toBeVisible();
+  await expect(waiting.getByRole('textbox', { name: 'Pages to try' })).toHaveCount(0);
+  await expect(waiting.getByRole('button', { name: 'Try pages' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(card.getByRole('dialog')).toHaveCount(0);
+
+  // If the pages can't be opened, the card says so and the downloads are untouched.
+  await page.evaluate(() => {
+    File.prototype.arrayBuffer = () => Promise.reject(new Error('unreadable'));
+  });
+  await open.focus();
+  await page.keyboard.press('Enter');
+  const note = card.locator('.action-note');
+  await expect(note).toHaveText("Couldn't open the pages to compare. The files are still ready to download.");
+  await expect(open).toHaveText('Compare pages');
+  await expect(open).not.toHaveAttribute('aria-busy');
+  await expect(card.getByRole('link', { name: /searchable pdf/i })).toBeVisible();
+});
+
+/** Convert the card's file, waiting for it to finish. */
+async function convertCard(page: Page, index: number): Promise<void> {
+  const card = page.locator('.job').nth(index);
+  await card.locator('.convert').click();
+  await expect(card).toHaveClass(/\bdone\b/, { timeout: 120_000 });
+}
+
+test('two finished files offer one ZIP with each file as PDF and text (ADR 45)', async ({ page }) => {
+  await page.goto('/');
+  // Two inputs with the same name: their outputs must not overwrite each other in the ZIP.
+  await page.setInputFiles('#file', [
+    pdfFile('scan.pdf', await makeScannedPdf(page, [FOX])),
+    pdfFile('scan.pdf', await makeScannedPdf(page, [JUGS])),
+  ]);
+  const bar = page.locator('#results');
+  await expect(bar).toBeHidden();
+  await convertCard(page, 0);
+  await expect(bar).toBeHidden(); // one finished file has its own two links
+  await convertCard(page, 1);
+
+  // Appears directly above the first finished card.
+  await expect(bar).toBeVisible();
+  await expect(page.locator('#results + .job')).toHaveText(/scan\.pdf/);
+  expect(
+    await page.evaluate(
+      () => document.getElementById('results')?.nextElementSibling === document.querySelector('.job'),
+    ),
+  ).toBe(true);
+  const zip = page.getByRole('button', { name: 'Download all 2 files (ZIP)' });
+  await expect(zip).toBeVisible();
+  // Save to a folder only where the browser can (Chrome, Edge).
+  const canPick = await page.evaluate(() => 'showDirectoryPicker' in window);
+  await expect(page.getByRole('button', { name: 'Save all to a folder' })).toBeVisible({ visible: canPick });
+
+  await zip.focus();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
+  expect(download.suggestedFilename()).toBe('searchable-pdfs.zip');
+  const files = unzipSync(new Uint8Array(await readFile(await download.path())));
+  expect(Object.keys(files)).toEqual([
+    'scan-ocr.pdf',
+    'scan-ocr.txt',
+    'scan (2)-ocr.pdf',
+    'scan (2)-ocr.txt',
+  ]);
+  const text = (name: string) => new TextDecoder().decode(files[name]);
+  for (const name of ['scan-ocr.pdf', 'scan (2)-ocr.pdf']) {
+    expect(text(name).startsWith('%PDF')).toBe(true);
+  }
+  expect(text('scan-ocr.txt')).toContain('quick brown fox');
+  expect(text('scan (2)-ocr.txt')).toContain('five dozen liquor jugs');
+  // Said in words, and the button, which kept focus, is usable again with its count.
+  await expect(page.locator('#results-note')).toHaveText('Downloaded searchable-pdfs.zip - 4 files.');
+  await expect(zip).toBeFocused();
+  await expect(zip).not.toHaveAttribute('aria-disabled');
+
+  // A third file finishing updates the count.
+  await page.setInputFiles('#file', pdfFile('third.pdf', await makeScannedPdf(page, [QUARTZ])));
+  await convertCard(page, 2);
+  await expect(page.getByRole('button', { name: 'Download all 3 files (ZIP)' })).toBeVisible();
+});
+
+test('saving to a folder never overwrites a file that is there (ADR 45)', async ({ page }) => {
+  // The folder picker can't be driven, so a folder is faked in the page: it already holds a scan-ocr.pdf.
+  await page.addInitScript(() => {
+    const folder = new Map<string, Uint8Array>([['scan-ocr.pdf', new Uint8Array([1, 2, 3])]]);
+    const w = window as unknown as Record<string, unknown>;
+    w.folder = folder;
+    w.showDirectoryPicker = async (options: unknown) => {
+      w.pickerOptions = options;
+      return {
+        async getFileHandle(name: string, { create = false } = {}) {
+          if (!folder.has(name)) {
+            if (!create) throw new DOMException('not found', 'NotFoundError');
+            folder.set(name, new Uint8Array());
+          }
+          return {
+            async createWritable() {
+              const chunks: Uint8Array[] = [];
+              return new WritableStream<Uint8Array>({
+                write: (chunk) => void chunks.push(chunk),
+                close: () => void folder.set(name, new Uint8Array(chunks.flatMap((c) => [...c]))),
+              });
+            },
+          };
+        },
+      };
+    };
+  });
+  await page.goto('/');
+  await page.setInputFiles('#file', [
+    pdfFile('scan.pdf', await makeScannedPdf(page, [FOX])),
+    pdfFile('other.pdf', await makeScannedPdf(page, [JUGS])),
+  ]);
+  await convertCard(page, 0);
+  await convertCard(page, 1);
+
+  const save = page.getByRole('button', { name: 'Save all to a folder' });
+  await expect(save).toBeVisible();
+  await save.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#results-note')).toHaveText('Saved 4 files to the folder.');
+  await expect(save).toBeFocused();
+  const { names, existing, options } = await page.evaluate(() => {
+    const w = window as unknown as {
+      folder: Map<string, Uint8Array>;
+      pickerOptions: unknown;
+    };
+    return {
+      names: [...w.folder.keys()],
+      existing: [...(w.folder.get('scan-ocr.pdf') ?? [])],
+      options: w.pickerOptions,
+    };
+  });
+  expect(options).toEqual({ id: 'ocr-output', mode: 'readwrite' });
+  // The file that was there is as it was; the new one took the next free name, text with it.
+  expect(existing).toEqual([1, 2, 3]);
+  expect(names.sort()).toEqual(
+    ['other-ocr.pdf', 'other-ocr.txt', 'scan (2)-ocr.pdf', 'scan (2)-ocr.txt', 'scan-ocr.pdf'].sort(),
+  );
+});

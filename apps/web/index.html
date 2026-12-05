@@ -191,6 +191,12 @@
         <li class="batch" id="batch" hidden>
           <button type="button" class="btn primary" id="convert-all">Convert all files</button>
         </li>
+        <!-- Appears above the first finished file while two or more are finished (main.ts, ADR 45). -->
+        <li class="batch results" id="results" hidden>
+          <span class="results-note" id="results-note" role="status"></span>
+          <button type="button" class="btn primary" id="zip-all">Download all files (ZIP)</button>
+          <button type="button" class="btn" id="save-all" hidden>Save all to a folder</button>
+        </li>
       </ul>
     </main>
 
@@ -288,7 +294,7 @@
       </li>
     </template>
 
-    <!-- Review before converting (review.ts): type pages to try, try them, compare them side by side. -->
+    <!-- Review before converting (review.ts): type pages to try and try them; compare.ts shows the result. -->
     <template id="review-tpl">
       <div class="review">
         <form class="range">
@@ -313,41 +319,45 @@
           <progress class="sample-progress" max="1" aria-label="Progress of the try" hidden></progress>
         </form>
         <div class="sample-download"></div>
-
-        <dialog class="sheet glass compare">
-          <div class="compare-head">
-            <h2 class="compare-title"></h2>
-            <span class="compare-position"></span>
-            <span class="compare-score"></span>
-            <button class="btn compare-close" type="button">Close</button>
-          </div>
-          <div class="compare-pages">
-            <!-- Each side as selectable as that PDF is: the original's own text, often an old OCR layer, or none (ADR 42). -->
-            <figure class="compare-pane original">
-              <figcaption>Original</figcaption>
-              <div class="compare-page">
-                <img class="compare-image" alt="" />
-                <div class="textLayer"></div>
-              </div>
-            </figure>
-            <figure class="compare-pane result">
-              <figcaption>Searchable - select, copy or find its text</figcaption>
-              <div class="compare-page">
-                <img class="compare-image" alt="" />
-                <div class="textLayer"></div>
-              </div>
-            </figure>
-          </div>
-          <div class="compare-foot">
-            <label class="option compare-show">
-              <input type="checkbox" class="show-text" />
-              Show text
-            </label>
-            <button class="btn compare-prev" type="button">Previous</button>
-            <button class="btn compare-next" type="button" autofocus>Next</button>
-          </div>
-        </dialog>
       </div>
+    </template>
+
+    <!-- The comparison of a page as scanned and as searchable (compare.ts): after a try (review.ts) and
+         after a conversion (main.ts). -->
+    <template id="compare-tpl">
+      <dialog class="sheet glass compare">
+        <div class="compare-head">
+          <h2 class="compare-title"></h2>
+          <span class="compare-position"></span>
+          <span class="compare-score"></span>
+          <button class="btn compare-close" type="button">Close</button>
+        </div>
+        <div class="compare-pages">
+          <!-- Each side as selectable as that PDF is: the original's own text, often an old OCR layer, or none (ADR 42). -->
+          <figure class="compare-pane original">
+            <figcaption>Original</figcaption>
+            <div class="compare-page">
+              <img class="compare-image" alt="" />
+              <div class="textLayer"></div>
+            </div>
+          </figure>
+          <figure class="compare-pane result">
+            <figcaption>Searchable - select, copy or find its text</figcaption>
+            <div class="compare-page">
+              <img class="compare-image" alt="" />
+              <div class="textLayer"></div>
+            </div>
+          </figure>
+        </div>
+        <div class="compare-foot">
+          <label class="option compare-show">
+            <input type="checkbox" class="show-text" />
+            Show text
+          </label>
+          <button class="btn compare-prev" type="button">Previous</button>
+          <button class="btn compare-next" type="button" autofocus>Next</button>
+        </div>
+      </dialog>
     </template>
   </body>
 </html>

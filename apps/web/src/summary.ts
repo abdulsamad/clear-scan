@@ -112,6 +112,28 @@ export function summarize(
   };
 }
 
+/** What the "Check pages" button on a finished card steps through (ADR 44). */
+export interface CheckPlan {
+  /** 1-based pages, in order: the ones worth checking, or every page when none is. */
+  pages: number[];
+  /** The button's text: "Check 3 pages" when some pages are worth checking, else "Compare pages". */
+  label: string;
+}
+
+/**
+ * The pages to compare after converting, or null when every page kept its real text (nothing new to
+ * look at). Pages worth checking are the low-confidence ones and the ones that couldn't be read, each
+ * once; with none of those, the whole file is open to look through.
+ */
+export function checkPlan(
+  summary: Pick<Summary, 'pages' | 'kept' | 'lowPages' | 'failedPages'>,
+): CheckPlan | null {
+  if (summary.kept >= summary.pages) return null;
+  const worth = [...new Set([...summary.lowPages, ...summary.failedPages])].sort((a, b) => a - b);
+  if (worth.length) return { pages: worth, label: `Check ${plural(worth.length, 'page')}` };
+  return { pages: Array.from({ length: summary.pages }, (_, i) => i + 1), label: 'Compare pages' };
+}
+
 export interface Bar {
   /** First and last page (1-based) in this bar; the same for one page per bar. */
   from: number;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { pageList } from '../src/format';
-import { chartBars, LOW_CONFIDENCE, sizeChange, summarize } from '../src/summary';
+import { pageList, pageListParts } from '../src/format';
+import { chartBars, checkPlan, LOW_CONFIDENCE, sizeChange, summarize } from '../src/summary';
 
 const page = (
   text: string,
@@ -144,5 +144,87 @@ describe('pageList', () => {
     expect(pageList([3])).toBe('3');
     expect(pageList([3, 7, 12])).toBe('3, 7 and 12');
     expect(pageList([1, 2, 3, 4, 5, 6, 7])).toBe('1, 2, 3, 4, 5 and 2 more');
+  });
+});
+
+describe('pageListParts', () => {
+  it('gives the shown page numbers apart from the words between them', () => {
+    expect(pageListParts([3])).toEqual([3]);
+    expect(pageListParts([3, 7])).toEqual([3, ' and ', 7]);
+    expect(pageListParts([3, 7, 12])).toEqual([3, ', ', 7, ' and ', 12]);
+  });
+
+  it('shortens a long list as pageList does: only the numbers shown are parts', () => {
+    expect(pageListParts([1, 2, 3, 4, 5, 6, 7])).toEqual([
+      1,
+      ', ',
+      2,
+      ', ',
+      3,
+      ', ',
+      4,
+      ', ',
+      5,
+      ' and 2 more',
+    ]);
+    expect(pageListParts([1, 2, 3, 4, 5, 6], 2)).toEqual([1, ', ', 2, ' and 4 more']);
+    expect(pageListParts([])).toEqual([]);
+  });
+
+  it('reads the same as pageList', () => {
+    for (const pages of [[], [9], [4, 17], [1, 2, 3, 4, 5], [1, 2, 3, 4, 5, 6, 1234]]) {
+      const text = pageListParts(pages)
+        .map((part) => (typeof part === 'number' ? part.toLocaleString() : part))
+        .join('');
+      expect(text).toBe(pageList(pages));
+    }
+  });
+});
+
+describe('checkPlan', () => {
+  /** One letter per page: r read, l low, f failed, b blank, k kept. */
+  const plan = (kinds: string) => {
+    const series = [...kinds].map((kind, i) => ({ page: i + 1, kind }));
+    const pagesOf = (kind: string) => series.filter((p) => p.kind === kind).map((p) => p.page);
+    return checkPlan({
+      pages: series.length,
+      kept: pagesOf('k').length,
+      lowPages: pagesOf('l'),
+      failedPages: pagesOf('f'),
+    });
+  };
+
+  it('has no plan when every page already had real text: nothing was read', () => {
+    expect(plan('kkk')).toBeNull();
+  });
+
+  it('steps through the pages worth checking, low and failed together in page order', () => {
+    expect(plan('rlrrfrl')).toEqual({ pages: [2, 5, 7], label: 'Check 3 pages' });
+  });
+
+  it('says "1 page" for one', () => {
+    expect(plan('rrlr')).toEqual({ pages: [3], label: 'Check 1 page' });
+    expect(plan('rf')).toEqual({ pages: [2], label: 'Check 1 page' });
+  });
+
+  it('lists a page once even if it is in both lists', () => {
+    const both = checkPlan({ pages: 3, kept: 0, lowPages: [2, 3], failedPages: [3] });
+    expect(both?.pages).toEqual([2, 3]);
+  });
+
+  it('offers the whole file when no page is worth checking, from page 1', () => {
+    const all = plan('rrbr');
+    expect(all?.label).toBe('Compare pages');
+    expect(all?.pages).toEqual([1, 2, 3, 4]);
+  });
+
+  it('offers a file with some kept pages as long as one page was read', () => {
+    expect(plan('krk')?.label).toBe('Compare pages');
+    expect(plan('klk')?.pages).toEqual([2]);
+  });
+
+  it('agrees with what summarize reports', () => {
+    const summary = summarize(result, { inputBytes: 1, elapsedMs: 1, workMs: 1, languages: [] });
+    expect(checkPlan(summary)).toEqual({ pages: [2, 5], label: 'Check 2 pages' });
   });
 });

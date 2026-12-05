@@ -448,11 +448,42 @@ ul.jobs > li {
 .actions a.btn + a.btn {
   animation-delay: var(--stagger);
 }
+/* Compare or Check pages (main.ts, ADR 44) arrives with them, after the two downloads. */
+.actions button.check-pages {
+  animation: arrive var(--dur-enter) var(--ease-out) both;
+  animation-delay: calc(2 * var(--stagger));
+}
 @keyframes arrive {
   from {
     opacity: 0;
     transform: scale(0.94);
     filter: blur(4px);
+  }
+}
+/* What went wrong opening the pages to compare, beside the buttons. */
+.action-note {
+  align-self: center;
+  font-size: 13px;
+  color: var(--err);
+}
+/* Out of the layout while empty, but not display: none - a status line must stay in the
+   accessibility tree, or what it later says may not be read out. */
+.action-note:empty {
+  position: absolute;
+}
+/* A page number in the detail line that opens that page (main.ts, showQuality): text that reads as
+   part of the sentence, with an underline for what it does. */
+.job-detail .link.page {
+  font-size: inherit;
+  color: var(--accent);
+  font-weight: 500;
+  font-variant-numeric: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .job-detail .link.page:hover {
+    color: var(--accent-2);
   }
 }
 .job-detail {
@@ -593,7 +624,7 @@ footer {
   }
   .job,
   .job.done .job-icon .check,
-  .actions a.btn {
+  .actions :is(a.btn, button.check-pages) {
     animation-name: fade-in;
   }
   .job.done .job-icon .check path,
@@ -854,6 +885,28 @@ footer {
   .batch .btn {
     animation-name: fade-in;
   }
+}
+/* "Download all" above the first finished file (main.ts, updateResults; ADR 45): the same bar, with room
+   for a line saying how the download or save went, which takes the left. */
+.batch.results {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.batch.results .btn + .btn {
+  animation-delay: var(--stagger);
+}
+.results-note {
+  margin-right: auto;
+  font-size: 13px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.results-note:empty {
+  position: absolute; /* as .action-note:empty */
+}
+.results-note.error {
+  color: var(--err);
 }
 .job.ready progress {
   display: none;
