@@ -41,7 +41,7 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/xref.ts           pdf-lib load that resolves objects defined twice through the xref, as pdf.js does (ADR 19)
   src/encryption.ts     owner-password PDFs: decrypted on opening, encrypted again on saving (ADR 35; crypto.ts)
   src/pages.ts          the one page list: pdf.js's pages matched to pdf-lib's by object (ADR 20)
-  src/preview.ts        openPreview(): page count, page images and text, sample pages to try (ADR 14, 42)
+  src/preview.ts        openPreview(): page count, page images and text (laid out or read), sample pages to try (ADR 14, 42, 49)
   src/sample.ts         cuts chosen pages into a new PDF (pdf-lib copyPages)
   src/render.ts         pdf.js page -> RGB image at the scan's resolution or 300 dpi (ADR 38)
   src/engine/tesseract.ts  everything Tesseract-specific (workers, PSM, deskew, turned pages, recognise)
@@ -57,7 +57,8 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
 apps/web/             the website (Vite, plain TypeScript, no framework)
   src/main.ts           review cards, queue, progress, downloads
   src/review.ts         pages to try typed as ranges, tried (ADR 14, 36)
-  src/compare.ts        the side-by-side dialog: a tried page, or a converted file's (ADR 36, 42-44)
+  src/compare.ts        the side-by-side dialog: a tried page, or a converted file's, and its find box (ADR 36, 42-44, 49)
+  src/find.ts           the find box's matching rules: case, NFKC, spaces, marks, CJK, right-to-left (pure; ADR 49)
   src/summary.ts        the summary of a finished file: stat tiles, size bars, confidence chart
   src/save.ts           download all as a ZIP, save all to a folder: names, limits, streaming (ADR 45)
   src/languages.ts      language picker
@@ -209,6 +210,8 @@ as scanned beside the sample's page, both with pdf.js's selectable text layer (A
 Only one preview is open at a time; starting a conversion closes it, and the conversion waits until its
 copies of the file are released. After converting, the same comparison opens on a finished card's file
 and its output (`openPreview` and `openResult` again, on request, released when it closes; ADR 44).
+Its find box searches both sides: the page shown in its text layers, the other pages in the same text
+read without layout (`PageViews.readText`), in the background from the first query (ADR 49).
 
 ## 4. Assets, caching and deployment
 
@@ -385,3 +388,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [46](adr/0046-offline-and-open-with.md)     | Offline after a first visit (service worker); installed app opens PDFs |
 | [47](adr/0047-unfinished-work.md)           | Unfinished files listed; tab progress, language hint, Cancel all       |
 | [48](adr/0048-seo.md)                       | Sitemap, structured data, a real 404 page and a Questions section      |
+| [49](adr/0049-find-in-the-comparison.md)    | One find box for both sides of the comparison, across every page       |

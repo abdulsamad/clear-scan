@@ -1090,7 +1090,8 @@ footer {
    it stays zoomed after. */
 @media (pointer: coarse) {
   .range-input,
-  .search {
+  .search,
+  .compare-query {
     font-size: 16px;
   }
 }
@@ -1192,6 +1193,96 @@ footer {
   margin-left: auto;
   align-self: center;
 }
+/* The find box (compare.ts, ADR 49): a toolbar's search field, at the end of the header before Close.
+   Its status keeps one width whatever it says, so the buttons beside it never move while typing. */
+.compare-find {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  align-self: center;
+}
+.compare-find + .compare-close {
+  margin-left: 0;
+}
+.compare-query-field {
+  display: flex;
+  flex: 0 1 15rem;
+  min-width: 0;
+}
+.compare-query {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+}
+.compare-query:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.compare-find .btn {
+  flex: none;
+  width: 36px;
+  padding: 0;
+  justify-content: center;
+}
+.compare-found {
+  /* Room for the longest, "Searching... 1,000 of 1,000 pages"; longer still is cut short. */
+  width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+/* Beside the find box, the score takes the room left on the title's line and is cut short there (its
+   whole text is its title) instead of wrapping: a wrap would come and go with each page's score, and
+   move the pages with it. Where the room left would be too little to read it, the find box takes a row
+   of its own under the title, whatever the page. */
+@media (min-width: 641px) {
+  .compare-score {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@media (min-width: 641px) and (max-width: 1120px) {
+  .compare-find {
+    order: 1;
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+}
+/* On a phone the header wraps: Close stays at the end of the title's line, and the find box takes a
+   line of its own below, its status on the next, one line high even while empty. */
+@media (max-width: 640px) {
+  .compare-find {
+    order: 1;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    margin-left: 0;
+  }
+  .compare-find + .compare-close {
+    margin-left: auto;
+  }
+  .compare-query-field {
+    flex: 1 1 0;
+  }
+  .compare-found {
+    order: 1;
+    flex: 1 1 100%;
+    width: auto;
+    height: 1lh;
+  }
+}
 /* Both pages scroll together, so the same spot of each stays side by side. */
 .compare-pages {
   flex: 1;
@@ -1208,11 +1299,52 @@ footer {
   display: grid;
   gap: 8px;
   margin: 0;
+  container-type: inline-size;
 }
+/* The caption, and the find box's count for that side at its end (ADR 49). The count keeps its room
+   while empty, so the caption never rewraps and the page below never moves while typing. */
 .compare-pane figcaption {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
   font-size: 13px;
   font-weight: 500;
   color: var(--ink-2);
+}
+.compare-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* A narrow pane (a phone, or a small window side by side) keeps only the caption's first word, so it
+   still fits on one line beside the count. */
+@container (max-width: 400px) {
+  .compare-label .label-wide {
+    display: none;
+  }
+}
+.compare-count {
+  flex: none;
+  min-width: 12ch;
+  text-align: end;
+  font-weight: 400;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+/* Matches found: a swatch of the mark on the page ties the count to it. */
+.compare-count.found {
+  color: var(--ink-2);
+}
+.compare-count.found::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: var(--paper);
+  box-shadow:
+    inset 0 -2px 0 var(--find-line),
+    inset 0 0 0 8px var(--find-mark);
 }
 .compare-page {
   position: relative;
@@ -1384,6 +1516,25 @@ footer {
 }
 .compare.show-text .textLayer ::selection {
   color: var(--paper-ink);
+}
+/* The find box's matches (compare.ts, ADR 49), a custom highlight over the text layer: the text stays
+   as it is (transparent over the scan, or shown), and its background marks where the word sits on the
+   image, with or without "Show text". In forced colours, the system's colours for found text. */
+::highlight(compare-find) {
+  background-color: var(--find-mark);
+  text-decoration: underline 2px var(--find-line);
+}
+@media (forced-colors: active) {
+  ::highlight(compare-find) {
+    background-color: Mark;
+    color: MarkText;
+    text-decoration: none;
+  }
+  .compare-count.found::before {
+    forced-color-adjust: none;
+    background: Mark;
+    box-shadow: none;
+  }
 }
 
 /* ---- After converting: the summary (summary.ts) ------------------------------------------------ */

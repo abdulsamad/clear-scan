@@ -1,5 +1,6 @@
-// Wording for two small features, as pure text with no DOM so it can be tested: the hint that the
-// document's language may be wrong, and the rows of "Unfinished from earlier" (ADR 47).
+// Wording for small features, as pure text with no DOM so it can be tested: the hint that the
+// document's language may be wrong, the rows of "Unfinished from earlier" (ADR 47), and the find box of
+// the comparison (ADR 49).
 
 import { plural } from './format';
 
@@ -64,4 +65,61 @@ export function unfinishedText(
   }
   if (steps.length) text += ` ${steps.join(' and ')} to continue`;
   return text;
+}
+
+/**
+ * A side's matches on the page shown, beside its caption: "3 matches", "No matches", or "No text" for
+ * a side with no text to search (`null`), which is not the same as finding nothing in it.
+ */
+export function matchCountText(count: number | null): string {
+  if (count === null) return 'No text';
+  if (count === 0) return 'No matches';
+  return `${count.toLocaleString()} ${count === 1 ? 'match' : 'matches'}`;
+}
+
+/** Where a search of the comparison's pages stands. */
+export interface FindState {
+  /** What the comparison's pages are: a converted file's, or the pages tried before converting. */
+  unit: 'page' | 'tried page';
+  /** How many pages the comparison has, and of those, how many have been searched so far. */
+  total: number;
+  searched: number;
+  /** How many of the searched pages have a match, on either side. */
+  withMatch: number;
+  /** The page shown is the n-th of those (from 1), or null when it has none. */
+  position: number | null;
+}
+
+/**
+ * The find box's status: "Searching... 40 of 300 pages" while pages are being read, then "2 of 5 pages
+ * with a match" on a page that has one, "5 pages with a match" on one that doesn't, or "No pages with a
+ * match". After a try, "tried pages": the rest of the file wasn't searched.
+ */
+export function findStatusText({ unit, total, searched, withMatch, position }: FindState): string {
+  if (searched < total) return `Searching... ${searched.toLocaleString()} of ${plural(total, unit)}`;
+  if (!withMatch) return `No ${unit}s with a match`;
+  const pages = `${plural(withMatch, unit)} with a match`;
+  return position === null ? pages : `${position.toLocaleString()} of ${pages}`;
+}
+
+/**
+ * What the find box says to screen readers once typing pauses: the page, each side's matches (left out
+ * while not known yet) and the status, as in "Page 4: original no text, searchable 2 matches. 2 of 3
+ * pages with a match." While pages are still being read the status is only "Searching", so the count
+ * going up isn't read out page by page.
+ */
+export function findAnnouncement(
+  page: string,
+  original: string | null,
+  result: string | null,
+  state: FindState,
+): string {
+  const sides = [
+    original && `original ${original.toLowerCase()}`,
+    result && `searchable ${result.toLowerCase()}`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const status = state.searched < state.total ? 'Searching' : findStatusText(state);
+  return `${page}${sides ? `: ${sides}` : ''}. ${status}.`;
 }
