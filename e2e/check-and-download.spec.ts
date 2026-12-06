@@ -45,11 +45,11 @@ test('a finished file opens beside its original, page by page, and lets go when 
   await expect(result).toContainText('quick brown fox');
   await expect(result).not.toContainText(OLD_PAGE_TEXT);
   await expect(compare.locator('.compare-pane.original .textLayer')).toContainText(OLD_PAGE_TEXT);
-  await expect(compare.getByRole('button', { name: 'Previous' })).toBeDisabled();
-  await compare.getByRole('button', { name: 'Next' }).click();
+  await expect(compare.getByRole('button', { name: 'Previous', exact: true })).toBeDisabled();
+  await compare.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(compare).toHaveAccessibleName('Page 2');
   await expect(result).toContainText('five dozen liquor jugs');
-  await expect(compare.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await expect(compare.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
   await page.keyboard.press('ArrowLeft');
   await expect(compare).toHaveAccessibleName('Page 1');
 

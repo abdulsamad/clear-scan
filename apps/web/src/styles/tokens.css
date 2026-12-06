@@ -31,6 +31,11 @@
   --paper: #ffffff;
   --paper-ink: #111216;
   --paper-mark: rgb(53 110 246 / 0.1);
+  /* A word the comparison's find box found, marked where it sits on the page (ADR 49). On the paper
+     too, so the same in both themes: a highlighter's yellow, unlike a selection's blue, light enough for
+     the scan's ink to read through, with a line under it at 4.6:1 against the paper. */
+  --find-mark: rgb(255 204 0 / 0.42);
+  --find-line: #b25e00;
 
   /* Charts (summary.ts). Low and accent are checked for colour-blind separation in both modes. */
   --chart-low: #8a4b00;

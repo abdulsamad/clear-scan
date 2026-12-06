@@ -218,7 +218,10 @@ export function createReview({ preview, stem, workers, runSample }: ReviewOption
         // Page k of the sample is the k-th page tried: each is compared with its own page of the file.
         const steps = pages.map((original, k) => ({ original, result: k, point: summary.series[k] }));
         const compare = showTry(
-          { result: view, compare: createCompare({ original: preview, result: view, steps }) },
+          {
+            result: view,
+            compare: createCompare({ original: preview, result: view, steps, unit: 'tried page' }),
+          },
           result.pdf,
         );
         // Cancel is about to hide. Focus moves to Compare first, so closing the comparison returns there.

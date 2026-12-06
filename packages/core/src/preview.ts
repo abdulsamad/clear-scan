@@ -27,6 +27,12 @@ export interface PageViews {
    * `container` empty.
    */
   renderTextLayer(index: number, container: HTMLElement, signal?: AbortSignal): Promise<PageSize>;
+  /**
+   * Page `index`'s text exactly as `renderTextLayer` puts it in the page, without laying it out: each
+   * run of text in order, with a line break where pdf.js ends a line (the layer's `<br>`). To find
+   * words on pages not on screen. Rejects with an AbortError if `signal` aborts first.
+   */
+  readText(index: number, signal?: AbortSignal): Promise<string>;
 }
 
 export interface PdfPreview extends PageViews {
@@ -120,6 +126,7 @@ export async function openPreview(bytes: Uint8Array, options: PreviewOptions): P
     // compared against (ADR 42).
     renderTextLayer: (index, container, signal) =>
       closed ? Promise.reject(abortError()) : textLayer(doc, index, container, signal),
+    readText: (index, signal) => (closed ? Promise.reject(abortError()) : pageText(doc, index, signal)),
     extractPages(indices) {
       if (closed) return Promise.reject(abortError());
       return extractPages(editable, pages, indices);
@@ -154,6 +161,8 @@ export async function openPreview(bytes: Uint8Array, options: PreviewOptions): P
         renderPage: images(opened, isClosed),
         renderTextLayer: (index, container, signal) =>
           isClosed() ? Promise.reject(abortError()) : textLayer(opened, index, container, signal),
+        readText: (index, signal) =>
+          isClosed() ? Promise.reject(abortError()) : pageText(opened, index, signal),
         close,
       };
     },
@@ -165,6 +174,34 @@ export async function openPreview(bytes: Uint8Array, options: PreviewOptions): P
       TextLayer.cleanup(); // the original's text layers measure with the same canvases
     },
   };
+}
+
+/**
+ * The text a page's layer is made from, asked for as pdf.js's viewer asks for it: marked content kept
+ * (artifacts aren't read out), text as written. textLayer and pageText share it, so the text found on
+ * a page not on screen is the text its layer would hold.
+ */
+const TEXT_CONTENT = { includeMarkedContent: true, disableNormalization: true } as const;
+
+/** pdf.js's TextLayer lays out at most this many runs of a page (MAX_TEXT_DIVS_TO_RENDER). */
+const MAX_TEXT_RUNS = 100_000;
+
+async function pageText(doc: PDFDocumentProxy, index: number, signal?: AbortSignal): Promise<string> {
+  if (signal?.aborted) throw abortError();
+  const page = await doc.getPage(index + 1);
+  if (signal?.aborted) throw abortError();
+  const { items } = await page.getTextContent(TEXT_CONTENT);
+  if (signal?.aborted) throw abortError();
+  // As TextLayer builds the page: a span with each run's text and a <br> after a run that ends a line.
+  // Marked content only groups the spans and holds no text of its own.
+  let text = '';
+  let runs = 0;
+  for (const item of items) {
+    if (!('str' in item)) continue;
+    if (runs++ > MAX_TEXT_RUNS) break;
+    text += item.hasEOL ? `${item.str}\n` : item.str;
+  }
+  return text;
 }
 
 async function textLayer(
@@ -181,8 +218,7 @@ async function textLayer(
   const viewport = page.getViewport({ scale: 1 });
   container.replaceChildren();
   const layer = new TextLayer({
-    // As pdf.js's viewer asks for it: marked content kept (artifacts aren't read out), text as written.
-    textContentSource: page.streamTextContent({ includeMarkedContent: true, disableNormalization: true }),
+    textContentSource: page.streamTextContent(TEXT_CONTENT),
     container,
     viewport,
   });

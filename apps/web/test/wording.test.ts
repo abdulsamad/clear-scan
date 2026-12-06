@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { languageHintText, nameList, pagesReadText, unfinishedText } from '../src/wording';
+import {
+  findAnnouncement,
+  findStatusText,
+  languageHintText,
+  matchCountText,
+  nameList,
+  pagesReadText,
+  unfinishedText,
+} from '../src/wording';
 
 const names: Record<string, string> = { eng: 'English', fra: 'French', deu: 'German' };
 const name = (code: string) => names[code] ?? code;
@@ -75,6 +83,51 @@ describe('unfinishedText', () => {
     expect(unfinishedText(row, ['eng'], name, true)).toBe('a.pdf - 2 of 9 pages read');
     expect(unfinishedText({ ...row, force: false, languages: ['fra'] }, ['eng'], name, true)).toBe(
       'a.pdf - 2 of 9 pages read - read in French; switch to French and turn off "Re-read pages that already have real text" to continue',
+    );
+  });
+});
+
+describe('matchCountText', () => {
+  it('tells a side without text from a side without matches', () => {
+    expect(matchCountText(null)).toBe('No text');
+    expect(matchCountText(0)).toBe('No matches');
+    expect(matchCountText(1)).toBe('1 match');
+    expect(matchCountText(1200)).toBe('1,200 matches');
+  });
+});
+
+describe('findStatusText', () => {
+  const file = { unit: 'page', total: 300, searched: 300, withMatch: 5, position: null } as const;
+  it('counts pages while they are read', () => {
+    expect(findStatusText({ ...file, searched: 40 })).toBe('Searching... 40 of 300 pages');
+    expect(findStatusText({ ...file, total: 1, searched: 0 })).toBe('Searching... 0 of 1 page');
+  });
+  it('says how many pages have a match, and where the page shown is among them', () => {
+    expect(findStatusText(file)).toBe('5 pages with a match');
+    expect(findStatusText({ ...file, position: 2 })).toBe('2 of 5 pages with a match');
+    expect(findStatusText({ ...file, withMatch: 1, position: 1 })).toBe('1 of 1 page with a match');
+    expect(findStatusText({ ...file, withMatch: 0 })).toBe('No pages with a match');
+  });
+  it('speaks of tried pages after a try', () => {
+    const tried = { ...file, unit: 'tried page', total: 3, searched: 3 } as const;
+    expect(findStatusText({ ...tried, withMatch: 2, position: 1 })).toBe('1 of 2 tried pages with a match');
+    expect(findStatusText({ ...tried, withMatch: 1 })).toBe('1 tried page with a match');
+    expect(findStatusText({ ...tried, withMatch: 0 })).toBe('No tried pages with a match');
+    expect(findStatusText({ ...tried, searched: 1 })).toBe('Searching... 1 of 3 tried pages');
+  });
+});
+
+describe('findAnnouncement', () => {
+  const state = { unit: 'page', total: 3, searched: 3, withMatch: 2, position: 1 } as const;
+  it('reads the page, both sides and the status', () => {
+    expect(findAnnouncement('Page 4', 'No text', '2 matches', state)).toBe(
+      'Page 4: original no text, searchable 2 matches. 1 of 2 pages with a match.',
+    );
+  });
+  it('leaves out sides not known yet, and the count while searching', () => {
+    expect(findAnnouncement('Page 4', null, null, { ...state, searched: 1 })).toBe('Page 4. Searching.');
+    expect(findAnnouncement('Page 4', null, 'No matches', state)).toBe(
+      'Page 4: searchable no matches. 1 of 2 pages with a match.',
     );
   });
 });

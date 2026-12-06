@@ -437,19 +437,82 @@
           <h2 class="compare-title"></h2>
           <span class="compare-position"></span>
           <span class="compare-score"></span>
+          <!-- One find box for both sides (ADR 49): marks a word where it sits on each page, counts it
+               beside each caption, and steps through the pages that have it. -->
+          <search class="compare-find">
+            <label class="compare-query-field">
+              <span class="visually-hidden">Find a word on both sides</span>
+              <input
+                class="compare-query"
+                type="search"
+                placeholder="Find a word"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                enterkeyhint="search"
+              />
+            </label>
+            <button
+              class="btn compare-find-prev"
+              type="button"
+              aria-label="Previous page with a match"
+              title="Previous page with a match (Shift+Enter)"
+              disabled
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  d="M4 10l4-4 4 4"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+            <button
+              class="btn compare-find-next"
+              type="button"
+              aria-label="Next page with a match"
+              title="Next page with a match (Enter)"
+              disabled
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  d="M4 6l4 4 4-4"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+            <!-- Shown at once as the visitor types; read out from the live region once typing pauses. -->
+            <span class="compare-found" aria-hidden="true"></span>
+            <span class="compare-announce visually-hidden" role="status"></span>
+          </search>
           <button class="btn compare-close" type="button">Close</button>
         </div>
         <div class="compare-pages">
           <!-- Each side as selectable as that PDF is: the original's own text, often an old OCR layer, or none (ADR 42). -->
           <figure class="compare-pane original">
-            <figcaption>Original</figcaption>
+            <figcaption>
+              <span class="compare-label">Original</span>
+              <span class="compare-count"></span>
+            </figcaption>
             <div class="compare-page">
               <img class="compare-image" alt="" />
               <div class="textLayer"></div>
             </div>
           </figure>
           <figure class="compare-pane result">
-            <figcaption>Searchable - select, copy or find its text</figcaption>
+            <figcaption>
+              <span class="compare-label"
+                >Searchable<span class="label-wide"> - select, copy or find its text</span></span
+              >
+              <span class="compare-count"></span>
+            </figcaption>
             <div class="compare-page">
               <img class="compare-image" alt="" />
               <div class="textLayer"></div>

@@ -136,11 +136,11 @@ test('tries a few pages before converting, then summarises the whole file', asyn
   await expect(layer.locator('span').first()).not.toHaveCSS('color', 'rgba(0, 0, 0, 0)');
   await expect(original.locator('.textLayer span').first()).not.toHaveCSS('color', 'rgba(0, 0, 0, 0)');
   // Next page by button and by arrow key; neither steps past the ends.
-  await expect(compare.getByRole('button', { name: 'Previous' })).toBeDisabled();
-  await compare.getByRole('button', { name: 'Next' }).click();
+  await expect(compare.getByRole('button', { name: 'Previous', exact: true })).toBeDisabled();
+  await compare.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(compare).toHaveAccessibleName('Page 4');
   await expect(layer).toContainText('black quartz');
-  await expect(compare.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await expect(compare.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
   await page.keyboard.press('ArrowLeft');
   await expect(compare).toHaveAccessibleName('Page 2');
   await page.keyboard.press('Escape');
@@ -375,7 +375,7 @@ test('a one-page try opens its comparison with focus on Close, as there is no pa
   await card.getByRole('button', { name: 'Try 1 page' }).click();
   const compare = card.getByRole('dialog');
   await expect(compare).toBeVisible({ timeout: 120_000 });
-  await expect(compare.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await expect(compare.getByRole('button', { name: 'Next', exact: true })).toBeDisabled();
   await expect(compare.getByRole('button', { name: 'Close' })).toBeFocused();
 });
 
