@@ -80,6 +80,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `apps/web`                                  | The website: Vite + plain TypeScript, no framework. `index.html`, `src/main.ts` (review cards, queue, progress, downloads), `src/languages.ts`, `src/styles/`. |
 | `apps/web/src/review.ts`, `summary.ts`      | Pages to try as ranges, compared side by side (`compare.ts`), before and after converting. The summary: stat tiles, size bars, chart. ADR 14, 36, 44.          |
 | `apps/web/src/compare.ts`, `find.ts`        | The comparison dialog and its find box for both sides: matching rules in `find.ts`, other pages read with core's `readText`. ADR 36, 42-44, 49.                |
+| `apps/web/src/inputs.ts`                    | What a drop becomes: a card per PDF, and one for its images, sorted by name, made into one PDF by core's `imagesToPdf`. ADR 50.                                |
 | `apps/web/src/save.ts`                      | Download all as a ZIP (fflate, loaded on click) or save all to a folder: names, limits, streaming. ADR 45.                                                     |
 | `apps/web/vite/libs.ts`                     | Build plugin: copies runtime files into versioned `/lib/` folders, fetches and verifies hosted models, fills the CDN URL into the CSP.                         |
 | `apps/web/sw/`, `apps/web/vite/sw.ts`       | The service worker (`sw.ts`, with its pure routing in `rules.ts`) and the build step that compiles it into `/sw.js` with the precache list. ADR 46.            |
@@ -102,6 +103,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `pipeline.ts`                | `ocrPdf()`: orchestration, progress, cancellation, the `PageResult` contract                                                  |
 | `open.ts`                    | Opening a PDF: pdf-lib (editable copy, `OcrError`s) and pdf.js (render copy). Pipeline and preview share it                   |
+| `images.ts`                  | `imagesToPdf()`: JPEG, PNG and WebP images as one PDF, their own pixels drawn upright, sized from their dpi (ADR 50)          |
 | `xref.ts`                    | `loadEditable()`: pdf-lib load where objects defined twice resolve through the xref, as in pdf.js (ADR 19)                    |
 | `encryption.ts`, `crypto.ts` | Owner-password PDFs: decrypted on opening, encrypted again on saving with the same key (ADR 35)                               |
 | `pages.ts`                   | The one page list: pdf.js's pages matched to pdf-lib's copy by object, never by number (ADR 20)                               |
@@ -149,7 +151,8 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 Recognition produces plain data (`PageResult`); only assembly edits the PDF. Keep it that way: it is
 what makes resume, a future CLI and a second engine possible.
 
-Before any of this, a dropped file waits on a review card (ADR 14). Trying a few pages runs the same
+Images added together are first made into one PDF (`imagesToPdf`, ADR 50), which is then handled like
+any other. Before any of this, a dropped file waits on a review card (ADR 14). Trying a few pages runs the same
 `ocrPdf` on a small PDF cut from the file, with `resume: false`; it is never saved or counted. Only one
 file's preview is open at a time (each holds two copies of the file); starting a conversion closes it,
 and the conversion waits until its copies are released.

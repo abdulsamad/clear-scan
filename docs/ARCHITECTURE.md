@@ -38,6 +38,7 @@ flowchart LR
 packages/core/        OCR pipeline - no UI, no DOM at import time
   src/pipeline.ts       ocrPdf(): orchestration, progress, cancellation
   src/open.ts           opening a PDF (pdf-lib + pdf.js), shared by the pipeline and the preview
+  src/images.ts         imagesToPdf(): JPEG, PNG and WebP images made into one PDF, own pixels, upright (ADR 50)
   src/xref.ts           pdf-lib load that resolves objects defined twice through the xref, as pdf.js does (ADR 19)
   src/encryption.ts     owner-password PDFs: decrypted on opening, encrypted again on saving (ADR 35; crypto.ts)
   src/pages.ts          the one page list: pdf.js's pages matched to pdf-lib's by object (ADR 20)
@@ -56,6 +57,7 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/langs/            language catalog, model manifest (SHA-256s), verified loader
 apps/web/             the website (Vite, plain TypeScript, no framework)
   src/main.ts           review cards, queue, progress, downloads
+  src/inputs.ts         what a drop becomes: a card per PDF, one for its images in name order (pure; ADR 50)
   src/review.ts         pages to try typed as ranges, tried (ADR 14, 36)
   src/compare.ts        the side-by-side dialog: a tried page, or a converted file's, and its find box (ADR 36, 42-44, 49)
   src/find.ts           the find box's matching rules: case, NFKC, spaces, marks, CJK, right-to-left (pure; ADR 49)
@@ -202,6 +204,11 @@ Key details:
 - **Errors** (ADR 25): a failure written for people is an `OcrError` (plain English, the library's error
   in `cause`); the web app shows only those and logs everything else behind a general message.
 
+Images become a PDF first (ADR 50): those added together make one card, and `imagesToPdf` makes them
+one PDF in the background, a page per image in name order, each image's own pixels drawn upright at
+the resolution it records (else 300 dpi), a JPEG's EXIF left out. From there it is a PDF like any other, for the preview, the
+pipeline and resume (the same images make the same bytes).
+
 Before converting, a dropped file waits on a review card (ADR 14). `openPreview` opens it the same way
 (`open.ts`) and cuts the pages the visitor types as ranges into a small PDF that the unchanged `ocrPdf`
 reads with `resume: false` (each copied page keeps only the images it draws). Nothing is drawn until a
@@ -229,8 +236,8 @@ read without layout (`PageViews.readText`), in the background from the first que
   page; files under `/assets/` and `/lib/` go cache first. Language models, other origins, `/api/event`,
   non-GETs and range requests are never intercepted. No `skipWaiting()`: a new worker waits until no tab
   uses the old one, so a running job keeps its files. It registers only in production builds, while
-  idle. The manifest also registers the installed app as a PDF handler (`file_handlers`,
-  `launch_handler`); the page adds files from `launchQueue` as a drop does.
+  idle. The manifest also registers the installed app as a handler for PDFs and JPEG, PNG and WebP
+  images (`file_handlers`, `launch_handler`; ADR 50); the page adds files from `launchQueue` as a drop does.
 - The site is a static folder (`apps/web/dist`, ~240 files, ~47 MB). `scripts/check-dist.ts` enforces
   Cloudflare Pages limits (20,000 files, 25 MiB per file). Deploy: every push to `main` is built and
   deployed by Cloudflare Pages' Git integration, which reads `wrangler.toml` and `functions/` from the
@@ -389,3 +396,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [47](adr/0047-unfinished-work.md)           | Unfinished files listed; tab progress, language hint, Cancel all       |
 | [48](adr/0048-seo.md)                       | Sitemap, structured data, a real 404 page and a Questions section      |
 | [49](adr/0049-find-in-the-comparison.md)    | One find box for both sides of the comparison, across every page       |
+| [50](adr/0050-image-input.md)               | JPEG, PNG and WebP images in: one PDF of their own pixels, upright     |

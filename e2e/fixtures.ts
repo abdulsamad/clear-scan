@@ -143,6 +143,81 @@ export async function makeScannedPdf(browserPage: Page, pages: FixturePage[]): P
 }
 
 /**
+ * Lines of text as a photo or scan saved as an image (ADR 50): `type` as the browser encodes it, 200
+ * pixels to the inch, as renderTextImage draws them. With `stored: 'sideways'` the pixels are stored
+ * turned a quarter counter-clockwise, as a phone held upright stores them, and need EXIF orientation 6
+ * (`withOrientation`) to be seen upright.
+ */
+export async function makeTextImage(
+  page: Page,
+  lines: string[],
+  type: 'image/png' | 'image/jpeg' | 'image/webp',
+  stored: 'upright' | 'sideways' = 'upright',
+): Promise<Uint8Array> {
+  const upright = await renderTextImage(page, lines);
+  const base64 = await page.evaluate(
+    async ([png, mime, sideways]) => {
+      const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))]));
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = sideways
+        ? [bitmap.height, bitmap.width]
+        : [bitmap.width, bitmap.height];
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('no 2d context');
+      if (sideways) {
+        // Turned a quarter counter-clockwise: the upright image's top-left lands at the bottom-left.
+        ctx.translate(0, bitmap.width);
+        ctx.rotate(-Math.PI / 2);
+      }
+      ctx.drawImage(bitmap, 0, 0);
+      const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b as Blob), mime, 0.92));
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let binary = '';
+      for (const b of bytes) binary += String.fromCharCode(b);
+      return btoa(binary);
+    },
+    [Buffer.from(upright).toString('base64'), type, stored === 'sideways'] as const,
+  );
+  return Uint8Array.from(Buffer.from(base64, 'base64'));
+}
+
+/** A JPEG with an EXIF orientation added after its start marker. */
+export function withOrientation(jpeg: Uint8Array, orientation: number): Uint8Array {
+  // Big-endian TIFF: one directory with one entry, Orientation (0x0112, SHORT, 1 value).
+  const tiff = [
+    0x4d,
+    0x4d,
+    0,
+    42,
+    0,
+    0,
+    0,
+    8,
+    0,
+    1,
+    0x01,
+    0x12,
+    0,
+    3,
+    0,
+    0,
+    0,
+    1,
+    0,
+    orientation,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+  ];
+  const exif = [...Buffer.from('Exif\0\0', 'latin1'), ...tiff];
+  const length = exif.length + 2;
+  return Uint8Array.from([0xff, 0xd8, 0xff, 0xe1, length >> 8, length & 0xff, ...exif, ...jpeg.subarray(2)]);
+}
+
+/**
  * Start converting the file just dropped. A dropped file waits on a review card (where a few pages
  * can be tried first) until the visitor converts it.
  */

@@ -42,6 +42,12 @@ so the document looks exactly like the original.
 - **Batch** - drop several PDFs at once and convert them all; each gets a searchable PDF and a `.txt`
   with the text. Once two are done, download everything as one ZIP - or, in Chrome and Edge, save it all
   into a folder (files already there are never overwritten).
+- **Photos and images too** - drop JPG, PNG or WebP images, one or many, and get a searchable PDF and a
+  `.txt` as for a PDF. Images added together become one PDF, a page each in the order of their names, so
+  phone photos of a document come out as one file. Each page keeps the image's own pixels (a JPEG is not
+  compressed again), turned the right way up as the phone recorded it, and is sized from the resolution
+  the image records, else as a 300 dpi scan. What the camera recorded about the photo, such as where it
+  was taken, is left out of the PDF. See [ADR 50](docs/adr/0050-image-input.md).
 - **A summary for every file** - size before and after, pages read, kept, blank and not read, time per page,
   words found, and a confidence chart with one bar per page.
 - **Lean output** - files usually come out smaller than they went in (a 116 MB journal became 107.5 MB),
@@ -56,7 +62,7 @@ so the document looks exactly like the original.
   first file that arrives sooner shows the download's progress.
 - **Works offline** - after the first visit it converts with no connection (the site stores about 4 MB
   more for that, unless your browser is saving data); installed from Chrome or Edge, it can open PDFs
-  straight from your file manager.
+  and images straight from your file manager.
 - **Static site** - plain HTML/JS plus one tiny counter function; nothing to maintain on a server.
 
 ## How it works
@@ -118,6 +124,9 @@ hidden or minimized tabs, and the page warns if that happened.
 - PDFs that need a password to open aren't supported. PDFs that only restrict what can be done with them
   (an owner password) convert and keep their protection, unless their owner forbids changes or copying
   text.
+- HEIC (the iPhone camera's default) and TIFF images aren't read, as most browsers can't decode them: save
+  or share them as JPG or PNG first. Images added together always become one PDF; add them one at a time
+  for a PDF each.
 - Phones will struggle with large files; use a laptop or desktop.
 
 ## Run locally

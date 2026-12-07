@@ -207,7 +207,9 @@ test('lists files stopped part-way, and forgets them', async ({ page }) => {
   // Kept current: the files that just stopped are listed without a reload, newest first.
   await expect(section).toBeVisible();
   await expect(section.getByRole('heading', { name: 'Unfinished from earlier' })).toBeVisible();
-  await expect(section).toContainText('Drop the same file again to continue where it stopped.');
+  await expect(section).toContainText(
+    'Drop the same file again, or the same images together, to continue where it stopped.',
+  );
   await page.reload();
   const rows = section.locator('.unfinished-row');
   await expect(rows).toHaveCount(2);
