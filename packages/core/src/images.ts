@@ -86,7 +86,10 @@ function ascii(bytes: Uint8Array, start: number, length: number): string {
   return String.fromCharCode(...bytes.subarray(start, start + length));
 }
 
-/** One of a JPEG's segments: its marker, where it starts and ends in the file, and its contents. */
+/**
+ * One of a JPEG's segments: its marker, where it starts and ends in the file, and its contents. A scan
+ * (SOS) ends where its entropy-coded data does; the end of the image (EOI) has no contents.
+ */
 interface JpegSegment {
   marker: number;
   start: number;
@@ -94,50 +97,81 @@ interface JpegSegment {
   data: Uint8Array;
 }
 
-/** A JPEG's segments up to the start of its image data, stopping at anything malformed. */
+const SOS = 0xda;
+const EOI = 0xd9;
+/** Restart markers, which sit inside a scan's entropy-coded data. */
+const isRestart = (marker: number) => marker >= 0xd0 && marker <= 0xd7;
+
+/**
+ * A JPEG's segments in order, through its scans to EOI, which is the last one when the file is whole.
+ * Stops early at anything malformed.
+ */
 function* jpegSegments(bytes: Uint8Array): Generator<JpegSegment> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let at = 2;
-  while (at + 4 <= bytes.length && bytes[at] === 0xff) {
+  while (at + 2 <= bytes.length && bytes[at] === 0xff) {
     const marker = bytes[at + 1] ?? 0;
     if (marker === 0xff) {
       at++; // a fill byte
       continue;
     }
+    if (marker === EOI) {
+      yield { marker, start: at, end: at + 2, data: bytes.subarray(at + 2, at + 2) };
+      return;
+    }
     if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
       at += 2; // markers without a length
       continue;
     }
-    if (marker === 0xda || marker === 0xd9) return; // the image data starts, or the file ends
+    if (at + 4 > bytes.length) return;
     const length = view.getUint16(at + 2);
     if (length < 2) return;
-    const end = at + 2 + length;
-    yield { marker, start: at, end, data: bytes.subarray(at + 4, Math.min(end, bytes.length)) };
+    let end = at + 2 + length;
+    const data = bytes.subarray(at + 4, Math.min(end, bytes.length));
+    if (marker === SOS) {
+      // The entropy-coded data runs to the next marker that isn't a restart (0xff 0x00 is a 0xff byte).
+      while (end + 1 < bytes.length) {
+        const next = bytes[end + 1] ?? 0;
+        if (bytes[end] === 0xff && next !== 0 && !isRestart(next)) break;
+        end++;
+      }
+      if (end + 1 >= bytes.length) return; // the file ends inside the scan
+    }
+    yield { marker, start: at, end, data };
     at = end;
   }
 }
 
 /**
- * Segments that say where, when and with what a photo was taken, which a document has no use for:
- * EXIF and XMP (APP1: location, camera, a thumbnail that can still show what was cropped out), IPTC
- * (APP13), other makers' APPn and comments. JFIF (APP0), ICC profiles (APP2) and Adobe's colour
- * transform (APP14) stay: decoders read them.
+ * Whether a segment can go: anything a decoder doesn't need, so nothing about where, when and with
+ * what a photo was taken stays in a document. That is every APPn and comment, among them EXIF and XMP
+ * (location, camera, a thumbnail that can still show what was cropped out), IPTC and MPF (other
+ * images in the file), but for JFIF without a thumbnail, ICC profiles and Adobe's colour transform,
+ * which decoders read.
  */
-const isMetadata = (marker: number) =>
-  marker === 0xfe || (marker >= 0xe1 && marker <= 0xef && marker !== 0xe2 && marker !== 0xee);
+function isMetadata({ marker, data }: JpegSegment): boolean {
+  if (marker === 0xe0) return !(ascii(data, 0, 5) === 'JFIF\0' && !data[12] && !data[13]);
+  if (marker === 0xe2) return ascii(data, 0, 12) !== 'ICC_PROFILE\0';
+  if (marker === 0xee) return ascii(data, 0, 5) !== 'Adobe';
+  return marker === 0xfe || (marker >= 0xe1 && marker <= 0xef);
+}
 
-/** A JPEG without its metadata segments (`isMetadata`); its image data stays byte for byte. */
+/**
+ * A JPEG rebuilt without its metadata (`isMetadata`), between scans too, and without anything after
+ * its end (some phones put a video there); the image data stays byte for byte. Throws for a JPEG that
+ * can't be followed to its end, which is then decoded instead, keeping only its pixels.
+ */
 export function withoutMetadata(bytes: Uint8Array): Uint8Array {
-  const parts: Uint8Array[] = [];
-  let from = 0; // where the bytes still to keep start
-  for (const { marker, start, end } of jpegSegments(bytes)) {
-    if (!isMetadata(marker)) continue;
-    parts.push(bytes.subarray(from, start));
-    from = Math.min(end, bytes.length);
+  const parts: Uint8Array[] = [bytes.subarray(0, 2)]; // SOI
+  let whole = false;
+  for (const segment of jpegSegments(bytes)) {
+    if (!isMetadata(segment)) parts.push(bytes.subarray(segment.start, segment.end));
+    whole = segment.marker === EOI;
   }
-  if (!parts.length) return bytes;
-  parts.push(bytes.subarray(from));
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  if (!whole) throw new Error('The JPEG ends before its end-of-image marker');
+  const length = parts.reduce((sum, part) => sum + part.length, 0);
+  if (length === bytes.length) return bytes; // nothing left out
+  const out = new Uint8Array(length);
   let at = 0;
   for (const part of parts) {
     out.set(part, at);
@@ -155,6 +189,7 @@ export function jpegInfo(bytes: Uint8Array): ImageInfo {
   let jfif: ImageInfo['dpi'] = null;
   let exif: ImageInfo['dpi'] = null;
   for (const { marker, data: segment } of jpegSegments(bytes)) {
+    if (marker === SOS) break; // metadata comes before the image data
     if (marker === 0xe0 && ascii(segment, 0, 5) === 'JFIF\0' && segment.length >= 12) {
       const perInch = segment[7] === 1 ? 1 : segment[7] === 2 ? 2.54 : 0; // 0: only an aspect ratio
       const x = ((segment[8] ?? 0) * 256 + (segment[9] ?? 0)) * perInch;
@@ -368,9 +403,9 @@ async function embed(
     const info = jpegInfo(bytes);
     dpi = info.dpi;
     try {
-      // The JPEG's own image data, as it is: not decoded or compressed again. Its EXIF goes: the
+      // The JPEG's own image data, as it is: not decoded or compressed again. Its metadata goes: the
       // orientation is applied by the page's drawing, and the rest (location, camera) has no place
-      // in a document.
+      // in a document. One that can't be followed to its end is decoded below, so nothing stays.
       const image = await doc.embedJpg(withoutMetadata(bytes));
       await image.embed(); // now, so an image pdf-lib can't take falls back here rather than failing the save
       return { ref: image.ref, width: image.width, height: image.height, ...info };

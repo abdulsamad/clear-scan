@@ -34,9 +34,12 @@ document should come out as one searchable file, not one PDF per photo.
 - **Each page keeps the image's own pixels** where PDF can hold them as they are:
   - A JPEG's image data is embedded unchanged (`DCTDecode`): not decoded, not compressed again. Its
     metadata is left out: EXIF and XMP (where and when the photo was taken, the camera, a thumbnail
-    that can still show what was cropped out), IPTC, comments and other makers' segments. A document
-    has no use for them, and people sharing a scan don't expect their home's location inside it. JFIF,
-    ICC profiles and Adobe's colour transform stay, as decoders read them.
+    that can still show what was cropped out), IPTC, MPF (other images in the file), comments and
+    other makers' segments, between scans too, and anything after the image's end (some phones append
+    a video there). A document has no use for them, and people sharing a scan don't expect their
+    home's location inside it. The JPEG is rebuilt from what decoders read: its tables, frame and
+    scans, JFIF without a thumbnail, ICC profiles and Adobe's colour transform. One that can't be
+    followed to its end is decoded instead, as below, so nothing else stays.
   - A PNG without transparency at up to 8 bits a sample (grey, RGB or palette, not interlaced) keeps
     its compressed data unchanged, read with PNG's own row filters (`FlateDecode`, `Predictor 15`).
   - WebP, other PNGs (transparency, 16 bits, interlacing) and any JPEG pdf-lib can't parse are decoded

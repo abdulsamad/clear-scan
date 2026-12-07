@@ -157,12 +157,32 @@ describe('jpegInfo', () => {
     const adobe = segment(0xee, [...text('Adobe'), 0, 100, 0, 0, 0, 0, 1]);
     const xmp = segment(0xe1, [...text('http://ns.adobe.com/xap/1.0/\0'), ...text('<x/>')]);
     const iptc = segment(0xed, [...text('Photoshop 3.0\0'), 1, 2, 3]);
+    const mpf = segment(0xe2, [...text('MPF\0'), 1, 2, 3, 4]); // other images in the file
     const comment = segment(0xfe, text('taken at home'));
     const kept = [...jfif(300), ...icc, ...adobe];
-    const stripped = withoutMetadata(jpeg(40, 30, jfif(300), exif(6), icc, xmp, adobe, iptc, comment));
+    const stripped = withoutMetadata(jpeg(40, 30, jfif(300), exif(6), icc, mpf, xmp, adobe, iptc, comment));
     expect(stripped).toEqual(jpeg(40, 30, kept));
     const plain = jpeg(40, 30, kept);
     expect(withoutMetadata(plain)).toBe(plain); // nothing to leave out: the same bytes, not a copy
+    // A JFIF segment with a thumbnail goes too: the thumbnail can show what was cropped out.
+    const thumbnail = segment(0xe0, [...text('JFIF\0'), 1, 2, 1, 0, 72, 0, 72, 1, 1, 0, 0, 0]);
+    expect(withoutMetadata(jpeg(40, 30, thumbnail))).toEqual(jpeg(40, 30));
+  });
+
+  it('follows a JPEG through its scans to its end, and leaves out what comes after', () => {
+    const scan = (data: number[]) => [...segment(0xda, [1, 1, 0, 0, 63, 0]), ...data];
+    // Entropy-coded data with a stuffed 0xff and a restart marker, which don't end the scan.
+    const first = scan([0x12, 0xff, 0x00, 0x34, 0xff, 0xd0, 0x56]);
+    const second = scan([0x78, 0x9a]);
+    const comment = segment(0xfe, text('between scans'));
+    const frame = segment(0xc2, [8, 0, 30, 0, 40, 1, 1, 0x11, 0]);
+    const whole = [0xff, 0xd8, ...frame, ...first, ...comment, ...second, 0xff, 0xd9];
+    const trailer = text('a video the phone appended');
+    expect(withoutMetadata(Uint8Array.from([...whole, ...trailer]))).toEqual(
+      Uint8Array.from([0xff, 0xd8, ...frame, ...first, ...second, 0xff, 0xd9]),
+    );
+    // Cut short: it can't be followed to its end, so it is decoded instead (see embed).
+    expect(() => withoutMetadata(Uint8Array.from(whole.slice(0, -4)))).toThrow();
   });
 
   it('reads nothing from a JPEG without metadata, or with broken EXIF', () => {
@@ -350,6 +370,18 @@ describe('imagesToPdf', () => {
     const { image } = drawing(page!);
     expect(image.dict.get(PDFName.of('ColorSpace'))?.toString()).toBe('/DeviceRGB');
     expect(decodePDFRawStream(image).decode()).toEqual(decoded.rgb);
+  });
+
+  it('decodes a JPEG cut short, rather than keep metadata it cannot get past', async () => {
+    const cut = jpeg(4, 2, exif(1)).subarray(0, -2); // no end-of-image marker
+    const seen: Uint8Array[] = [];
+    await imagesToPdf([{ name: 'cut.jpg', bytes: cut }], {
+      decode: async (input) => {
+        seen.push(input);
+        return { width: 4, height: 2, rgb: new Uint8Array(24) };
+      },
+    });
+    expect(seen).toEqual([cut]);
   });
 
   it('decodes a PNG with transparency with the browser, keeping its resolution', async () => {
