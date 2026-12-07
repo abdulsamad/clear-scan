@@ -21,6 +21,7 @@ import {
   orientationMatrix,
   pageSize,
   readPng,
+  withoutMetadata,
 } from '../src/images';
 import { OcrError } from '../src/open';
 import { readingDpi } from '../src/render';
@@ -151,6 +152,19 @@ describe('jpegInfo', () => {
     expect(jpegInfo(jpeg(10, 10, jfif(60000))).dpi).toBeNull();
   });
 
+  it("leaves out a JPEG's metadata, keeping what decoders read and the image data", () => {
+    const icc = segment(0xe2, [...text('ICC_PROFILE\0'), 1, 1, 9, 9]);
+    const adobe = segment(0xee, [...text('Adobe'), 0, 100, 0, 0, 0, 0, 1]);
+    const xmp = segment(0xe1, [...text('http://ns.adobe.com/xap/1.0/\0'), ...text('<x/>')]);
+    const iptc = segment(0xed, [...text('Photoshop 3.0\0'), 1, 2, 3]);
+    const comment = segment(0xfe, text('taken at home'));
+    const kept = [...jfif(300), ...icc, ...adobe];
+    const stripped = withoutMetadata(jpeg(40, 30, jfif(300), exif(6), icc, xmp, adobe, iptc, comment));
+    expect(stripped).toEqual(jpeg(40, 30, kept));
+    const plain = jpeg(40, 30, kept);
+    expect(withoutMetadata(plain)).toBe(plain); // nothing to leave out: the same bytes, not a copy
+  });
+
   it('reads nothing from a JPEG without metadata, or with broken EXIF', () => {
     expect(jpegInfo(jpeg(10, 10))).toEqual({ orientation: 1, dpi: null });
     const broken = segment(0xe1, [...text('Exif\0\0'), ...text('MM'), 0, 42, 0, 0, 0xff, 0xff]);
@@ -265,7 +279,7 @@ describe('imagesToPdf', () => {
     ]);
   });
 
-  it("embeds a JPEG's own bytes and turns it upright as EXIF says", async () => {
+  it("embeds a JPEG's own image data, without its EXIF, and turns it upright as EXIF said", async () => {
     const bytes = jpeg(400, 300, exif(6, 100));
     const doc = await PDFDocument.load(await imagesToPdf([{ name: 'phone.jpg', bytes }]));
     const [page] = doc.getPages();
@@ -274,7 +288,7 @@ describe('imagesToPdf', () => {
     const { matrix, image } = drawing(page!);
     expect(matrix).toEqual([0, -288, 216, 0, 0, 288]);
     expect(image.dict.get(PDFName.of('Filter'))?.toString()).toBe('/DCTDecode');
-    expect(image.getContents()).toEqual(bytes);
+    expect(image.getContents()).toEqual(jpeg(400, 300)); // the same JPEG, its EXIF segment left out
   });
 
   it("keeps a PNG's compressed data as it is, read with PNG's row filters", async () => {

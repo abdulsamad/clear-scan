@@ -206,7 +206,7 @@ Key details:
 
 Images become a PDF first (ADR 50): those added together make one card, and `imagesToPdf` makes them
 one PDF in the background, a page per image in name order, each image's own pixels drawn upright at
-the resolution it records (else 300 dpi). From there it is a PDF like any other, for the preview, the
+the resolution it records (else 300 dpi), a JPEG's EXIF left out. From there it is a PDF like any other, for the preview, the
 pipeline and resume (the same images make the same bytes).
 
 Before converting, a dropped file waits on a review card (ADR 14). `openPreview` opens it the same way

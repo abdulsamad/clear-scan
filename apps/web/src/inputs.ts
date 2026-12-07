@@ -6,7 +6,7 @@
 export type InputKind = 'pdf' | 'image';
 
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const IMAGE_EXTENSION = /\.(jpe?g|png|webp)$/i;
+const IMAGE_EXTENSION = /\.(jpe?g|jfif|png|webp)$/i; // .jfif: JPEGs as Windows saves some
 
 /**
  * A PDF, an image, or neither (null), by the type the browser reports or else the name. The type comes
@@ -66,5 +66,33 @@ export function imagesLabel(images: readonly { name: string }[]): string {
   return more ? `${first.name} and ${more.toLocaleString()} more image${more === 1 ? '' : 's'}` : first.name;
 }
 
+/** What a card stands for: a PDF as added, or images made into one PDF (ADR 50). */
+export interface Added {
+  /** "scan.pdf", or "IMG_1.jpg and 2 more images". */
+  name: string;
+  /** Its tooltip: the name, or each image's on a line of its own. */
+  title: string;
+  /** In bytes: the PDF, or its images together. */
+  size: number;
+  /** How many images make its PDF; 0 for a PDF added as one. */
+  images: number;
+}
+
+/** What the card made of `input` stands for. */
+export function addedOf<F extends { name: string; size: number }>(input: Input<F>): Added {
+  if (input.kind !== 'images') {
+    const { name, size } = input.file;
+    return { name, title: name, size, images: 0 };
+  }
+  const { files } = input;
+  const name = imagesLabel(files);
+  return {
+    name,
+    title: files.length > 1 ? files.map((file) => file.name).join('\n') : name,
+    size: files.reduce((sum, file) => sum + file.size, 0),
+    images: files.length,
+  };
+}
+
 /** A file's name without its extension, for what is made from it ("scan.pdf", "IMG_1.jpg" -> "scan", "IMG_1"). */
-export const stemOf = (name: string): string => name.replace(/\.(pdf|jpe?g|png|webp)$/i, '');
+export const stemOf = (name: string): string => name.replace(/\.(pdf|jpe?g|jfif|png|webp)$/i, '');

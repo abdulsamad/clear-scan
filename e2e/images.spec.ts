@@ -38,7 +38,8 @@ test('images added together become one searchable PDF, in name order and the rig
   const second = ['Sideways phone photo two', 'Order Number 3455891442'];
   const third = ['Screenshot page three', 'Ticket Number 2337761098'];
   // Stored on its side, as a phone held upright stores it: EXIF says to turn it a quarter clockwise.
-  const sideways = withOrientation(await makeTextImage(page, second, 'image/jpeg', 'sideways'), 6);
+  const plain = await makeTextImage(page, second, 'image/jpeg', 'sideways');
+  const sideways = withOrientation(plain, 6);
   // Added out of order: the names put them in order (page-2 before page-10).
   await page.setInputFiles('#file', [
     {
@@ -83,7 +84,8 @@ test('images added together become one searchable PDF, in name order and the rig
     expect(Math.round(height)).toBe(528);
   }
 
-  // The JPEG is in the PDF as it was added, byte for byte: not decoded or compressed again.
+  // The JPEG is in the PDF as it was added, byte for byte, but for its EXIF: not decoded or compressed
+  // again, and without what EXIF says about the photo.
   const doc = await PDFDocument.load(output);
   const jpegs = doc.context
     .enumerateIndirectObjects()
@@ -92,9 +94,7 @@ test('images added together become one searchable PDF, in name order and the rig
       (object): object is PDFRawStream =>
         object instanceof PDFRawStream && object.dict.get(PDFName.of('Filter'))?.toString() === '/DCTDecode',
     );
-  expect(jpegs.map((stream) => Buffer.from(stream.getContents()).equals(Buffer.from(sideways)))).toContain(
-    true,
-  );
+  expect(jpegs.map((stream) => Buffer.from(stream.getContents()).equals(Buffer.from(plain)))).toContain(true);
 });
 
 test('says which files are neither PDFs nor images', async ({ page }) => {

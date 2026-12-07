@@ -11,7 +11,7 @@ document should come out as one searchable file, not one PDF per photo.
 
 ## Decision
 
-- **JPEG, PNG and WebP are read**, chosen with the picker, dropped, or opened with the installed app
+- **JPEG, PNG and WebP are read** (`.jfif` too, a JPEG as Windows saves some), chosen with the picker, dropped, or opened with the installed app
   (the manifest's `file_handlers`, ADR 46). These are the formats every supported browser decodes.
   A file is told apart by its type, else its extension (`apps/web/src/inputs.ts`), and core checks
   the bytes' signature. HEIC and TIFF are not read: most browsers can't decode them, and a decoder
@@ -26,19 +26,26 @@ document should come out as one searchable file, not one PDF per photo.
   phone the name is cut short before "and 2 more images".
 - **The PDF is made in the page, by core** (`imagesToPdf` in `packages/core/src/images.ts`), in the
   background from the moment the images are added; the preview and the conversion wait for it,
-  counting the images off on the card ("Making the PDF - image 2 of 3"). From
+  counting the images off on the card ("Making the PDF - image 2 of 3"). Cards take turns, one PDF
+  made at a time, as each holds its images and its PDF in memory. If it can't be made, the card says
+  so and can't be converted. From
   there it is a PDF like any other: the same preview, pipeline, summary and comparison. Nothing about
   it leaves the device, and no request is added (invariant 1).
 - **Each page keeps the image's own pixels** where PDF can hold them as they are:
-  - A JPEG's bytes are embedded unchanged (`DCTDecode`): not decoded, not compressed again.
+  - A JPEG's image data is embedded unchanged (`DCTDecode`): not decoded, not compressed again. Its
+    metadata is left out: EXIF and XMP (where and when the photo was taken, the camera, a thumbnail
+    that can still show what was cropped out), IPTC, comments and other makers' segments. A document
+    has no use for them, and people sharing a scan don't expect their home's location inside it. JFIF,
+    ICC profiles and Adobe's colour transform stay, as decoders read them.
   - A PNG without transparency at up to 8 bits a sample (grey, RGB or palette, not interlaced) keeps
     its compressed data unchanged, read with PNG's own row filters (`FlateDecode`, `Predictor 15`).
   - WebP, other PNGs (transparency, 16 bits, interlacing) and any JPEG pdf-lib can't parse are decoded
     by the browser (`createImageBitmap`), drawn over white and stored losslessly as 8-bit RGB,
     compressed with the platform's `CompressionStream`, so a lossy WebP's PDF is larger than the WebP.
     Transparent parts read as paper, as they show on a page. Not pdf-lib's `embedPng`: it decodes in
-    JavaScript, which froze the page for a second or more per large photo. The pixels are read back in
-    bands with a pause between them (`readRgb`, as rendering does), so the page keeps responding.
+    JavaScript, which froze the page for a second or more per large photo. The image is drawn and read
+    back a band of rows at a time with a pause between bands (`readRgb`, as rendering does): the page
+    keeps responding, and no canvas is the image's full size, which WebKit draws blank past 4096 x 4096.
 - **The right way up:** a JPEG's EXIF orientation (all 8, mirrored ones too) is applied with the
   matrix that draws the image on its page, not by turning its pixels, so it stays the same JPEG. The
   page is the image's size as seen, with no `/Rotate`. Images the browser decodes come out upright
@@ -51,7 +58,8 @@ document should come out as one searchable file, not one PDF per photo.
   inches (14,400 points), the most readers accept.
 - **Same images, same bytes:** the PDF is saved without dates or a producer, so adding the same images
   again makes the same file, and an interrupted job resumes (ADR 4). Its saved pages are kept with the
-  card's name (ADR 47), so its row in the unfinished list says which images to add again.
+  card's name (ADR 47), so its row in the unfinished list says which images to add again. A card added
+  again from the language hint ("Convert again in ...") keeps that name and the images' size.
 - **The usage event is unchanged** (ADR 13): a job from images counts as any other, with the size of the
   PDF made from them. Telling image jobs apart would mean a new field, which needs its own decision.
   The summary compares the result with the images as added, not with the PDF made from them.
@@ -65,6 +73,9 @@ document should come out as one searchable file, not one PDF per photo.
   brightening. Photos taken at an angle or in poor light read worse than flat scans.
 - The images are read into memory with the PDF made from them, about twice their size while it is
   made, then the PDF alone.
+- Browsers that add noise to what a canvas reads back (Brave, Firefox resisting fingerprinting) make
+  a different PDF from the same WebP or transparent PNG in each session, so such a job can't resume
+  there. JPEGs and other PNGs aren't decoded, so they resume anywhere.
 - A PNG kept as it is is not decompressed to check it: a damaged one draws as a blank or partial page,
   as it would in a browser.
 - PNG's own orientation (`eXIf`) and EXIF in WebP or PNG are not read for the page size; WebP's

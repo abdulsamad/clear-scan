@@ -170,7 +170,7 @@ export async function renderPreview(
 }
 
 /** Rows read and converted per step; a 300 dpi letter page is about 13 steps of a few ms each. */
-const BAND_ROWS = 256;
+export const BAND_ROWS = 256;
 
 async function toPPM(canvas: HTMLCanvasElement): Promise<ArrayBuffer> {
   const { out, offset } = ppm(canvas.width, canvas.height);

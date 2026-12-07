@@ -46,7 +46,8 @@ so the document looks exactly like the original.
   `.txt` as for a PDF. Images added together become one PDF, a page each in the order of their names, so
   phone photos of a document come out as one file. Each page keeps the image's own pixels (a JPEG is not
   compressed again), turned the right way up as the phone recorded it, and is sized from the resolution
-  the image records, else as a 300 dpi scan. See [ADR 50](docs/adr/0050-image-input.md).
+  the image records, else as a 300 dpi scan. What the camera recorded about the photo, such as where it
+  was taken, is left out of the PDF. See [ADR 50](docs/adr/0050-image-input.md).
 - **A summary for every file** - size before and after, pages read, kept, blank and not read, time per page,
   words found, and a confidence chart with one bar per page.
 - **Lean output** - files usually come out smaller than they went in (a 116 MB journal became 107.5 MB),

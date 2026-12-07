@@ -14,7 +14,7 @@ import {
   pushGraphicsState,
 } from 'pdf-lib';
 import { OcrError } from './open';
-import { type CanvasFactory, readRgb } from './render';
+import { BAND_ROWS, type CanvasFactory, readRgb } from './render';
 
 /** One image as added: its name (for messages only) and its bytes. */
 export interface ImageFile {
@@ -86,15 +86,17 @@ function ascii(bytes: Uint8Array, start: number, length: number): string {
   return String.fromCharCode(...bytes.subarray(start, start + length));
 }
 
-/**
- * A JPEG's orientation and resolution: from EXIF (phones) and JFIF's density (scanners). Segments are
- * read up to the start of the image data; anything malformed reads as unknown.
- */
-export function jpegInfo(bytes: Uint8Array): ImageInfo {
+/** One of a JPEG's segments: its marker, where it starts and ends in the file, and its contents. */
+interface JpegSegment {
+  marker: number;
+  start: number;
+  end: number;
+  data: Uint8Array;
+}
+
+/** A JPEG's segments up to the start of its image data, stopping at anything malformed. */
+function* jpegSegments(bytes: Uint8Array): Generator<JpegSegment> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let orientation = 1;
-  let jfif: ImageInfo['dpi'] = null;
-  let exif: ImageInfo['dpi'] = null;
   let at = 2;
   while (at + 4 <= bytes.length && bytes[at] === 0xff) {
     const marker = bytes[at + 1] ?? 0;
@@ -106,10 +108,53 @@ export function jpegInfo(bytes: Uint8Array): ImageInfo {
       at += 2; // markers without a length
       continue;
     }
-    if (marker === 0xda || marker === 0xd9) break; // the image data starts, or the file ends
+    if (marker === 0xda || marker === 0xd9) return; // the image data starts, or the file ends
     const length = view.getUint16(at + 2);
-    if (length < 2) break;
-    const segment = bytes.subarray(at + 4, Math.min(at + 2 + length, bytes.length));
+    if (length < 2) return;
+    const end = at + 2 + length;
+    yield { marker, start: at, end, data: bytes.subarray(at + 4, Math.min(end, bytes.length)) };
+    at = end;
+  }
+}
+
+/**
+ * Segments that say where, when and with what a photo was taken, which a document has no use for:
+ * EXIF and XMP (APP1: location, camera, a thumbnail that can still show what was cropped out), IPTC
+ * (APP13), other makers' APPn and comments. JFIF (APP0), ICC profiles (APP2) and Adobe's colour
+ * transform (APP14) stay: decoders read them.
+ */
+const isMetadata = (marker: number) =>
+  marker === 0xfe || (marker >= 0xe1 && marker <= 0xef && marker !== 0xe2 && marker !== 0xee);
+
+/** A JPEG without its metadata segments (`isMetadata`); its image data stays byte for byte. */
+export function withoutMetadata(bytes: Uint8Array): Uint8Array {
+  const parts: Uint8Array[] = [];
+  let from = 0; // where the bytes still to keep start
+  for (const { marker, start, end } of jpegSegments(bytes)) {
+    if (!isMetadata(marker)) continue;
+    parts.push(bytes.subarray(from, start));
+    from = Math.min(end, bytes.length);
+  }
+  if (!parts.length) return bytes;
+  parts.push(bytes.subarray(from));
+  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+}
+
+/**
+ * A JPEG's orientation and resolution: from EXIF (phones) and JFIF's density (scanners). Segments are
+ * read up to the start of the image data; anything malformed reads as unknown.
+ */
+export function jpegInfo(bytes: Uint8Array): ImageInfo {
+  let orientation = 1;
+  let jfif: ImageInfo['dpi'] = null;
+  let exif: ImageInfo['dpi'] = null;
+  for (const { marker, data: segment } of jpegSegments(bytes)) {
     if (marker === 0xe0 && ascii(segment, 0, 5) === 'JFIF\0' && segment.length >= 12) {
       const perInch = segment[7] === 1 ? 1 : segment[7] === 2 ? 2.54 : 0; // 0: only an aspect ratio
       const x = ((segment[8] ?? 0) * 256 + (segment[9] ?? 0)) * perInch;
@@ -120,7 +165,6 @@ export function jpegInfo(bytes: Uint8Array): ImageInfo {
       orientation = tiff.orientation;
       exif = tiff.dpi;
     }
-    at += 2 + length;
   }
   // JFIF's density first: scanners write it, and some leave a placeholder resolution in EXIF beside it.
   return { orientation, dpi: jfif ?? exif };
@@ -324,8 +368,10 @@ async function embed(
     const info = jpegInfo(bytes);
     dpi = info.dpi;
     try {
-      // The JPEG's own data, as it is: not decoded or compressed again.
-      const image = await doc.embedJpg(bytes);
+      // The JPEG's own image data, as it is: not decoded or compressed again. Its EXIF goes: the
+      // orientation is applied by the page's drawing, and the rest (location, camera) has no place
+      // in a document.
+      const image = await doc.embedJpg(withoutMetadata(bytes));
       await image.embed(); // now, so an image pdf-lib can't take falls back here rather than failing the save
       return { ref: image.ref, width: image.width, height: image.height, ...info };
     } catch {
@@ -405,19 +451,25 @@ async function decodeInBrowser(bytes: Uint8Array, createCanvas?: CanvasFactory):
     imageOrientation: 'from-image',
   });
   const { width, height } = bitmap;
-  const canvas = createCanvas(width, height);
+  // Drawn a band of rows at a time through a canvas that size: one the whole image's size can be over
+  // what WebKit allows (4096 x 4096 on iOS), and then draws nothing, without an error.
+  const canvas = createCanvas(width, Math.min(BAND_ROWS, height));
   try {
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('2D canvas is not available');
-    context.fillStyle = '#fff';
-    context.fillRect(0, 0, width, height);
-    context.drawImage(bitmap, 0, 0);
     const rgb = new Uint8Array(width * height * 3);
-    await readRgb(canvas, rgb); // in bands, so the page keeps responding
+    for (let y = 0; y < height; y += BAND_ROWS) {
+      const rows = Math.min(BAND_ROWS, height - y);
+      if (canvas.height !== rows) canvas.height = rows; // the last band
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('2D canvas is not available');
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, width, rows);
+      context.drawImage(bitmap, 0, y, width, rows, 0, 0, width, rows);
+      await readRgb(canvas, rgb, y * width * 3); // and gives the page a turn
+    }
     return { width, height, rgb };
   } finally {
     bitmap.close();
     canvas.width = 0;
-    canvas.height = 0; // release the bitmap now
+    canvas.height = 0; // release its memory now
   }
 }
