@@ -1,7 +1,8 @@
 // Photos and scans saved as images, made into one PDF that the pipeline then reads like any other
 // (ADR 50). Each image keeps its own pixels where the PDF format allows: a JPEG is embedded as it is,
 // and so is a PNG's compressed data where it has no transparency. Only what PDF can't hold as it is
-// (WebP, unusual JPEGs and PNGs) is decoded by the browser and stored losslessly from its pixels.
+// (WebP, unusual JPEGs and PNGs) is decoded by the browser, drawn over white and stored losslessly
+// from its pixels.
 
 import {
   concatTransformationMatrix,
@@ -13,7 +14,7 @@ import {
   pushGraphicsState,
 } from 'pdf-lib';
 import { OcrError } from './open';
-import type { CanvasFactory } from './render';
+import { type CanvasFactory, readRgb } from './render';
 
 /** One image as added: its name (for messages only) and its bytes. */
 export interface ImageFile {
@@ -32,8 +33,9 @@ export interface ImagesToPdfOptions {
   /** Used by the default `decode` (the browser's own decoder). */
   createCanvas?: CanvasFactory;
   /**
-   * Decodes an image PDF can't hold as it is (WebP, or a JPEG or PNG pdf-lib can't embed), the right
-   * way up. Defaults to the browser's decoder; tests supply their own.
+   * Decodes an image PDF can't hold as it is (WebP, a PNG with transparency, 16-bit samples or
+   * interlacing, or a JPEG pdf-lib can't embed), the right way up. Defaults to the browser's decoder;
+   * tests supply their own.
    */
   decode?: (bytes: Uint8Array) => Promise<DecodedImage>;
   /** Called after each image is added to the PDF. */
@@ -282,7 +284,7 @@ export async function imagesToPdf(
       placed = await embed(doc, image.bytes, decode);
     } catch (error) {
       throw new OcrError(
-        `${image.name} can't be read: the image is damaged or in a format this browser can't open. Save it as JPG or PNG and try again.`,
+        `${image.name} can't be read: it may be damaged, or not really a JPG, PNG or WebP. Save a new copy of it as JPG or PNG, or add the other images again without it.`,
         'unreadable',
         { cause: error },
       );
@@ -334,15 +336,9 @@ async function embed(
     dpi = png?.dpi ?? null;
     const kept = png && keepPng(doc, png);
     if (kept) return kept;
-    try {
-      // Transparency, 16-bit samples or interlacing: pdf-lib decodes it and stores the same pixels
-      // losslessly, with the transparency as a soft mask.
-      const image = await doc.embedPng(bytes);
-      await image.embed();
-      return { ref: image.ref, width: image.width, height: image.height, orientation: 1, dpi };
-    } catch {
-      // decoded below
-    }
+    // Transparency, 16-bit samples or interlacing: decoded below, by the browser away from the page.
+    // Not pdf-lib's embedPng, which decodes in JavaScript: a second or more for a large photo, with
+    // the page frozen meanwhile.
   }
   const decoded = await decode(bytes);
   const ref = doc.context.register(
@@ -416,13 +412,8 @@ async function decodeInBrowser(bytes: Uint8Array, createCanvas?: CanvasFactory):
     context.fillStyle = '#fff';
     context.fillRect(0, 0, width, height);
     context.drawImage(bitmap, 0, 0);
-    const rgba = context.getImageData(0, 0, width, height).data;
     const rgb = new Uint8Array(width * height * 3);
-    for (let s = 0, d = 0; s < rgba.length; s += 4, d += 3) {
-      rgb[d] = rgba[s] ?? 0;
-      rgb[d + 1] = rgba[s + 1] ?? 0;
-      rgb[d + 2] = rgba[s + 2] ?? 0;
-    }
+    await readRgb(canvas, rgb); // in bands, so the page keeps responding
     return { width, height, rgb };
   } finally {
     bitmap.close();

@@ -8,7 +8,7 @@ import { assets, createCanvas } from './assets';
 import { downloadLink, outputName, saveBlob } from './download';
 import { CONVERT_FAILED, IMAGES_FAILED, isOcrError, logError, logPageFailures, userMessage } from './errors';
 import { formatDuration, formatSize, pageList, pageListParts, plural } from './format';
-import { groupInputs, imagesLabel, stemOf } from './inputs';
+import { groupInputs, imagesLabel, type Input, rejectionText, stemOf } from './inputs';
 import { initLanguagePicker, languageName, openLanguagePicker, selectedLanguages } from './languages';
 // Loaded with the pipeline once a file arrives, so the page itself stays small.
 import type { Compare } from './compare';
@@ -35,8 +35,16 @@ interface Outputs {
 interface Job {
   /** The PDF: as added, or made from images (ADR 50), until then the first image (for its name). */
   file: File;
+  /** The card's name: the file's, or its images' ("IMG_1.jpg and 2 more images"). */
+  name: string;
+  /** What was added, in bytes: the PDF, or its images together. */
+  size: number;
+  /** How many images `file` is made of; 0 for a PDF added as one. */
+  images: number;
   /** Images being made into `file`; null once it is made, and for a PDF. */
   building: Promise<void> | null;
+  /** How many of its images are in the PDF so far, while `building`. */
+  imagesAdded: number;
   el: HTMLElement;
   controller: AbortController;
   status: HTMLElement;
@@ -149,17 +157,16 @@ function addFiles(files: readonly File[]): void {
   absorb();
   const added: HTMLElement[] = [];
   let first: Job | null = null;
-  let unreadable = 0;
   // Each PDF is a card; the images among the files make one card together (ADR 50).
-  for (const [index, input] of groupInputs(files).entries()) {
+  const inputs = groupInputs(files);
+  for (const [index, input] of inputs.entries()) {
     const job =
       input.kind === 'images'
         ? createJob(input.files[0] as File, index, input.files)
         : createJob(input.file, index);
     added.push(job.el);
     if (input.kind === 'other') {
-      setState(job, 'error', 'Not a PDF or an image (JPG, PNG or WebP).');
-      unreadable++;
+      setState(job, 'error', rejectionText(input.file));
       continue;
     }
     if (input.kind === 'images') buildFromImages(job, input.files);
@@ -168,7 +175,7 @@ function addFiles(files: readonly File[]): void {
   }
   updateBatch();
   showArrivals(added);
-  announceAdded(files, unreadable);
+  announceAdded(files, inputs);
   // Show the pages of the first new file straight away, unless another file is being looked at or
   // converted (each open preview holds two copies of its file); the others open on request.
   if (first && !previewing && !checking && !running) void showPreview(first);
@@ -185,9 +192,16 @@ function buildFromImages(job: Job, images: readonly File[]): void {
     const files = [];
     for (const image of images)
       files.push({ name: image.name, bytes: new Uint8Array(await image.arrayBuffer()) });
-    const pdf = await core.imagesToPdf(files, { createCanvas, signal: job.controller.signal });
-    // Named as the first image: so are the downloads ("IMG_1-ocr.pdf") and, on this device, the
-    // progress saved for an unfinished job (ADR 47).
+    const pdf = await core.imagesToPdf(files, {
+      createCanvas,
+      signal: job.controller.signal,
+      onProgress: (done) => {
+        job.imagesAdded = done;
+        showBuilding(job);
+      },
+    });
+    // Named as the first image, as the downloads are ("IMG_1-ocr.pdf"). Progress saved for an
+    // unfinished job (ADR 47) is kept with the card's name ("IMG_1.jpg and 2 more images").
     job.file = new File([pdf as Uint8Array<ArrayBuffer>], job.file.name, { type: 'application/pdf' });
   })();
   job.building = building;
@@ -199,11 +213,21 @@ function buildFromImages(job: Job, images: readonly File[]): void {
       // Converting, or its pages are opening: those say what went wrong. Removed: nobody to tell.
       if (!ready.has(job) || previewing?.job === job) return;
       logError(error);
-      ready.delete(job);
-      updateBatch();
-      reshape(job, () => setState(job, 'error', userMessage(error, IMAGES_FAILED)));
+      failReady(job, userMessage(error, IMAGES_FAILED));
     },
   );
+}
+
+/**
+ * While a card's images are being made into its PDF and something waits for it (its pages opening,
+ * or its conversion), say how far that has got. A card that only sits ready says it is ready: what
+ * the visitor does next waits for the PDF.
+ */
+function showBuilding(job: Job): void {
+  const waiting = current === job || (previewing?.job === job && !previewing.opening);
+  if (!job.building || !waiting) return;
+  const image = Math.min(job.imagesAdded + 1, job.images);
+  job.status.textContent = `Making the PDF - image ${image.toLocaleString()} of ${job.images.toLocaleString()}`;
 }
 
 /** Play the drop zone's "took the files" press (restarting it if one is still playing). */
@@ -282,18 +306,20 @@ function scrollNearTop(el: HTMLElement): void {
 let announceTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Tell screen readers what a drop added: its cards arrive with their status already set, unannounced. */
-function announceAdded(files: readonly File[], unreadable: number): void {
+function announceAdded(files: readonly File[], inputs: readonly Input<File>[]): void {
   const [only] = files;
   const count = files.length;
-  const added = count === 1 && only ? `Added ${only.name}.` : `Added ${plural(count, 'file')}.`;
-  const rejected =
-    unreadable === 0
-      ? ''
-      : count === 1
-        ? ' It is not a PDF or an image.'
-        : unreadable === 1
-          ? ' 1 is not a PDF or an image.'
-          : ` ${unreadable} are not PDFs or images.`;
+  let added = count === 1 && only ? `Added ${only.name}.` : `Added ${plural(count, 'file')}.`;
+  const images = inputs.find((input) => input.kind === 'images');
+  if (images && images.files.length > 1)
+    added += ` ${images.files.length.toLocaleString()} images make one PDF.`;
+  const others = inputs.filter((input) => input.kind === 'other');
+  const [other] = others;
+  const rejected = !other
+    ? ''
+    : count === 1
+      ? ` ${rejectionText(other.file)}`
+      : ` ${others.length.toLocaleString()} can't be read.`;
   // Emptied first and filled a moment later, so the same words twice in a row are read out again.
   addedNote.textContent = '';
   clearTimeout(announceTimer);
@@ -319,7 +345,11 @@ function createJob(file: File, batchIndex: number, images: readonly File[] = [])
 
   const job: Job = {
     file,
+    name: label,
+    size,
+    images: images.length,
     building: null,
+    imagesAdded: 0,
     el,
     controller: new AbortController(),
     status: q('.job-status'),
@@ -422,7 +452,13 @@ let released: Promise<unknown> = Promise.resolve();
 
 function showReady(job: Job): void {
   const pages = job.pageCount;
-  job.status.textContent = pages === null ? 'Ready' : `Ready - ${plural(pages, 'page')}`;
+  // Images made into one PDF say so here too: on a phone the card's name is cut before "and 2 more".
+  job.status.textContent =
+    job.images > 1
+      ? `Ready - one PDF of ${job.images.toLocaleString()} images`
+      : pages === null
+        ? 'Ready'
+        : `Ready - ${plural(pages, 'page')}`;
   job.convertButton.textContent =
     pages === null
       ? 'Convert'
@@ -454,6 +490,7 @@ async function showPreview(job: Job): Promise<void> {
   if (document.activeElement === job.previewButton) job.convertButton.focus({ preventScroll: true });
   job.previewButton.hidden = true;
   job.status.textContent = 'Opening PDF';
+  showBuilding(job); // or, while its images are still being made into one PDF, how far that is
   let preview: PdfPreview;
   let views: typeof import('./review');
   let core: Core;
@@ -461,7 +498,10 @@ async function showPreview(job: Job): Promise<void> {
     let review: typeof views;
     [core, review] = await Promise.all([import('@clearscan/core'), import('./review')]);
     views = review;
-    await job.building; // images still being made into one PDF
+    if (job.building) {
+      await job.building;
+      if (previewing === current) job.status.textContent = 'Opening PDF';
+    }
     const bytes = new Uint8Array(await job.file.arrayBuffer());
     if (previewing !== current) return; // closed before it started opening
     current.opening = core.openPreview(bytes, { assets, createCanvas, signal: current.abort.signal });
@@ -477,17 +517,7 @@ async function showPreview(job: Job): Promise<void> {
       return;
     }
     previewing = null;
-    ready.delete(job);
-    updateBatch();
-    const hadFocus = job.el.contains(document.activeElement);
-    reshape(job, () => {
-      setState(job, 'error', error.message);
-      // Its buttons are gone: keep keyboard focus on the card.
-      if (hadFocus) {
-        job.el.tabIndex = -1;
-        job.el.focus({ preventScroll: true });
-      }
-    });
+    failReady(job, error.message);
     return;
   }
   if (previewing !== current) return; // closed while opening; closePreview closes it
@@ -513,6 +543,21 @@ async function showPreview(job: Job): Promise<void> {
     job.actions.before(review.element);
     showReady(job);
   }).then(() => settleArrival(job.el));
+}
+
+/** A ready card's file can't be used after all: it leaves the ready files and says why. */
+function failReady(job: Job, message: string): void {
+  ready.delete(job);
+  updateBatch();
+  const hadFocus = job.el.contains(document.activeElement);
+  reshape(job, () => {
+    setState(job, 'error', message);
+    // Its buttons are gone: keep keyboard focus on the card.
+    if (hadFocus) {
+      job.el.tabIndex = -1;
+      job.el.focus({ preventScroll: true });
+    }
+  });
 }
 
 function closePreview(): void {
@@ -689,6 +734,14 @@ cancelAllButton.addEventListener('click', cancelAll);
 
 const stem = (file: File) => stemOf(file.name);
 
+/** How to pick up saved progress: the same file again, or the same images together (ADR 50). */
+const addAgain = (job: Job) =>
+  job.images > 1
+    ? 'add the same images together again'
+    : job.images
+      ? 'add the same image again'
+      : 'drop the same file again';
+
 // --- Converting --------------------------------------------------------------------------------
 
 async function runQueue(): Promise<void> {
@@ -836,7 +889,7 @@ async function runJob(job: Job): Promise<Outcome> {
           fresh === 0 && restored
             ? `Resuming - ${plural(restored, 'page')} of ${total.toLocaleString()} already done`
             : `Page ${done.toLocaleString()} of ${total.toLocaleString()}${eta}`;
-        showDetail(job, 'Progress is saved: if this tab closes, drop the same file again to continue.');
+        showDetail(job, `Progress is saved: if this tab closes, ${addAgain(job)} to continue.`);
         setProgress(job, total ? done / total : null);
         return;
       }
@@ -866,7 +919,7 @@ async function runJob(job: Job): Promise<Outcome> {
     // The summary is extra: if its code can't load (offline, a site update), the files still arrive.
     const views = import('./summary').catch(() => null);
     if (job.building) {
-      job.status.textContent = 'Making the PDF';
+      showBuilding(job);
       await job.building;
     }
     const bytes = new Uint8Array(await job.file.arrayBuffer());
@@ -878,7 +931,7 @@ async function runJob(job: Job): Promise<Outcome> {
       signal: job.controller.signal,
       languages,
       forceOcr: forceOcr.checked,
-      fileName: job.file.name, // kept with the saved pages, on this device only (ADR 47)
+      fileName: job.name, // kept with the saved pages, on this device only (ADR 47)
     });
     const finishedAt = performance.now();
     const elapsedMs = finishedAt - startedAt;
@@ -889,12 +942,12 @@ async function runJob(job: Job): Promise<Outcome> {
       if (!summaryModule) throw new Error('Summary unavailable');
       const { checkPlan, renderSummary, summarize } = summaryModule;
       const summary = summarize(result, {
-        inputBytes: job.file.size,
+        inputBytes: job.size, // what was added: for images, them, not the PDF made of them
         elapsedMs,
         workMs: finishedAt - (workStartedAt || startedAt),
         languages: languages.map(languageName),
       });
-      return { summary, view: renderSummary(summary, job.file.name), plan: checkPlan(summary) };
+      return { summary, view: renderSummary(summary, job.name), plan: checkPlan(summary) };
     };
     // Once the visitor has the file its saved pages go, and so does its row in the unfinished list.
     // Its key stays among `finishedKeys` until the pages are gone, so no read in between lists it.
@@ -915,7 +968,7 @@ async function runJob(job: Job): Promise<Outcome> {
         setState(job, 'cancelled', 'Cancelled');
         // Pages read so far stay saved, so the same file picks up where it stopped. (After a failure
         // there is no such hint: the same file fails the same way.)
-        if (pagesDone) showDetail(job, 'Progress is saved: drop the same file again to continue.');
+        if (pagesDone) showDetail(job, `Progress is saved: ${addAgain(job)} to continue.`);
       });
     } else {
       logError(error);
@@ -1376,7 +1429,7 @@ async function refreshUnfinished(): Promise<void> {
  * button); a file that is converting now waits, as its saved pages are about to change.
  */
 function renderUnfinished(): void {
-  const converting = current?.file.name;
+  const converting = current?.name; // the name its pages are saved with (runJob's fileName)
   const shown = unfinished.filter(
     ({ key, name }) => !finishedKeys.has(key) && !(name && name === converting),
   );

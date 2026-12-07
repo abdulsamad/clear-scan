@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupInputs, imagesLabel, inputKind, stemOf } from '../src/inputs';
+import { groupInputs, imagesLabel, inputKind, rejectionText, stemOf } from '../src/inputs';
 
 const file = (name: string, type = '') => ({ name, type });
 
@@ -68,5 +68,15 @@ describe('imagesLabel and stemOf', () => {
     expect(stemOf('IMG_1.jpeg')).toBe('IMG_1');
     expect(stemOf('photo.webp')).toBe('photo');
     expect(stemOf('notes.txt')).toBe('notes.txt');
+  });
+});
+
+describe('rejectionText', () => {
+  it('tells an image of another kind from a file that is no image, with what to do', () => {
+    const otherImage = 'Only JPG, PNG and WebP images can be read. Save this one as JPG or PNG and add that.';
+    expect(rejectionText(file('IMG_1.heic', 'image/heic'))).toBe(otherImage);
+    expect(rejectionText(file('IMG_1.HEIC'))).toBe(otherImage); // some systems give no type
+    expect(rejectionText(file('scan.tif'))).toBe(otherImage);
+    expect(rejectionText(file('notes.txt', 'text/plain'))).toBe('Not a PDF or an image (JPG, PNG or WebP).');
   });
 });

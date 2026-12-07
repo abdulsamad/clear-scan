@@ -80,7 +80,9 @@ test('rejects files that are neither PDFs nor images', async ({ page }) => {
     buffer: Buffer.from('hello'),
   });
   await expect(page.locator('.job.error')).toContainText('Not a PDF or an image (JPG, PNG or WebP).');
-  await expect(page.locator('#added-note')).toHaveText('Added notes.txt. It is not a PDF or an image.');
+  await expect(page.locator('#added-note')).toHaveText(
+    'Added notes.txt. Not a PDF or an image (JPG, PNG or WebP).',
+  );
 });
 
 test('replaces the bad text layer with fresh OCR, including rotated pages', async ({ page }) => {

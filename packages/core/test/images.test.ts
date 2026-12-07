@@ -338,6 +338,31 @@ describe('imagesToPdf', () => {
     expect(decodePDFRawStream(image).decode()).toEqual(decoded.rgb);
   });
 
+  it('decodes a PNG with transparency with the browser, keeping its resolution', async () => {
+    // Grey with alpha, one row of two pixels (after its filter byte), at 200 dpi.
+    const perMetre = u32(Math.round(200 / 0.0254));
+    const bytes = Uint8Array.from([
+      0x89,
+      ...text('PNG\r\n\x1a\n'),
+      ...chunk('IHDR', [...u32(2), ...u32(1), 8, 4, 0, 0, 0]),
+      ...chunk('pHYs', [...perMetre, ...perMetre, 1]),
+      ...chunk('IDAT', [...deflateSync(Uint8Array.from([0, 128, 255, 128, 0]))]),
+      ...chunk('IEND', []),
+    ]);
+    const decoded = { width: 2, height: 1, rgb: Uint8Array.from([128, 128, 128, 255, 255, 255]) };
+    const seen: Uint8Array[] = [];
+    const pdf = await imagesToPdf([{ name: 'scan.png', bytes }], {
+      decode: async (input) => {
+        seen.push(input);
+        return decoded;
+      },
+    });
+    expect(seen).toEqual([bytes]);
+    const [page] = (await PDFDocument.load(pdf)).getPages();
+    expect(size(page!)).toEqual([0.72, 0.36]);
+    expect(decodePDFRawStream(drawing(page!).image).decode()).toEqual(decoded.rgb);
+  });
+
   it('makes the same bytes from the same images, so a job can resume', async () => {
     const images = [
       { name: 'a.jpg', bytes: jpeg(300, 600, exif(3)) },

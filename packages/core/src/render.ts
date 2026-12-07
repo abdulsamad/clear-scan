@@ -173,12 +173,19 @@ export async function renderPreview(
 const BAND_ROWS = 256;
 
 async function toPPM(canvas: HTMLCanvasElement): Promise<ArrayBuffer> {
+  const { out, offset } = ppm(canvas.width, canvas.height);
+  await readRgb(canvas, out, offset);
+  return out.buffer;
+}
+
+/**
+ * A canvas's pixels as RGB triples, written into `out` from `offset`. In bands rather than one
+ * getImageData of the whole canvas (~100 ms at 300 dpi), yielding between them; the bytes are the same.
+ */
+export async function readRgb(canvas: HTMLCanvasElement, out: Uint8Array, offset = 0): Promise<void> {
   const { width, height } = canvas;
   const context = canvas.getContext('2d');
   if (!context) throw new Error('2D canvas is not available');
-  const { out, offset } = ppm(width, height);
-  // In bands rather than one getImageData of the whole page (~100 ms at 300 dpi), yielding between
-  // them. The bytes are identical either way.
   for (let y = 0, d = offset; y < height; y += BAND_ROWS) {
     const rgba = context.getImageData(0, y, width, Math.min(BAND_ROWS, height - y)).data;
     for (let s = 0; s < rgba.length; s += 4, d += 3) {
@@ -188,7 +195,6 @@ async function toPPM(canvas: HTMLCanvasElement): Promise<ArrayBuffer> {
     }
     await yieldToMain();
   }
-  return out.buffer;
 }
 
 /** The pixels of an image made by `renderPage`, to measure it (ADR 16); null for other bytes. */

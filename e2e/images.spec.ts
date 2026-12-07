@@ -57,7 +57,8 @@ test('images added together become one searchable PDF, in name order and the rig
   const card = page.locator('.job');
   await expect(card).toHaveCount(1);
   await expect(card.locator('.job-name')).toHaveText('page-1.webp and 2 more images');
-  await expect(page.locator('#added-note')).toHaveText('Added 3 files.');
+  await expect(page.locator('#added-note')).toHaveText('Added 3 files. 3 images make one PDF.');
+  await expect(card.locator('.job-status')).toHaveText('Ready - one PDF of 3 images', { timeout: 30_000 });
   await expect(card.locator('.convert')).toHaveText('Convert all 3 pages');
 
   await convert(page);
@@ -104,7 +105,11 @@ test('says which files are neither PDFs nor images', async ({ page }) => {
   ]);
   await expect(page.locator('.job.error')).toHaveCount(2);
   await expect(page.locator('.job.error').first()).toContainText('Not a PDF or an image (JPG, PNG or WebP).');
-  await expect(page.locator('#added-note')).toHaveText('Added 2 files. 2 are not PDFs or images.');
+  // An image all the same: it says which images are read, and what to do with this one.
+  await expect(page.locator('.job.error').nth(1)).toContainText(
+    'Only JPG, PNG and WebP images can be read. Save this one as JPG or PNG and add that.',
+  );
+  await expect(page.locator('#added-note')).toHaveText("Added 2 files. 2 can't be read.");
 });
 
 test('an image that cannot be read says so on its card', async ({ page }) => {

@@ -20,6 +20,16 @@ export function inputKind(file: { name: string; type: string }): InputKind | nul
   return null;
 }
 
+/** Images of kinds that aren't read (ADR 50), such as iPhone photos (HEIC) and scanners' TIFFs. */
+const OTHER_IMAGE = /\.(heic|heif|tiff?|avif|gif|bmp)$/i;
+
+/** What the card of a file that is neither a PDF nor a readable image says, with what to do instead. */
+export function rejectionText(file: { name: string; type: string }): string {
+  return file.type.startsWith('image/') || OTHER_IMAGE.test(file.name)
+    ? 'Only JPG, PNG and WebP images can be read. Save this one as JPG or PNG and add that.'
+    : 'Not a PDF or an image (JPG, PNG or WebP).';
+}
+
 /** What one card is made of: a PDF, images that become one PDF, or a file neither can be. */
 export type Input<F> = { kind: 'pdf'; file: F } | { kind: 'images'; files: F[] } | { kind: 'other'; file: F };
 
