@@ -1,0 +1,60 @@
+// What a drop or a pick is made into (ADR 50): each PDF is a file of its own, and the images that
+// arrive together become one PDF, a page each in the order of their names. Pure, so it is tested
+// apart from the page.
+
+/** What the app reads. Image kinds are the ones every supported browser decodes. */
+export type InputKind = 'pdf' | 'image';
+
+const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const IMAGE_EXTENSION = /\.(jpe?g|png|webp)$/i;
+
+/**
+ * A PDF, an image, or neither (null), by the type the browser reports or else the name. The type comes
+ * first: a PDF made from images keeps the first image's name (main.ts, `buildFromImages`).
+ */
+export function inputKind(file: { name: string; type: string }): InputKind | null {
+  if (file.type === 'application/pdf') return 'pdf';
+  if (IMAGE_TYPES.has(file.type)) return 'image';
+  if (/\.pdf$/i.test(file.name)) return 'pdf';
+  if (IMAGE_EXTENSION.test(file.name)) return 'image';
+  return null;
+}
+
+/** What one card is made of: a PDF, images that become one PDF, or a file neither can be. */
+export type Input<F> = { kind: 'pdf'; file: F } | { kind: 'images'; files: F[] } | { kind: 'other'; file: F };
+
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+/**
+ * The cards a drop makes, in the order its files came. Its images make one card, where the first of
+ * them came, sorted by name as a file manager sorts them ("IMG_2" before "IMG_10"); files with the
+ * same name keep the order they came in. Drop order alone can't be relied on: browsers hand a drop's
+ * files over in whatever order the system lists them.
+ */
+export function groupInputs<F extends { name: string; type: string }>(files: readonly F[]): Input<F>[] {
+  const inputs: Input<F>[] = [];
+  let images: F[] | null = null;
+  for (const file of files) {
+    const kind = inputKind(file);
+    if (kind === 'pdf') inputs.push({ kind, file });
+    else if (kind === null) inputs.push({ kind: 'other', file });
+    else if (images) images.push(file);
+    else {
+      images = [file];
+      inputs.push({ kind: 'images', files: images });
+    }
+  }
+  images?.sort((a, b) => byName.compare(a.name, b.name)); // stable: same names keep their order
+  return inputs;
+}
+
+/** A card's name for images made into one PDF: the first image's name, and how many more there are. */
+export function imagesLabel(images: readonly { name: string }[]): string {
+  const [first] = images;
+  const more = images.length - 1;
+  if (!first) return '';
+  return more ? `${first.name} and ${more.toLocaleString()} more image${more === 1 ? '' : 's'}` : first.name;
+}
+
+/** A file's name without its extension, for what is made from it ("scan.pdf", "IMG_1.jpg" -> "scan", "IMG_1"). */
+export const stemOf = (name: string): string => name.replace(/\.(pdf|jpe?g|png|webp)$/i, '');

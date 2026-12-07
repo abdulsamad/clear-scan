@@ -1,6 +1,7 @@
 export { type ByteProgress } from './download';
 export { defaultWorkerCount, type TesseractAssets } from './engine/tesseract';
 export { type Box, layerPlacement, type Placement } from './graft';
+export { type ImageFile, imagesToPdf } from './images';
 export { BUNDLED_LANGUAGES, DEFAULT_LANGUAGES, LANGUAGES } from './langs/catalog';
 export { allLanguages, type LanguageInfo, languageInfo, MODEL_CDN_URL } from './langs/models';
 export { OcrError } from './open';

@@ -10,6 +10,10 @@
 export const CONVERT_FAILED =
   'Something went wrong while converting this file. Try again. If it keeps failing, open it in a PDF reader, save a new copy from there and try that.';
 
+/** Shown when images can't be made into a PDF for a reason core did not describe (ADR 50). */
+export const IMAGES_FAILED =
+  "Couldn't make a PDF of these images. Try again. If it keeps failing, save them as JPG or PNG and add those.";
+
 /** Shown when trying a few pages fails for a reason core did not describe. */
 export const SAMPLE_FAILED = "Couldn't try these pages. Pick others to try, or convert the whole file.";
 

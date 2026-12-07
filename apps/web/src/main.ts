@@ -6,8 +6,9 @@ import type { OcrProgress, OcrResult, PdfPreview } from '@clearscan/core';
 import type { UnfinishedJob } from '@clearscan/core/resume';
 import { assets, createCanvas } from './assets';
 import { downloadLink, outputName, saveBlob } from './download';
-import { CONVERT_FAILED, isOcrError, logError, logPageFailures, userMessage } from './errors';
+import { CONVERT_FAILED, IMAGES_FAILED, isOcrError, logError, logPageFailures, userMessage } from './errors';
 import { formatDuration, formatSize, pageList, pageListParts, plural } from './format';
+import { groupInputs, imagesLabel, stemOf } from './inputs';
 import { initLanguagePicker, languageName, openLanguagePicker, selectedLanguages } from './languages';
 // Loaded with the pipeline once a file arrives, so the page itself stays small.
 import type { Compare } from './compare';
@@ -32,7 +33,10 @@ interface Outputs {
 }
 
 interface Job {
+  /** The PDF: as added, or made from images (ADR 50), until then the first image (for its name). */
   file: File;
+  /** Images being made into `file`; null once it is made, and for a PDF. */
+  building: Promise<void> | null;
   el: HTMLElement;
   controller: AbortController;
   status: HTMLElement;
@@ -121,7 +125,7 @@ dropZone.addEventListener('animationend', (event) => {
 window.addEventListener('dragover', (event) => event.preventDefault());
 window.addEventListener('drop', (event) => event.preventDefault());
 
-// PDFs opened from the file manager ("Open with" ClearScan, once installed as an app; ADR 46) arrive
+// PDFs and images opened from the file manager ("Open with" ClearScan, once installed; ADR 46, 50) arrive
 // through launchQueue, which TypeScript's DOM types don't know yet, and are added as a drop is. The
 // manifest's launch_handler hands them to a window that is already open, mid-conversion or not.
 interface LaunchParams {
@@ -145,24 +149,61 @@ function addFiles(files: readonly File[]): void {
   absorb();
   const added: HTMLElement[] = [];
   let first: Job | null = null;
-  let notPdf = 0;
-  for (const [index, file] of [...files].entries()) {
-    const job = createJob(file, index);
+  let unreadable = 0;
+  // Each PDF is a card; the images among the files make one card together (ADR 50).
+  for (const [index, input] of groupInputs(files).entries()) {
+    const job =
+      input.kind === 'images'
+        ? createJob(input.files[0] as File, index, input.files)
+        : createJob(input.file, index);
     added.push(job.el);
-    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
-      setState(job, 'error', 'Not a PDF file.');
-      notPdf++;
+    if (input.kind === 'other') {
+      setState(job, 'error', 'Not a PDF or an image (JPG, PNG or WebP).');
+      unreadable++;
       continue;
     }
+    if (input.kind === 'images') buildFromImages(job, input.files);
     ready.add(job);
     first ??= job;
   }
   updateBatch();
   showArrivals(added);
-  announceAdded(files, notPdf);
+  announceAdded(files, unreadable);
   // Show the pages of the first new file straight away, unless another file is being looked at or
   // converted (each open preview holds two copies of its file); the others open on request.
   if (first && !previewing && !checking && !running) void showPreview(first);
+}
+
+/**
+ * Make one PDF of a card's images (ADR 50), in the background from the moment they are added, so it is
+ * usually there by the time the visitor looks at the pages or converts (which wait for it). The pages
+ * are the images' own pixels, the right way up.
+ */
+function buildFromImages(job: Job, images: readonly File[]): void {
+  const building = (async () => {
+    const core = await import('@clearscan/core');
+    const files = [];
+    for (const image of images)
+      files.push({ name: image.name, bytes: new Uint8Array(await image.arrayBuffer()) });
+    const pdf = await core.imagesToPdf(files, { createCanvas, signal: job.controller.signal });
+    // Named as the first image: so are the downloads ("IMG_1-ocr.pdf") and, on this device, the
+    // progress saved for an unfinished job (ADR 47).
+    job.file = new File([pdf as Uint8Array<ArrayBuffer>], job.file.name, { type: 'application/pdf' });
+  })();
+  job.building = building;
+  building.then(
+    () => {
+      if (job.building === building) job.building = null;
+    },
+    (error: unknown) => {
+      // Converting, or its pages are opening: those say what went wrong. Removed: nobody to tell.
+      if (!ready.has(job) || previewing?.job === job) return;
+      logError(error);
+      ready.delete(job);
+      updateBatch();
+      reshape(job, () => setState(job, 'error', userMessage(error, IMAGES_FAILED)));
+    },
+  );
 }
 
 /** Play the drop zone's "took the files" press (restarting it if one is still playing). */
@@ -196,7 +237,7 @@ function showArrivals(cards: HTMLElement[]): void {
   const half = innerHeight / 2;
   const top = first.getBoundingClientRect().top;
   if (top < 0 || top > half) {
-    // (Below the first card when that one is not a PDF and the waiting files come after it.)
+    // (Below the first card when that one can't be read and the waiting files come after it.)
     const above = batchBar.hidden ? -1 : top - batchBar.getBoundingClientRect().top;
     arrival = { card: first, target: above >= 0 && above <= half ? batchBar : first };
     scrollNearTop(arrival.target);
@@ -241,18 +282,18 @@ function scrollNearTop(el: HTMLElement): void {
 let announceTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Tell screen readers what a drop added: its cards arrive with their status already set, unannounced. */
-function announceAdded(files: readonly File[], notPdf: number): void {
+function announceAdded(files: readonly File[], unreadable: number): void {
   const [only] = files;
   const count = files.length;
   const added = count === 1 && only ? `Added ${only.name}.` : `Added ${plural(count, 'file')}.`;
   const rejected =
-    notPdf === 0
+    unreadable === 0
       ? ''
       : count === 1
-        ? ' It is not a PDF file.'
-        : notPdf === 1
-          ? ' 1 is not a PDF file.'
-          : ` ${notPdf} are not PDF files.`;
+        ? ' It is not a PDF or an image.'
+        : unreadable === 1
+          ? ' 1 is not a PDF or an image.'
+          : ` ${unreadable} are not PDFs or images.`;
   // Emptied first and filled a moment later, so the same words twice in a row are read out again.
   addedNote.textContent = '';
   clearTimeout(announceTimer);
@@ -264,17 +305,21 @@ function announceAdded(files: readonly File[], notPdf: number): void {
 /** Cards from one drop cascade in; past this many the rest arrive together. */
 const MAX_STAGGER = 6;
 
-function createJob(file: File, batchIndex: number): Job {
+/** A card for `file`, or for `images` made into one PDF (`file` is the first of them until it is made). */
+function createJob(file: File, batchIndex: number, images: readonly File[] = []): Job {
   const el = jobTemplate.content.firstElementChild?.cloneNode(true) as HTMLElement;
   el.style.setProperty('--i', String(Math.min(batchIndex, MAX_STAGGER)));
   const q = <T extends Element>(selector: string) => el.querySelector(selector) as T;
+  const label = images.length ? imagesLabel(images) : file.name;
   const name = q<HTMLElement>('.job-name');
-  name.textContent = file.name;
-  name.title = file.name;
-  q<HTMLElement>('.job-meta').textContent = formatSize(file.size);
+  name.textContent = label;
+  name.title = images.length > 1 ? images.map((image) => image.name).join('\n') : label;
+  const size = images.length ? images.reduce((sum, image) => sum + image.size, 0) : file.size;
+  q<HTMLElement>('.job-meta').textContent = formatSize(size);
 
   const job: Job = {
     file,
+    building: null,
     el,
     controller: new AbortController(),
     status: q('.job-status'),
@@ -284,10 +329,10 @@ function createJob(file: File, batchIndex: number): Job {
     cancelButton: q('.cancel'),
     convertButton: q('.convert'),
     previewButton: q('.preview'),
-    pageCount: null,
+    pageCount: images.length || null, // a page per image
     outputs: null,
   };
-  job.bar.setAttribute('aria-label', `Progress for ${file.name}`);
+  job.bar.setAttribute('aria-label', `Progress for ${label}`);
   job.bar.value = 0;
   el.classList.add('ready');
   job.cancelButton.textContent = 'Remove';
@@ -416,6 +461,7 @@ async function showPreview(job: Job): Promise<void> {
     let review: typeof views;
     [core, review] = await Promise.all([import('@clearscan/core'), import('./review')]);
     views = review;
+    await job.building; // images still being made into one PDF
     const bytes = new Uint8Array(await job.file.arrayBuffer());
     if (previewing !== current) return; // closed before it started opening
     current.opening = core.openPreview(bytes, { assets, createCanvas, signal: current.abort.signal });
@@ -560,7 +606,10 @@ function removeJob(job: Job): void {
  * queued one before it starts. (A running file's card turns "Cancelled" when its job has stopped.)
  */
 function cancelJob(job: Job): void {
-  if (ready.has(job)) return removeJob(job);
+  if (ready.has(job)) {
+    job.controller.abort(); // stops making its PDF, if its images are still being made into one
+    return removeJob(job);
+  }
   job.controller.abort();
   const queued = queue.indexOf(job);
   if (queued >= 0) {
@@ -638,7 +687,7 @@ function cancelAll(): void {
 }
 cancelAllButton.addEventListener('click', cancelAll);
 
-const stem = (file: File) => file.name.replace(/\.pdf$/i, '');
+const stem = (file: File) => stemOf(file.name);
 
 // --- Converting --------------------------------------------------------------------------------
 
@@ -816,6 +865,10 @@ async function runJob(job: Job): Promise<Outcome> {
     const { ocrPdf, forgetJob } = await import('@clearscan/core');
     // The summary is extra: if its code can't load (offline, a site update), the files still arrive.
     const views = import('./summary').catch(() => null);
+    if (job.building) {
+      job.status.textContent = 'Making the PDF';
+      await job.building;
+    }
     const bytes = new Uint8Array(await job.file.arrayBuffer());
     await released; // a preview closed just now may still be letting go of its copies of a file
     const result = await ocrPdf(bytes, {

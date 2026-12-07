@@ -86,12 +86,18 @@
       <h1>%BRAND_TAGLINE%<br /><span>Copy, paste, done.</span></h1>
       <p class="lede">
         Drop in a scanned PDF and get the same PDF back with a fresh, accurate text layer. The pages look
-        exactly the same.
+        exactly the same. Photos and scans saved as images become a searchable PDF too.
       </p>
 
       <section class="panel glass" aria-label="Upload">
         <label class="drop" id="drop">
-          <input type="file" id="file" accept="application/pdf,.pdf" multiple aria-describedby="drop-sub" />
+          <input
+            type="file"
+            id="file"
+            accept="application/pdf,.pdf,image/jpeg,.jpg,.jpeg,image/png,.png,image/webp,.webp"
+            multiple
+            aria-describedby="drop-sub"
+          />
           <span class="drop-icon" aria-hidden="true">
             <svg
               aria-hidden="true"
@@ -108,8 +114,10 @@
               <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
             </svg>
           </span>
-          <strong>Drop PDFs here</strong>
-          <span class="sub" id="drop-sub">or click to choose - several at once is fine</span>
+          <strong>Drop PDFs or images here</strong>
+          <span class="sub" id="drop-sub"
+            >or click to choose - several at once is fine, and images together make one PDF</span
+          >
         </label>
         <div class="langs">
           <span class="langs-label">Language</span>
@@ -278,6 +286,15 @@
           <p>
             A scan's old hidden text layer, often poor OCR, is replaced with a fresh one. Pages with real text
             are kept exactly as they are, unless you tick "Re-read pages that already have real text".
+          </p>
+        </details>
+        <details class="glass">
+          <summary>Can it read photos and images?</summary>
+          <p>
+            Yes: JPG, PNG and WebP. Images added together become one searchable PDF, a page each in the order
+            of their names, so phone photos of a document come out as one file. Each page keeps the image's
+            own pixels, turned the right way up. HEIC and TIFF images aren't supported: save them as JPG or
+            PNG first.
           </p>
         </details>
         <details class="glass">

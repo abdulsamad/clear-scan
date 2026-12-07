@@ -72,15 +72,15 @@ test('icons, web manifest and social image are linked and served', async ({ page
   }
 });
 
-test('rejects files that are not PDFs', async ({ page }) => {
+test('rejects files that are neither PDFs nor images', async ({ page }) => {
   await page.goto('/');
   await page.setInputFiles('#file', {
     name: 'notes.txt',
     mimeType: 'text/plain',
     buffer: Buffer.from('hello'),
   });
-  await expect(page.locator('.job.error')).toContainText('Not a PDF file.');
-  await expect(page.locator('#added-note')).toHaveText('Added notes.txt. It is not a PDF file.');
+  await expect(page.locator('.job.error')).toContainText('Not a PDF or an image (JPG, PNG or WebP).');
+  await expect(page.locator('#added-note')).toHaveText('Added notes.txt. It is not a PDF or an image.');
 });
 
 test('replaces the bad text layer with fresh OCR, including rotated pages', async ({ page }) => {

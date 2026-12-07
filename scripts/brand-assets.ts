@@ -194,8 +194,19 @@ write(
       display: 'standalone',
       theme_color: THEME,
       background_color: BACKGROUND,
-      // "Open with" for PDFs once installed (ADR 46); focus-existing hands the files to an open window.
-      file_handlers: [{ action: '/', accept: { 'application/pdf': ['.pdf'] } }],
+      // "Open with" for PDFs and images once installed (ADR 46, 50); focus-existing hands the files to an
+      // open window.
+      file_handlers: [
+        {
+          action: '/',
+          accept: {
+            'application/pdf': ['.pdf'],
+            'image/jpeg': ['.jpg', '.jpeg'],
+            'image/png': ['.png'],
+            'image/webp': ['.webp'],
+          },
+        },
+      ],
       launch_handler: { client_mode: 'focus-existing' },
       icons: [
         { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
