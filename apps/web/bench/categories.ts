@@ -22,6 +22,8 @@ export interface Category {
   language: string;
   /** Page count, if different from PAGES_PER_CATEGORY. */
   pages?: number;
+  /** Written without spaces between words (Chinese): there is no word error rate to measure. */
+  unspaced?: true;
 }
 
 export const CORPUS_VERSION = 1;
@@ -103,5 +105,44 @@ export const CATEGORIES: Category[] = [
     dpi: 200,
     language: 'por',
     pages: 12,
+  },
+  // Added in corpus v1.2 (additive, as v1.1). Each script is set at a usual body size for its print
+  // (ADR 51): Devanagari 12 pt, Arabic Naskh and Urdu Nastaliq 14 pt, Chinese 10.5 pt (wuhao).
+  {
+    ...base,
+    id: 'hindi',
+    description: 'Hindi text (Premchand), 200 dpi scan',
+    dpi: 200,
+    fontPt: 12,
+    language: 'hin',
+    pages: 12,
+  },
+  {
+    ...base,
+    id: 'urdu',
+    description: 'Urdu text in Nastaliq (Nazir Ahmad), 200 dpi scan',
+    dpi: 200,
+    fontPt: 14,
+    language: 'urd',
+    pages: 12,
+  },
+  {
+    ...base,
+    id: 'arabic',
+    description: 'Arabic text (al-Manfaluti), 200 dpi scan',
+    dpi: 200,
+    fontPt: 14,
+    language: 'ara',
+    pages: 12,
+  },
+  {
+    ...base,
+    id: 'chinese',
+    description: 'Simplified Chinese text (Lu Xun), 200 dpi scan',
+    dpi: 200,
+    fontPt: 10.5,
+    language: 'chi_sim',
+    pages: 12,
+    unspaced: true,
   },
 ];

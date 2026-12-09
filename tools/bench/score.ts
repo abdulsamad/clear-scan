@@ -6,7 +6,10 @@
 //   2. Curly quotes -> straight; all dash variants -> "-"; ellipsis -> "..."
 //   3. A hyphen at a line end followed by a lowercase letter is joined ("exam-\nple" -> "example")
 //   4. Whitespace before . , ; : ? ! removed (old typesetting spaced these: "it ?")
-//   5. All whitespace collapsed to single spaces; trimmed. Case is kept.
+//   5. Arabic-script vowel marks (harakat, tanwin, shadda, sukun, superscript alef) and the tatweel
+//      removed: writing leaves them out at will, and nobody types them to search
+//   6. Whitespace next to a Chinese or Japanese character removed: those scripts don't space words
+//   7. All whitespace collapsed to single spaces; trimmed. Case is kept.
 
 const PUNCTUATION: [RegExp, string][] = [
   [/[‘’‚‛′]/g, "'"],
@@ -15,12 +18,18 @@ const PUNCTUATION: [RegExp, string][] = [
   [/…/g, '...'],
   [/­/g, ''], // soft hyphen
 ];
+/** Fathatan to sukun, superscript alef, tatweel. Not hamza or madda above (U+0653-0655): letters need them. */
+const ARABIC_MARKS = /[\u064B-\u0652\u0670\u0640]/g;
+const CJK = String.raw`\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303F`;
+const CJK_SPACE = new RegExp(`(?<=[${CJK}])\\s+|\\s+(?=[${CJK}])`, 'gu');
 
 export function normalize(text: string): string {
   let t = text.normalize('NFKC');
   for (const [pattern, replacement] of PUNCTUATION) t = t.replace(pattern, replacement);
   t = t.replace(/(\p{Ll})-\s*\n\s*(\p{Ll})/gu, '$1$2');
   t = t.replace(/\s+([.,;:?!])/g, '$1');
+  t = t.replace(ARABIC_MARKS, '');
+  t = t.replace(CJK_SPACE, '');
   return t.replace(/\s+/g, ' ').trim();
 }
 
@@ -53,15 +62,16 @@ export interface PageScore {
   refWords: number;
 }
 
-export function scorePage(output: string, reference: string): PageScore {
+/** `words`: false for text written without spaces between words (Chinese), which has no word count. */
+export function scorePage(output: string, reference: string, words = true): PageScore {
   const out = normalize(output);
   const ref = normalize(reference);
-  const outWords = out ? out.split(' ') : [];
-  const refWords = ref ? ref.split(' ') : [];
+  const outWords = out && words ? out.split(' ') : [];
+  const refWords = ref && words ? ref.split(' ') : [];
   return {
     charErrors: editDistance(Array.from(out), Array.from(ref)),
     refChars: Array.from(ref).length,
-    wordErrors: editDistance(outWords, refWords),
+    wordErrors: words ? editDistance(outWords, refWords) : 0,
     refWords: refWords.length,
   };
 }
@@ -69,8 +79,8 @@ export function scorePage(output: string, reference: string): PageScore {
 export interface Rates {
   /** Character error rate, in percent. */
   cer: number;
-  /** Word error rate, in percent. */
-  wer: number;
+  /** Word error rate, in percent; null without words to count (Chinese). */
+  wer: number | null;
   pages: number;
 }
 
@@ -81,7 +91,7 @@ export function aggregate(scores: readonly PageScore[]): Rates {
   const refWords = sum('refWords');
   return {
     cer: refChars ? round((sum('charErrors') / refChars) * 100) : 0,
-    wer: refWords ? round((sum('wordErrors') / refWords) * 100) : 0,
+    wer: refWords ? round((sum('wordErrors') / refWords) * 100) : null,
     pages: scores.length,
   };
 }

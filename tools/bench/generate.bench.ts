@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import { CATEGORIES, PAGES_PER_CATEGORY, PR_PAGES_PER_CATEGORY } from '../../apps/web/bench/categories';
 import { corpusDir, corpusVersion, manifestPath, truthDir } from './paths';
@@ -22,12 +22,33 @@ test('generate corpus', async ({ page, browser }) => {
   mkdirSync(corpusDir, { recursive: true });
   mkdirSync(truthDir, { recursive: true });
   await page.goto('/bench/generate.html');
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send('DOM.enable');
+  await devtools.send('CSS.enable');
   const only = process.env.BENCH_ONLY?.split(',').filter(Boolean);
   const previous = existsSync(manifestPath)
     ? (JSON.parse(readFileSync(manifestPath, 'utf8')) as { categories: { id: string }[] }).categories
     : [];
   const generated: Record<string, unknown>[] = [];
   for (const category of CATEGORIES.filter((c) => !only || only.includes(c.id))) {
+    // Every character must be drawn in the bench's own fonts: one missing from a font would be drawn in
+    // a system font, and the corpus would depend on the machine that made it (ADR 51).
+    const ids = (await page.evaluate(
+      (id) => window.bench.textForFontCheck?.(id as never),
+      category.id,
+    )) as string[];
+    const { root } = await devtools.send('DOM.getDocument');
+    for (const id of ids) {
+      const { nodeId } = await devtools.send('DOM.querySelector', {
+        nodeId: root.nodeId,
+        selector: `#${id}`,
+      });
+      const { fonts } = await devtools.send('CSS.getPlatformFontsForNode', { nodeId });
+      const system = fonts
+        .filter((f) => !f.isCustomFont)
+        .map((f) => `${f.familyName} (${f.glyphCount} glyphs)`);
+      expect(system, `${category.id}: text in ${id} drawn with system fonts`).toEqual([]);
+    }
     const out = (await page.evaluate((id) => window.bench.generate?.(id as never), category.id)) as Generated;
     const pdf = Buffer.from(out.pdfBase64, 'base64');
     const file = `${category.id}.pdf`;
@@ -77,8 +98,8 @@ test('generate corpus', async ({ page, browser }) => {
         generatedWith: { browser: `chromium ${browser.version()}` },
         pagesPerCategory: PAGES_PER_CATEGORY,
         prPagesPerCategory: PR_PAGES_PER_CATEGORY,
-        textSources: 'tools/bench/text/paragraphs*.json (Project Gutenberg, public domain)',
-        fonts: 'tools/bench/fonts (Noto Serif / Noto Sans, SIL OFL 1.1)',
+        textSources: 'tools/bench/text/paragraphs*.json (Project Gutenberg and Wikisource, public domain)',
+        fonts: 'tools/bench/fonts (Noto fonts, SIL OFL 1.1)',
         categories,
       },
       null,

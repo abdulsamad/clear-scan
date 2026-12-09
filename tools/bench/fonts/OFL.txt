@@ -1,4 +1,9 @@
-Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic) - Noto Serif, Noto Sans
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari) - Noto Serif Devanagari, Noto Sans Devanagari
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/arabic) - Noto Naskh Arabic, Noto Sans Arabic
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/nastaliq) - Noto Nastaliq Urdu
+Copyright 2012 Google Inc. All Rights Reserved. - Noto Serif SC
+Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source' - Noto Sans SC
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
