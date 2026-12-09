@@ -93,7 +93,14 @@ export function startWorkers(
       // this, multi-column pages are read straight across columns.
       // Rows of mostly small specks are kept, not dropped as noise: Arabic letters' dots made whole
       // lines vanish, a different one with each slight change in the pixels (ADR 40).
-      await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM.AUTO, textord_noise_rejrows: '0' });
+      // Ink is told from paper by the paper around it (Sauvola), not by one grey for the whole page:
+      // on a photo of a page, or old paper, the paper in a shadow is darker than that grey, and the
+      // text there was lost with it (ADR 52).
+      await worker.setParameters({
+        tessedit_pageseg_mode: Tesseract.PSM.AUTO,
+        textord_noise_rejrows: '0',
+        thresholding_method: '2',
+      });
       return worker;
     }),
   );

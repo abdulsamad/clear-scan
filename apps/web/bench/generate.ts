@@ -228,7 +228,61 @@ function renderImage(category: Category, lines: Line[], family: string, random: 
     }
     octx.putImageData(image, 0, 0);
   }
+  if (category.photo) lightLikeAPhoto(out, random);
+  if (category.bitonal) blackAndWhite(out);
   return { canvas: out, skew };
+}
+
+/** Every pixel black or white, split at mid-grey, as a scanner's 1-bit mode does. */
+function blackAndWhite(canvas: HTMLCanvasElement) {
+  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+  const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const d = image.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const v = ((d[i] ?? 0) + 2 * (d[i + 1] ?? 0) + (d[i + 2] ?? 0)) / 4 < 128 ? 0 : 255;
+    d[i] = v;
+    d[i + 1] = v;
+    d[i + 2] = v;
+  }
+  ctx.putImageData(image, 0, 0);
+}
+
+/**
+ * Light a page as a phone photo of it is lit: brightness falling off across the page from a random
+ * side, a soft shadow (a hand, the phone) over one corner, warm indoor light, and sensor grain. The
+ * darkest paper ends up about a third as bright as the lightest, still easy for a person to read.
+ */
+function lightLikeAPhoto(canvas: HTMLCanvasElement, random: () => number) {
+  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+  const { width: w, height: h } = canvas;
+  const grey = (v: number) => `rgb(${v},${v},${v})`;
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  const angle = random() * 2 * Math.PI;
+  const [dx, dy] = [(Math.cos(angle) * w) / 2, (Math.sin(angle) * h) / 2];
+  const falloff = ctx.createLinearGradient(w / 2 - dx, h / 2 - dy, w / 2 + dx, h / 2 + dy);
+  falloff.addColorStop(0, grey(255));
+  falloff.addColorStop(1, grey(Math.round(150 + 40 * random())));
+  ctx.fillStyle = falloff;
+  ctx.fillRect(0, 0, w, h);
+  const [cx, cy] = [random() < 0.5 ? 0 : w, random() < 0.5 ? 0 : h];
+  const radius = (0.35 + 0.2 * random()) * Math.hypot(w, h);
+  const shadow = ctx.createRadialGradient(cx, cy, radius * 0.5, cx, cy, radius);
+  shadow.addColorStop(0, grey(Math.round(140 + 30 * random())));
+  shadow.addColorStop(1, grey(255));
+  ctx.fillStyle = shadow;
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = 'rgb(255,242,222)';
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+  const image = ctx.getImageData(0, 0, w, h);
+  for (let i = 0; i < image.data.length; i += 4) {
+    const grain = (random() + random() + random() - 1.5) * 16; // about normal, sd 8
+    image.data[i] = (image.data[i] ?? 0) + grain;
+    image.data[i + 1] = (image.data[i + 1] ?? 0) + grain;
+    image.data[i + 2] = (image.data[i + 2] ?? 0) + grain;
+  }
+  ctx.putImageData(image, 0, 0);
 }
 
 const encode = (canvas: HTMLCanvasElement, encoding: Category['encoding']) =>
