@@ -74,8 +74,12 @@ Full set on macOS, character error rate:
 
 All 431 pages: 1.15% (native 2.25%); the 383 pages before were 0.77%. Arabic reads better than the
 native tool, which keeps Tesseract's check that drops rows of small specks: ADR 40 found it drops lines
-of Arabic, though that it explains this whole gap is not measured. Chinese reads worse than the native
-tool, for a reason not yet known.
+of Arabic, though that it explains this whole gap is not measured.
+
+On Linux (CI) the full set gives Hindi 1.54%, Urdu 23.21%, Arabic 3.85% and Chinese 4.56%, against
+native 1.53%, 28.02%, 10.94% and 4.58%. The native tool there is `tesseract` 5.5.0, on macOS 5.5.5.
+Chinese reads worse than the native tool on macOS but level with it on Linux, so that gap is not one
+ClearScan shows everywhere.
 
 Where the errors are, from the quick set:
 
@@ -102,8 +106,8 @@ Where the errors are, from the quick set:
   of a word as an item of its own (إنّ copies as إن and a stray shadda), which the scoring's rule 5 also
   hides. The sloping lines are the one ClearScan could change: ADR 30 could write the words of a line on
   one baseline. Left for a change of its own, with this benchmark to check it.
-- Why Chinese reads 0.7 points worse than the native tool on the same images is open; the benchmark
-  can now tell whether a change closes the gap.
+- Why Chinese reads 0.7 points worse than the native tool on macOS, and not on Linux, is open; the
+  benchmark can now tell whether a change closes the gap.
 - Not measured yet: real scans in these scripts (Wikisource has validated Hindi pages), Urdu in Naskh,
   Traditional Chinese and vertical text (ADR 31), Japanese, Korean, Bengali and the other scripts.
 - Tests: `tools/bench/score.test.ts` (both rules, `unspaced` scoring, `wer: null`).
