@@ -6,7 +6,8 @@ import { manifestPath, repoRoot, resultsDir } from './paths.ts';
 
 interface Rates {
   cer: number;
-  wer: number;
+  /** null for text without spaces between words (Chinese). */
+  wer: number | null;
   pages: number;
 }
 interface Results {
@@ -31,7 +32,7 @@ const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
   categories: { id: string; source?: string }[];
 };
 
-const pct = (n: number | undefined) => (n === undefined ? '-' : `${n.toFixed(2)}%`);
+const pct = (n: number | null | undefined) => (n === undefined || n === null ? '-' : `${n.toFixed(2)}%`);
 const rows = Object.entries(r.categories)
   .map(
     ([id, c]) =>
@@ -50,10 +51,14 @@ Lower is better. Numbers below are from the full run on ${r.date}.
 ${rows}
 | **All** | | ${o.ocr.pages} | **${pct(o.ocr.cer)}** | ${pct(o.ocr.wer)} | ${pct(o.layer.cer)} | ${pct(o.reference?.cer)} |
 
-- **OCR CER / WER** - character / word error rate of the text ${brand.name} recognised.
+- **OCR CER / WER** - character / word error rate of the text ${brand.name} recognised. Chinese has no
+  WER ("-"): it isn't written with spaces between words. The **All** row's WER leaves it out.
 - **Copy-paste CER** - error rate of the text a PDF viewer copies out of the output file. It checks
   that the old invisible text was removed and the new layer was placed correctly. Every synthetic page
-  carries a deliberately wrong old text layer, as real scans often do.
+  carries a deliberately wrong old text layer, as real scans often do. On right-to-left pages the lines
+  are found from the words' baselines and taken in reading order: pdf.js, which extracts the text, lists
+  their words from left to right, as it does for any right-to-left PDF
+  ([ADR 30](docs/adr/0030-right-to-left-layer.md), [ADR 51](docs/adr/0051-non-latin-benchmark.md)).
 - **Native Tesseract CER** - the \`tesseract\` command-line tool (${r.referenceTesseract ?? 'n/a'}) on the
   exact same page images with the same model, for comparison.
 
@@ -77,9 +82,16 @@ OCR output depends slightly on how the browser draws scanned images (see
   \`apps/web/bench/categories.ts\`.
 - **Languages** - French (Hugo), German (Kafka), Spanish (Cervantes) and Portuguese (Machado de Assis),
   also from Project Gutenberg, each read with its own model.
+- **Other scripts** - Hindi (Premchand, *Sevasadan*, 1919), Urdu (Nazir Ahmad, *Fasana-e-Mubtala*,
+  1885), Arabic (al-Manfaluti, *an-Nazarat*) and Simplified Chinese (Lu Xun, *Call to Arms*, 1923), from
+  proofread Wikisource transcriptions, set in Noto Devanagari, Noto Nastaliq Urdu (every Urdu page: the
+  style most printed Urdu uses), Noto Naskh / Sans Arabic and Noto Serif / Sans SC, at each script's usual
+  print size. Their old text layer is Latin junk, as an English-only OCR leaves. Generating the corpus
+  fails if any character would be drawn in a system font
+  ([ADR 51](docs/adr/0051-non-latin-benchmark.md)).
 - **Real scans** - pages of *The Mummy*, Volume 1 (1827), public domain, from Wikimedia Commons, with
   transcriptions validated by two English Wikisource proofreaders (\`tools/bench/wikisource.ts\`).
-- Ground truth is in \`tools/bench/truth/\`. The PDFs (about 260 MB) are a GitHub release
+- Ground truth is in \`tools/bench/truth/\`. The PDFs (about 330 MB) are a GitHub release
   (\`bench-corpus-v${manifest.version}\`), downloaded and checked against the SHA-256s in
   \`tools/bench/corpus-v${manifest.version}.json\`.
 
@@ -92,7 +104,10 @@ errors rather than typography:
 2. Curly quotes become straight quotes; all dash variants become "-"; an ellipsis becomes "...".
 3. A hyphen at a line end followed by a lowercase letter is joined ("exam-\\nple" becomes "example").
 4. Whitespace before \`. , ; : ? !\` is removed (old typesetting spaced these).
-5. All whitespace collapses to single spaces. Case is kept.
+5. Arabic-script vowel marks (harakat, tanwin, shadda, sukun, superscript alef) and the tatweel are
+   removed: writing leaves them out at will, and nobody types them to search. Hamza and madda stay.
+6. Whitespace next to a Chinese or Japanese character is removed: those scripts don't space words.
+7. All whitespace collapses to single spaces. Case is kept.
 
 Rates are micro-averaged: total edits divided by total reference length across all pages of a category.
 
@@ -151,8 +166,10 @@ pnpm bench:report           # regenerate this file
   are not in corpus v1.
 - **Pages scanned sideways** (content rotated without \`/Rotate\`) are not in corpus v1; detection is
   planned ([ADR 7](docs/adr/0007-orientation-retry.md)).
-- Languages: the corpus covers English, French, German, Spanish and Portuguese. Non-Latin scripts
-  (CJK, Arabic, Devanagari, ...) are supported by the app but not yet in the benchmark.
+- **Languages**: English, French, German, Spanish, Portuguese, Hindi, Urdu, Arabic and Simplified
+  Chinese. The non-Latin ones are synthetic pages only, not yet real scans. Urdu is measured in Nastaliq
+  only, not Naskh. Other scripts (Traditional Chinese and vertical text, Japanese, Korean, Bengali, ...)
+  work in the app but aren't measured.
 `;
 
 writeFileSync(join(repoRoot, 'BENCHMARK.md'), md);

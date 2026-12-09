@@ -32,14 +32,66 @@ async function openWithPdfjs(bytes: Uint8Array) {
   });
 }
 
+/** Hebrew and Arabic-script letters, presentation forms included. */
+const RIGHT_TO_LEFT = /[֐-ࣿיִ-﷿ﹰ-﻿]/u;
+
+/** A line whose letters are mostly right-to-left ones. */
+function readsRightToLeft(line: string): boolean {
+  const letters = [...line].filter((c) => /\p{L}/u.test(c));
+  return letters.filter((c) => RIGHT_TO_LEFT.test(c)).length * 2 > letters.length;
+}
+
+interface Placed {
+  transform: number[];
+  height: number;
+}
+
+/**
+ * Whether a text item starts a new line after `previous`: its baseline is more than half a font size
+ * away from the previous item's, measured across the previous item's direction of writing (ADR 30's
+ * rule for a line). Consecutive words of a sloping line stay on one line however far it slopes.
+ */
+function startsLine(previous: Placed, item: Placed) {
+  const [a = 1, b = 0, , , x0 = 0, y0 = 0] = previous.transform;
+  const [, , , , x = 0, y = 0] = item.transform;
+  const length = Math.hypot(a, b) || 1;
+  const across = Math.abs(((x - x0) * -b + (y - y0) * a) / length);
+  return across > previous.height / 2;
+}
+
+/**
+ * The text a viewer copies out of each page, line by line. A page that reads mostly left to right is
+ * taken as pdf.js lists it. On a right-to-left page pdf.js lists each line's words from left to right,
+ * as for any right-to-left PDF (ADR 30), gives each word of a sloping line a line of its own, and puts a
+ * vowel mark that starts a line at the end of the line above: there the lines are found from the
+ * words' baselines, and a right-to-left one is taken from right to left, as PDFKit and a reader take
+ * it. The score then measures the layer, not pdf.js.
+ */
 async function textLayer(pdf: Uint8Array): Promise<string[]> {
   const task = await openWithPdfjs(pdf.slice());
   const doc = await task.promise;
   const pages: string[] = [];
   for (let n = 1; n <= doc.numPages; n++) {
     const content = await (await doc.getPage(n)).getTextContent();
+    const items = content.items.flatMap((item) => ('str' in item ? [item] : []));
+    const lines: string[][] = [];
+    if (readsRightToLeft(items.map((item) => item.str).join(''))) {
+      let previous: Placed | undefined;
+      for (const item of items) {
+        if (!item.str.trim()) continue;
+        if (!previous || startsLine(previous, item)) lines.push([]);
+        lines.at(-1)?.push(item.str);
+        previous = item;
+      }
+    } else {
+      lines.push([]);
+      for (const item of items) {
+        lines.at(-1)?.push(item.str);
+        if (item.hasEOL) lines.push([]);
+      }
+    }
     pages.push(
-      content.items.map((item) => ('str' in item ? item.str + (item.hasEOL ? '\n' : ' ') : '')).join(''),
+      lines.map((words) => (readsRightToLeft(words.join('')) ? words.reverse() : words).join(' ')).join('\n'),
     );
   }
   await task.destroy();

@@ -1,29 +1,37 @@
 # Accuracy benchmark
 
 ClearScan is measured on a fixed, public corpus of scanned pages with known correct text.
-Lower is better. Numbers below are from the full run on 2026-12-03.
+Lower is better. Numbers below are from the full run on 2026-12-09.
 
-| Category          | What it tests                                            | Pages | OCR CER   | OCR WER | Copy-paste CER | Native Tesseract CER |
-| ----------------- | -------------------------------------------------------- | ----- | --------- | ------- | -------------- | -------------------- |
-| `clean`           | Clean 300 dpi, lossless                                  | 40    | **0.04%** | 0.32%   | 0.04%          | 0.04%                |
-| `scan-200`        | Typical office scan: 200 dpi JPEG, light noise           | 40    | **0.54%** | 4.73%   | 0.54%          | 0.53%                |
-| `lowres-150`      | Low resolution: 150 dpi, slight blur, JPEG q75           | 40    | **0.61%** | 5.14%   | 0.61%          | 0.60%                |
-| `noisy`           | Heavy noise: 2% salt-and-pepper, blur                    | 40    | **3.47%** | 23.32%  | 3.46%          | 3.55%                |
-| `skewed`          | Crooked scan: up to 3 degrees of skew                    | 40    | **0.31%** | 2.57%   | 0.31%          | 11.78%               |
-| `small-print`     | Small print: 8 pt text at 200 dpi                        | 40    | **0.60%** | 5.18%   | 0.60%          | 0.61%                |
-| `two-column`      | Two-column layout (reading order)                        | 40    | **0.54%** | 4.39%   | 0.54%          | 0.56%                |
-| `rotated`         | Pages stored with /Rotate 90/180/270                     | 40    | **0.54%** | 4.67%   | 0.54%          | 0.53%                |
-| `french`          | French text (Hugo), 200 dpi scan                         | 12    | **0.36%** | 2.35%   | 0.36%          | 0.36%                |
-| `german`          | German text (Kafka), 200 dpi scan                        | 12    | **0.47%** | 4.24%   | 0.47%          | 0.46%                |
-| `spanish`         | Spanish text (Cervantes), 200 dpi scan                   | 12    | **0.36%** | 3.05%   | 0.37%          | 0.35%                |
-| `portuguese`      | Portuguese text (Machado de Assis), 200 dpi scan         | 12    | **0.46%** | 3.89%   | 0.47%          | 0.47%                |
-| `historical-1827` | Real 1827 book scan (Wikisource-validated transcription) | 15    | **0.78%** | 3.69%   | 0.80%          | 0.79%                |
-| **All**           |                                                          | 383   | **0.77%** | 5.85%   | 0.77%          | 1.91%                |
+| Category          | What it tests                                            | Pages | OCR CER    | OCR WER | Copy-paste CER | Native Tesseract CER |
+| ----------------- | -------------------------------------------------------- | ----- | ---------- | ------- | -------------- | -------------------- |
+| `clean`           | Clean 300 dpi, lossless                                  | 40    | **0.04%**  | 0.32%   | 0.04%          | 0.04%                |
+| `scan-200`        | Typical office scan: 200 dpi JPEG, light noise           | 40    | **0.54%**  | 4.73%   | 0.54%          | 0.53%                |
+| `lowres-150`      | Low resolution: 150 dpi, slight blur, JPEG q75           | 40    | **0.61%**  | 5.14%   | 0.61%          | 0.60%                |
+| `noisy`           | Heavy noise: 2% salt-and-pepper, blur                    | 40    | **3.47%**  | 23.32%  | 3.46%          | 3.55%                |
+| `skewed`          | Crooked scan: up to 3 degrees of skew                    | 40    | **0.31%**  | 2.57%   | 0.31%          | 11.78%               |
+| `small-print`     | Small print: 8 pt text at 200 dpi                        | 40    | **0.60%**  | 5.18%   | 0.60%          | 0.61%                |
+| `two-column`      | Two-column layout (reading order)                        | 40    | **0.54%**  | 4.39%   | 0.54%          | 0.56%                |
+| `rotated`         | Pages stored with /Rotate 90/180/270                     | 40    | **0.54%**  | 4.67%   | 0.54%          | 0.53%                |
+| `french`          | French text (Hugo), 200 dpi scan                         | 12    | **0.36%**  | 2.35%   | 0.36%          | 0.36%                |
+| `german`          | German text (Kafka), 200 dpi scan                        | 12    | **0.47%**  | 4.24%   | 0.47%          | 0.46%                |
+| `spanish`         | Spanish text (Cervantes), 200 dpi scan                   | 12    | **0.36%**  | 3.05%   | 0.37%          | 0.35%                |
+| `portuguese`      | Portuguese text (Machado de Assis), 200 dpi scan         | 12    | **0.46%**  | 3.89%   | 0.47%          | 0.47%                |
+| `hindi`           | Hindi text (Premchand), 200 dpi scan                     | 12    | **1.22%**  | 5.69%   | 1.22%          | 1.25%                |
+| `urdu`            | Urdu text in Nastaliq (Nazir Ahmad), 200 dpi scan        | 12    | **22.04%** | 64.82%  | 22.01%         | 21.69%               |
+| `arabic`          | Arabic text (al-Manfaluti), 200 dpi scan                 | 12    | **3.77%**  | 17.76%  | 3.76%          | 7.00%                |
+| `chinese`         | Simplified Chinese text (Lu Xun), 200 dpi scan           | 12    | **4.92%**  | -       | 4.93%          | 4.25%                |
+| `historical-1827` | Real 1827 book scan (Wikisource-validated transcription) | 15    | **0.78%**  | 3.69%   | 0.80%          | 0.79%                |
+| **All**           |                                                          | 431   | **1.15%**  | 7.04%   | 1.15%          | 2.25%                |
 
-- **OCR CER / WER** - character / word error rate of the text ClearScan recognised.
+- **OCR CER / WER** - character / word error rate of the text ClearScan recognised. Chinese has no
+  WER ("-"): it isn't written with spaces between words. The **All** row's WER leaves it out.
 - **Copy-paste CER** - error rate of the text a PDF viewer copies out of the output file. It checks
   that the old invisible text was removed and the new layer was placed correctly. Every synthetic page
-  carries a deliberately wrong old text layer, as real scans often do.
+  carries a deliberately wrong old text layer, as real scans often do. On right-to-left pages the lines
+  are found from the words' baselines and taken in reading order: pdf.js, which extracts the text, lists
+  their words from left to right, as it does for any right-to-left PDF
+  ([ADR 30](docs/adr/0030-right-to-left-layer.md), [ADR 51](docs/adr/0051-non-latin-benchmark.md)).
 - **Native Tesseract CER** - the `tesseract` command-line tool (tesseract 5.5.5) on the
   exact same page images with the same model, for comparison.
 
@@ -34,7 +42,7 @@ Lower is better. Numbers below are from the full run on 2026-12-03.
 | Browser    | chromium 159.0.8154.6 (Playwright's bundled build, headless)              |
 | OCR engine | tesseract.js-core simd-lstm (pinned; relaxed-SIMD builds can vary by CPU) |
 | Model      | tessdata_fast eng @ 874164186573                                          |
-| Corpus     | v1: 13 categories; synthetic categories have 40 pages each                |
+| Corpus     | v1: 17 categories; synthetic categories have 40 pages each                |
 
 OCR output depends slightly on how the browser draws scanned images (see
 [ADR 3](docs/adr/0003-rendering-determinism.md)), so scores are only compared within one pinned browser.
@@ -47,9 +55,16 @@ OCR output depends slightly on how the browser draws scanned images (see
   `apps/web/bench/categories.ts`.
 - **Languages** - French (Hugo), German (Kafka), Spanish (Cervantes) and Portuguese (Machado de Assis),
   also from Project Gutenberg, each read with its own model.
+- **Other scripts** - Hindi (Premchand, _Sevasadan_, 1919), Urdu (Nazir Ahmad, _Fasana-e-Mubtala_,
+  1885), Arabic (al-Manfaluti, _an-Nazarat_) and Simplified Chinese (Lu Xun, _Call to Arms_, 1923), from
+  proofread Wikisource transcriptions, set in Noto Devanagari, Noto Nastaliq Urdu (every Urdu page: the
+  style most printed Urdu uses), Noto Naskh / Sans Arabic and Noto Serif / Sans SC, at each script's usual
+  print size. Their old text layer is Latin junk, as an English-only OCR leaves. Generating the corpus
+  fails if any character would be drawn in a system font
+  ([ADR 51](docs/adr/0051-non-latin-benchmark.md)).
 - **Real scans** - pages of _The Mummy_, Volume 1 (1827), public domain, from Wikimedia Commons, with
   transcriptions validated by two English Wikisource proofreaders (`tools/bench/wikisource.ts`).
-- Ground truth is in `tools/bench/truth/`. The PDFs (about 260 MB) are a GitHub release
+- Ground truth is in `tools/bench/truth/`. The PDFs (about 330 MB) are a GitHub release
   (`bench-corpus-v1`), downloaded and checked against the SHA-256s in
   `tools/bench/corpus-v1.json`.
 
@@ -62,7 +77,10 @@ errors rather than typography:
 2. Curly quotes become straight quotes; all dash variants become "-"; an ellipsis becomes "...".
 3. A hyphen at a line end followed by a lowercase letter is joined ("exam-\nple" becomes "example").
 4. Whitespace before `. , ; : ? !` is removed (old typesetting spaced these).
-5. All whitespace collapses to single spaces. Case is kept.
+5. Arabic-script vowel marks (harakat, tanwin, shadda, sukun, superscript alef) and the tatweel are
+   removed: writing leaves them out at will, and nobody types them to search. Hamza and madda stay.
+6. Whitespace next to a Chinese or Japanese character is removed: those scripts don't space words.
+7. All whitespace collapses to single spaces. Case is kept.
 
 Rates are micro-averaged: total edits divided by total reference length across all pages of a category.
 
@@ -121,5 +139,7 @@ pnpm bench:report           # regenerate this file
   are not in corpus v1.
 - **Pages scanned sideways** (content rotated without `/Rotate`) are not in corpus v1; detection is
   planned ([ADR 7](docs/adr/0007-orientation-retry.md)).
-- Languages: the corpus covers English, French, German, Spanish and Portuguese. Non-Latin scripts
-  (CJK, Arabic, Devanagari, ...) are supported by the app but not yet in the benchmark.
+- **Languages**: English, French, German, Spanish, Portuguese, Hindi, Urdu, Arabic and Simplified
+  Chinese. The non-Latin ones are synthetic pages only, not yet real scans. Urdu is measured in Nastaliq
+  only, not Naskh. Other scripts (Traditional Chinese and vertical text, Japanese, Korean, Bengali, ...)
+  work in the app but aren't measured.

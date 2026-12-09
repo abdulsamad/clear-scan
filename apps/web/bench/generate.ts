@@ -18,13 +18,24 @@ import {
   showText,
   TextRenderingMode,
 } from 'pdf-lib';
+import naskhUrl from '../../../tools/bench/fonts/NotoNaskhArabic-Regular.ttf?url';
+import nastaliqUrl from '../../../tools/bench/fonts/NotoNastaliqUrdu-Regular.ttf?url';
+import arabicSansUrl from '../../../tools/bench/fonts/NotoSansArabic-Regular.ttf?url';
+import devanagariSansUrl from '../../../tools/bench/fonts/NotoSansDevanagari-Regular.ttf?url';
 import sansUrl from '../../../tools/bench/fonts/NotoSans-Regular.ttf?url';
+import chineseSansUrl from '../../../tools/bench/fonts/NotoSansSC-Regular.subset.ttf?url';
+import devanagariSerifUrl from '../../../tools/bench/fonts/NotoSerifDevanagari-Regular.ttf?url';
 import serifUrl from '../../../tools/bench/fonts/NotoSerif-Regular.ttf?url';
+import chineseSerifUrl from '../../../tools/bench/fonts/NotoSerifSC-Regular.subset.ttf?url';
+import ara from '../../../tools/bench/text/paragraphs.ara.json';
+import chiSim from '../../../tools/bench/text/paragraphs.chi_sim.json';
 import eng from '../../../tools/bench/text/paragraphs.json';
 import deu from '../../../tools/bench/text/paragraphs.deu.json';
 import fra from '../../../tools/bench/text/paragraphs.fra.json';
+import hin from '../../../tools/bench/text/paragraphs.hin.json';
 import por from '../../../tools/bench/text/paragraphs.por.json';
 import spa from '../../../tools/bench/text/paragraphs.spa.json';
+import urd from '../../../tools/bench/text/paragraphs.urd.json';
 import { CATEGORIES, type Category, CORPUS_VERSION, PAGES_PER_CATEGORY } from './categories';
 
 const TEXT: Record<string, readonly string[]> = {
@@ -33,7 +44,56 @@ const TEXT: Record<string, readonly string[]> = {
   deu: deu.paragraphs,
   spa: spa.paragraphs,
   por: por.paragraphs,
+  hin: hin.paragraphs,
+  urd: urd.paragraphs,
+  ara: ara.paragraphs,
+  chi_sim: chiSim.paragraphs,
 };
+
+const FONTS = {
+  BenchSerif: serifUrl,
+  BenchSans: sansUrl,
+  BenchDevanagariSerif: devanagariSerifUrl,
+  BenchDevanagariSans: devanagariSansUrl,
+  BenchNastaliq: nastaliqUrl,
+  BenchNaskh: naskhUrl,
+  BenchArabicSans: arabicSansUrl,
+  BenchChineseSerif: chineseSerifUrl,
+  BenchChineseSans: chineseSansUrl,
+};
+
+/** How a language's text is set (ADR 51). */
+interface Setting {
+  /** Typefaces of even and odd pages. */
+  fonts: readonly [keyof typeof FONTS, keyof typeof FONTS];
+  /** Baseline to baseline, in ems. */
+  lineHeight: number;
+  rtl?: true;
+  /** Lines may break between any two characters (Chinese), not only at spaces. */
+  breakAnywhere?: true;
+  /** The old text layer is Latin junk, as an English-only OCR leaves on a page in another script. */
+  latinJunk?: true;
+}
+const LATIN: Setting = { fonts: ['BenchSerif', 'BenchSans'], lineHeight: 1.35 };
+const SETTINGS: Record<string, Setting> = {
+  hin: { fonts: ['BenchDevanagariSerif', 'BenchDevanagariSans'], lineHeight: 1.6, latinJunk: true },
+  urd: { fonts: ['BenchNastaliq', 'BenchNastaliq'], lineHeight: 2.2, rtl: true, latinJunk: true },
+  ara: { fonts: ['BenchNaskh', 'BenchArabicSans'], lineHeight: 1.8, rtl: true, latinJunk: true },
+  chi_sim: {
+    fonts: ['BenchChineseSerif', 'BenchChineseSans'],
+    lineHeight: 1.5,
+    breakAnywhere: true,
+    latinJunk: true,
+  },
+};
+const settingOf = (category: Category) => SETTINGS[category.language] ?? LATIN;
+
+/**
+ * Chinese text as the pieces a line can break between: one character or a run of Latin letters and
+ * digits, with closing punctuation kept on the line before and opening punctuation on the line after.
+ */
+const breakable = (text: string) =>
+  text.match(/[（『「《〈‘“(]*(?:[A-Za-z0-9]+|.)[，。、；：？！）』」》〉…—’”),.;:?!]*/gsu) ?? [];
 
 const PAGE_PT = { width: 612, height: 792 };
 const MARGIN_PT = 72;
@@ -54,10 +114,7 @@ function rng(seed: number): () => number {
 let fontsReady: Promise<void> | undefined;
 function loadFonts(): Promise<void> {
   fontsReady ??= (async () => {
-    for (const [family, url] of [
-      ['BenchSerif', serifUrl],
-      ['BenchSans', sansUrl],
-    ] as const) {
+    for (const [family, url] of Object.entries(FONTS)) {
       const face = new FontFace(family, `url(${url})`);
       document.fonts.add(await face.load());
     }
@@ -67,16 +124,19 @@ function loadFonts(): Promise<void> {
 
 interface Line {
   text: string;
-  /** Baseline position in points from the page's top-left corner. */
+  /** Baseline position in points from the page's top-left corner: the column's left end. */
   x: number;
   y: number;
+  /** The column's width in points (a right-to-left line is drawn from its right end). */
+  width: number;
 }
 
 /** Fill the text area with whole paragraphs (cut at the bottom), one or two columns. */
 function layout(ctx: CanvasRenderingContext2D, category: Category, family: string, firstParagraph: number) {
   const paragraphs = TEXT[category.language];
   if (!paragraphs) throw new Error(`no text for language ${category.language}`);
-  const lineHeight = category.fontPt * 1.35;
+  const setting = settingOf(category);
+  const lineHeight = category.fontPt * setting.lineHeight;
   const columnWidth =
     (PAGE_PT.width - 2 * MARGIN_PT - (category.columns - 1) * COLUMN_GAP_PT) / category.columns;
   ctx.font = `${category.fontPt}px ${family}`; // measure in points (1px = 1pt here)
@@ -85,13 +145,15 @@ function layout(ctx: CanvasRenderingContext2D, category: Category, family: strin
   let y = MARGIN_PT + category.fontPt;
   let p = firstParagraph;
   const bottom = PAGE_PT.height - MARGIN_PT;
+  const space = setting.breakAnywhere ? '' : ' ';
   outer: while (true) {
-    const words = (paragraphs[p % paragraphs.length] as string).split(' ');
+    const paragraph = paragraphs[p % paragraphs.length] as string;
+    const words = setting.breakAnywhere ? breakable(paragraph) : paragraph.split(' ');
     p++;
     let current = '';
     const flush = () => {
       const x = MARGIN_PT + column * (columnWidth + COLUMN_GAP_PT);
-      lines.push({ text: current, x, y });
+      lines.push({ text: current, x, y, width: columnWidth });
       current = '';
       y += lineHeight;
       if (y > bottom) {
@@ -101,7 +163,7 @@ function layout(ctx: CanvasRenderingContext2D, category: Category, family: strin
       return true;
     };
     for (const word of words) {
-      const candidate = current ? `${current} ${word}` : word;
+      const candidate = current ? `${current}${space}${word}` : word;
       if (current && ctx.measureText(candidate).width > columnWidth) {
         if (!flush()) break outer;
         current = word;
@@ -134,7 +196,14 @@ function renderImage(category: Category, lines: Line[], family: string, random: 
   ctx.translate(-canvas.width / 2, -canvas.height / 2);
   ctx.fillStyle = '#141414';
   ctx.font = `${category.fontPt * scale}px ${family}`;
-  for (const line of lines) ctx.fillText(line.text, line.x * scale, line.y * scale);
+  const { rtl } = settingOf(category);
+  if (rtl) {
+    ctx.direction = 'rtl';
+    ctx.textAlign = 'right';
+  }
+  for (const line of lines) {
+    ctx.fillText(line.text, (rtl ? line.x + line.width : line.x) * scale, line.y * scale);
+  }
   ctx.restore();
 
   let out = canvas;
@@ -174,13 +243,29 @@ const encode = (canvas: HTMLCanvasElement, encoding: Category['encoding']) =>
     ),
   );
 
-/** A bad OCR layer like real scans carry: the right lines with ~15% of letters wrong, invisible. */
-function addBadTextLayer(page: PDFPage, font: PDFFont, lines: Line[], fontPt: number, random: () => number) {
+/**
+ * A bad OCR layer like real scans carry, invisible: the right lines with ~15% of letters wrong, or for
+ * another script (`latinJunk`), a random Latin letter for every character, as English-only OCR leaves.
+ */
+function addBadTextLayer(
+  page: PDFPage,
+  font: PDFFont,
+  lines: Line[],
+  fontPt: number,
+  random: () => number,
+  latinJunk = false,
+) {
   const key = page.node.newFontDictionary(font.name, font.ref);
   const letters = 'abcdefghijklmnopqrstuvwxyz';
   for (const line of lines) {
     const corrupted = Array.from(line.text, (c) =>
-      /[a-z]/i.test(c) && random() < 0.15 ? letters[Math.floor(random() * 26)] : c,
+      latinJunk
+        ? /\s/.test(c)
+          ? c
+          : letters[Math.floor(random() * 26)]
+        : /[a-z]/i.test(c) && random() < 0.15
+          ? letters[Math.floor(random() * 26)]
+          : c,
     ).join('');
     page.pushOperators(
       pushGraphicsState(),
@@ -221,7 +306,8 @@ async function generate(categoryId: string) {
   const meta: { skew: number; rotate: number }[] = [];
   for (let i = 0; i < (category.pages ?? PAGES_PER_CATEGORY); i++) {
     const random = rng((categoryIndex + 1) * 100_003 + i * 7919);
-    const family = i % 2 === 0 ? 'BenchSerif' : 'BenchSans';
+    const setting = settingOf(category);
+    const family = setting.fonts[i % 2] as string;
     const firstParagraph = (categoryIndex * 97 + i * 13) % (TEXT[category.language]?.length ?? 1);
     const { lines, truth: pageTruth } = layout(measure, category, family, firstParagraph);
     const { canvas, skew } = renderImage(category, lines, family, random);
@@ -236,7 +322,7 @@ async function generate(categoryId: string) {
     const H = page.getHeight();
     const origin = ({ 0: [0, 0], 90: [W, 0], 180: [W, H], 270: [0, H] } as const)[rotate];
     page.drawImage(image, { x: origin[0], y: origin[1], ...PAGE_PT, rotate: degrees(rotate) });
-    if (!rotate) addBadTextLayer(page, helvetica, lines, category.fontPt, random);
+    if (!rotate) addBadTextLayer(page, helvetica, lines, category.fontPt, random, setting.latinJunk);
 
     truth.push(pageTruth);
     meta.push({ skew: Math.round(skew * 100) / 100, rotate });
@@ -245,7 +331,35 @@ async function generate(categoryId: string) {
   return { id: category.id, pdfBase64: toBase64(pdf), truth, meta };
 }
 
-window.bench = { generate };
+/**
+ * A category's whole text, once in each of its typefaces, as elements the browser lays out (off
+ * screen), so `generate.bench.ts` can ask it which fonts drew them: a character missing from a font
+ * would be drawn in a system font, which differs between machines. Returns the elements' ids.
+ */
+async function textForFontCheck(categoryId: string) {
+  await loadFonts();
+  const category = CATEGORIES.find((c) => c.id === categoryId);
+  if (!category) throw new Error(`unknown category ${categoryId}`);
+  document.getElementById('font-check')?.remove();
+  const container = document.createElement('div');
+  container.id = 'font-check';
+  container.style.cssText = 'position: absolute; left: -100000px; width: 600px';
+  const ids = [...new Set(settingOf(category).fonts)].map((family) => {
+    const element = document.createElement('div');
+    element.id = `font-check-${family}`;
+    element.style.fontFamily = family;
+    element.textContent = (TEXT[category.language] ?? []).join('\n');
+    container.append(element);
+    return element.id;
+  });
+  document.body.append(container);
+  // Chrome reports the fonts of laid-out text only: lay it out now and let a frame pass.
+  container.getBoundingClientRect();
+  await new Promise(requestAnimationFrame);
+  return ids;
+}
+
+window.bench = { generate, textForFontCheck };
 
 declare global {
   interface Window {

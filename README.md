@@ -89,9 +89,10 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full design, invariants
 
 ### Accuracy
 
-Measured on a public benchmark of 383 scanned pages with known correct text: synthetic categories
-(noise, low resolution, skew, small print, columns, rotation, French, German, Spanish, Portuguese) plus
-real pages of an 1827 book with human-validated transcriptions. Character error rate, lower is better:
+Measured on a public benchmark of 431 scanned pages with known correct text: synthetic categories
+(noise, low resolution, skew, small print, columns, rotation, French, German, Spanish, Portuguese,
+Hindi, Urdu, Arabic, Simplified Chinese) plus real pages of an 1827 book with human-validated
+transcriptions. Character error rate, lower is better:
 
 |                                        | ClearScan                     | Native `tesseract` CLI, same images and models |
 | -------------------------------------- | ----------------------------- | ---------------------------------------------- |
@@ -100,7 +101,9 @@ real pages of an 1827 book with human-validated transcriptions. Character error 
 | Real 1827 book scan                    | 0.78%                         | 0.79%                                          |
 | Two-column layout                      | 0.54%                         | 0.56%                                          |
 | French / German / Spanish / Portuguese | 0.36% / 0.47% / 0.36% / 0.46% | 0.36% / 0.46% / 0.35% / 0.47%                  |
-| All 383 pages                          | 0.77%                         | 1.91%                                          |
+| Hindi / Arabic / Simplified Chinese    | 1.22% / 3.77% / 4.92%         | 1.25% / 7.00% / 4.25%                          |
+| Urdu (Nastaliq script)                 | 22.04%                        | 21.69%                                         |
+| All 431 pages                          | 1.15%                         | 2.25%                                          |
 
 The text you copy out of the output PDF scores the same as the OCR itself, and pages stay
 pixel-identical to the input. Full results, method and how to reproduce: [BENCHMARK.md](BENCHMARK.md).
@@ -117,7 +120,9 @@ hidden or minimized tabs, and the page warns if that happened.
 
 ## Limitations
 
-- Benchmarked so far in English, French, German, Spanish and Portuguese; other scripts work but aren't
+- Benchmarked in English, French, German, Spanish, Portuguese, Hindi, Urdu, Arabic and Simplified
+  Chinese; the last four on synthetic pages only, not yet on real scans. Urdu in Nastaliq, the style most
+  printed Urdu uses, reads poorly: about one character in five is wrong. Other scripts work but aren't
   measured yet.
 - Tilted scans are benchmarked up to 3 degrees and tested up to 15. From about 20 degrees, text pushed
   into the page's corners by the tilt can be missed.

@@ -14,6 +14,16 @@ describe('normalize', () => {
   it('joins words hyphenated across a line break, but not real hyphens', () => {
     expect(normalize('exam-\nple and well-known')).toBe('example and well-known');
   });
+  it('drops Arabic vowel marks and the tatweel, but keeps letters with a hamza', () => {
+    expect(normalize('رُبِّيَ كتـــاب')).toBe('ربي كتاب');
+    expect(normalize('مسئلہ')).toBe('مسئلہ'); // U+0626, yeh with hamza above
+    expect(normalize('\u06cc\u0654')).toBe('\u06cc\u0654'); // a hamza written apart stays too
+  });
+  it('drops whitespace next to Chinese characters, not between other words', () => {
+    expect(normalize('我在年 青时候\n也曾经， 做过')).toBe('我在年青时候也曾经,做过');
+    expect(normalize('到 S 门去')).toBe('到S门去');
+    expect(normalize('S door, 1920')).toBe('S door, 1920');
+  });
 });
 
 describe('editDistance', () => {
@@ -42,6 +52,14 @@ describe('scorePage', () => {
   it('treats empty output as all deletions', () => {
     expect(scorePage('', 'abc def').charErrors).toBe(7);
   });
+  it('counts no words for text written without spaces', () => {
+    expect(scorePage('我在年轻', '我在年青', false)).toEqual({
+      charErrors: 1,
+      refChars: 4,
+      wordErrors: 0,
+      refWords: 0,
+    });
+  });
 });
 
 describe('aggregate', () => {
@@ -51,6 +69,13 @@ describe('aggregate', () => {
       { charErrors: 9, refChars: 900, wordErrors: 0, refWords: 180 },
     ]);
     expect(rates).toEqual({ cer: 1, wer: 0.5, pages: 2 });
+  });
+  it('has no word error rate without words', () => {
+    expect(aggregate([{ charErrors: 1, refChars: 4, wordErrors: 0, refWords: 0 }])).toEqual({
+      cer: 25,
+      wer: null,
+      pages: 1,
+    });
   });
 });
 

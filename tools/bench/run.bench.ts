@@ -26,6 +26,8 @@ interface ManifestCategory {
   id: string;
   /** Tesseract language of the text; absent means English. */
   language?: string;
+  /** Written without spaces between words: no word error rate. */
+  unspaced?: boolean;
   description: string;
   file: string;
   sha256: string;
@@ -87,9 +89,10 @@ async function runCategory(page: Page, category: ManifestCategory, truth: string
   const layer: PageScore[] = [];
   const reference: PageScore[] = [];
   const language = category.language ?? 'eng';
+  const words = !category.unspaced;
   for (const [i, reference_] of truth.entries()) {
-    ocr.push(scorePage(out.ocr[i] ?? '', reference_));
-    layer.push(scorePage(out.layer[i] ?? '', reference_));
+    ocr.push(scorePage(out.ocr[i] ?? '', reference_, words));
+    layer.push(scorePage(out.layer[i] ?? '', reference_, words));
     if (REFERENCE) {
       const rendered = (await page.evaluate((n) => window.bench.renderForReference?.(n as never), i + 1)) as {
         pngBase64: string;
@@ -99,6 +102,7 @@ async function runCategory(page: Page, category: ManifestCategory, truth: string
         scorePage(
           referenceText(Buffer.from(rendered.pngBase64, 'base64'), rendered.dpi, work, language),
           reference_,
+          words,
         ),
       );
     }

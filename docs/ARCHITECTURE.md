@@ -397,3 +397,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [48](adr/0048-seo.md)                       | Sitemap, structured data, a real 404 page and a Questions section      |
 | [49](adr/0049-find-in-the-comparison.md)    | One find box for both sides of the comparison, across every page       |
 | [50](adr/0050-image-input.md)               | JPEG, PNG and WebP images in: one PDF of their own pixels, upright     |
+| [51](adr/0051-non-latin-benchmark.md)       | Hindi, Urdu, Arabic and Chinese in the benchmark; no system fonts      |
