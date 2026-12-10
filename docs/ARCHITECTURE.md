@@ -416,3 +416,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [52](adr/0052-noisy-scans.md)               | Specks cleaned from Tesseract's copy; ink told from paper locally      |
 | [53](adr/0053-password-files.md)            | PDFs that need a password ask for it in their card; output keeps it    |
 | [54](adr/0054-guides.md)                    | Guides for searches people make, linked from every page; no script     |
+| [55](adr/0055-faq-answers-grow.md)          | Questions' answers grow and shrink: the one size that animates         |

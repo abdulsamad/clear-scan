@@ -175,93 +175,112 @@
         <h2 id="faq-title">Questions</h2>
         <details class="glass">
           <summary>How does it work?</summary>
-          <p>
-            For each page, it reads the image with Tesseract and writes a fresh text layer into the same PDF.
-            The page images are never touched, so the document looks exactly like the original.
-          </p>
+          <div class="answer">
+            <p>
+              For each page, it reads the image with Tesseract and writes a fresh text layer into the same
+              PDF. The page images are never touched, so the document looks exactly like the original.
+            </p>
+          </div>
         </details>
         <details class="glass">
           <summary>Are my files uploaded?</summary>
-          <p>
-            No. All the reading happens in your browser, and nothing on the page can send a PDF anywhere. When
-            a job finishes, the site counts
-            <a
-              href="%BRAND_REPO_URL%/blob/main/docs/adr/0013-anonymous-usage-counter.md"
-              target="_blank"
-              rel="noopener"
-              >one anonymous event</a
-            >
-            on its own domain: how it ended, the size rounded to a megabyte, the page count rounded up to ten,
-            and how many languages were used. It holds no file names, contents, cookies or IDs, and it is
-            skipped if your browser sends Global Privacy Control.
-          </p>
+          <div class="answer">
+            <p>
+              No. All the reading happens in your browser, and nothing on the page can send a PDF anywhere.
+              When a job finishes, the site counts
+              <a
+                href="%BRAND_REPO_URL%/blob/main/docs/adr/0013-anonymous-usage-counter.md"
+                target="_blank"
+                rel="noopener"
+                >one anonymous event</a
+              >
+              on its own domain: how it ended, the size rounded to a megabyte, the page count rounded up to
+              ten, and how many languages were used. It holds no file names, contents, cookies or IDs, and it
+              is skipped if your browser sends Global Privacy Control.
+            </p>
+          </div>
         </details>
         <details class="glass">
           <summary>Is it free?</summary>
-          <p>
-            Yes. It is free and open source under the MIT license, and the code is on
-            <a href="%BRAND_REPO_URL%" target="_blank" rel="noopener">GitHub</a>.
-          </p>
+          <div class="answer">
+            <p>
+              Yes. It is free and open source under the MIT license, and the code is on
+              <a href="%BRAND_REPO_URL%" target="_blank" rel="noopener">GitHub</a>.
+            </p>
+          </div>
         </details>
         <details class="glass">
           <summary>Which languages can it read?</summary>
-          <p>
-            It reads 123 languages. Of those, 25 widely used ones are hosted on this site, and any other is
-            downloaded once on first use and cached. You can mix up to 4 per document, and Japanese and
-            Traditional Chinese also read vertical columns.
-          </p>
+          <div class="answer">
+            <p>
+              It reads 123 languages. Of those, 25 widely used ones are hosted on this site, and any other is
+              downloaded once on first use and cached. You can mix up to 4 per document, and Japanese and
+              Traditional Chinese also read vertical columns.
+            </p>
+          </div>
         </details>
         <details class="glass">
           <summary>How accurate is it?</summary>
-          <p>
-            It uses the same Tesseract engine and models as desktop <code>ocrmypdf --redo-ocr</code>. On a
-            public benchmark of 501 scanned pages in nine languages, its character error rate was 0.63%, and
-            0.04% for a typical 200 dpi office scan. Pages lit unevenly, as in a phone photo, read at 0.06%
-            (simulated light: real photos aren't measured yet); poor real scans worse: old typewritten reports
-            saved in black and white at 8%, typed letters at 7%. Hindi read at 0.23%, Arabic at 2.60% and
-            Simplified Chinese at 4.44%. Urdu in Nastaliq, the style most printed Urdu uses, reads poorly:
-            22%. See the
-            <a href="%BRAND_REPO_URL%/blob/main/BENCHMARK.md" target="_blank" rel="noopener">full benchmark</a
-            >.
-          </p>
+          <div class="answer">
+            <p>
+              It uses the same Tesseract engine and models as desktop <code>ocrmypdf --redo-ocr</code>. On a
+              public benchmark of 501 scanned pages in nine languages, its character error rate was 0.63%, and
+              0.04% for a typical 200 dpi office scan. Pages lit unevenly, as in a phone photo, read at 0.06%
+              (simulated light: real photos aren't measured yet); poor real scans worse: old typewritten
+              reports saved in black and white at 8%, typed letters at 7%. Hindi read at 0.23%, Arabic at
+              2.60% and Simplified Chinese at 4.44%. Urdu in Nastaliq, the style most printed Urdu uses, reads
+              poorly: 22%. See the
+              <a href="%BRAND_REPO_URL%/blob/main/BENCHMARK.md" target="_blank" rel="noopener"
+                >full benchmark</a
+              >.
+            </p>
+          </div>
         </details>
         <details class="glass">
           <summary>How long does it take?</summary>
-          <p>
-            About 1-2 seconds per page, depending on the computer, so 15-40 minutes per 1,000 pages. Keep the
-            tab visible, because browsers slow hidden ones down a lot. It has been tested on a 1,244-page, 116
-            MB scan.
-          </p>
+          <div class="answer">
+            <p>
+              About 1-2 seconds per page, depending on the computer, so 15-40 minutes per 1,000 pages. Keep
+              the tab visible, because browsers slow hidden ones down a lot. It has been tested on a
+              1,244-page, 116 MB scan.
+            </p>
+          </div>
         </details>
         <details class="glass">
           <summary>What about PDFs that already have text?</summary>
-          <p>
-            A scan's old hidden text layer, often poor OCR, is replaced with a fresh one. Pages with real text
-            are kept exactly as they are, unless you tick "Re-read pages that already have real text".
-          </p>
+          <div class="answer">
+            <p>
+              A scan's old hidden text layer, often poor OCR, is replaced with a fresh one. Pages with real
+              text are kept exactly as they are, unless you tick "Re-read pages that already have real text".
+            </p>
+          </div>
         </details>
         <details class="glass">
           <summary>Can it read photos and images?</summary>
-          <p>
-            Yes: JPG, PNG and WebP. Images added together become one searchable PDF, a page each in the order
-            of their names, so phone photos of a document come out as one file. To get a PDF for each, add
-            them one at a time. Each page keeps the image's own pixels, turned the right way up, without what
-            the camera recorded about the photo, such as where it was taken. HEIC and TIFF images aren't
-            supported: save them as JPG or PNG first.
-          </p>
+          <div class="answer">
+            <p>
+              Yes: JPG, PNG and WebP. Images added together become one searchable PDF, a page each in the
+              order of their names, so phone photos of a document come out as one file. To get a PDF for each,
+              add them one at a time. Each page keeps the image's own pixels, turned the right way up, without
+              what the camera recorded about the photo, such as where it was taken. HEIC and TIFF images
+              aren't supported: save them as JPG or PNG first.
+            </p>
+          </div>
         </details>
         <details class="glass">
           <summary>Can it open password-protected PDFs?</summary>
-          <p>
-            Yes. A PDF that needs a password to open, such as a bank statement or a salary slip, asks for it
-            in its card. The password opens the file in your browser tab and is never saved or sent anywhere.
-            The searchable PDF needs the same password; the text file doesn't. Progress isn't saved for these
-            files, so keep the tab open until it's done.
-          </p>
-          <p>
-            PDFs that open without a password but restrict what can be done with them (an owner password)
-            convert and keep their protection, unless the owner forbids changes or copying text.
-          </p>
+          <div class="answer">
+            <p>
+              Yes. A PDF that needs a password to open, such as a bank statement or a salary slip, asks for it
+              in its card. The password opens the file in your browser tab and is never saved or sent
+              anywhere. The searchable PDF needs the same password; the text file doesn't. Progress isn't
+              saved for these files, so keep the tab open until it's done.
+            </p>
+            <p>
+              PDFs that open without a password but restrict what can be done with them (an owner password)
+              convert and keep their protection, unless the owner forbids changes or copying text.
+            </p>
+          </div>
         </details>
       </section>
     </main>

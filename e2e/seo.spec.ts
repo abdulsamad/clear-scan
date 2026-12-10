@@ -95,8 +95,20 @@ test('the Questions section opens from the keyboard and shows its answer', async
   await page.keyboard.press('Enter');
   await expect(first).toHaveAttribute('open', '');
   await expect(answer).toBeVisible();
+  // It grows and fades in (ADR 55), and ends fully shown: opaque, and nothing of it clipped.
+  const box = first.locator('.answer');
+  await expect(box).toHaveCSS('opacity', '1');
+  await expect
+    .poll(() =>
+      box.evaluate((el) => {
+        const last = el.lastElementChild?.getBoundingClientRect().bottom ?? 0;
+        return Math.round(el.getBoundingClientRect().bottom - last);
+      }),
+    )
+    .toBe(0);
   await page.keyboard.press('Enter');
   await expect(first).not.toHaveAttribute('open', '');
+  await expect(answer).toBeHidden();
 });
 
 test('the page loads under the production CSP with no violations and no console errors', async ({ page }) => {

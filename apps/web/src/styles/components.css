@@ -368,7 +368,7 @@
 .faq summary:active {
   opacity: 0.7;
 }
-.faq details > p {
+.faq .answer > p {
   margin: 0;
   padding: 4px 16px 16px;
   font-size: 14px;
@@ -380,14 +380,46 @@
   color: var(--accent);
   text-underline-offset: 2px;
 }
-.faq details[open] > p {
-  animation: fade-in var(--dur-base) var(--ease-out);
+/* An answer grows to its height and fades in, and closes the same way, quicker (ADR 55). The height
+   follows a one-row grid going from 0fr to 1fr, which every engine with ::details-content animates;
+   without it the answer opens at once. Transitions, so a second click turns the motion around. */
+.faq details::details-content {
+  display: grid;
+  grid-template-rows: 0fr;
+}
+.faq details[open]::details-content {
+  grid-template-rows: 1fr;
+}
+.faq .answer {
+  min-height: 0;
+  overflow: clip;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.faq details[open] .answer {
+  opacity: 1;
+  transition-duration: var(--dur-base);
+}
+/* The first open, when the answer hasn't been drawn yet, fades from here. */
+@starting-style {
+  .faq details[open] .answer {
+    opacity: 0;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .faq summary::after {
     transition:
       rotate var(--dur-fast) var(--ease-out),
       background-color var(--dur-fast) var(--ease-out);
+  }
+  /* A closing answer stays drawn (content-visibility, discretely) until its height reaches 0. */
+  .faq details::details-content {
+    transition:
+      grid-template-rows var(--dur-fast) var(--ease-out),
+      content-visibility var(--dur-fast) allow-discrete;
+  }
+  .faq details[open]::details-content {
+    transition-duration: var(--dur-base);
   }
 }
 @media (hover: hover) and (pointer: fine) {
