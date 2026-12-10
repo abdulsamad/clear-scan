@@ -302,9 +302,14 @@
         <details class="glass">
           <summary>Can it open password-protected PDFs?</summary>
           <p>
-            Not ones that need a password to open. PDFs that only restrict what can be done with them (an
-            owner password) convert and keep their protection, unless the owner forbids changes or copying
-            text.
+            Yes. A PDF that needs a password to open, such as a bank statement or a salary slip, asks for it
+            in its card. The password opens the file in your browser tab and is never saved or sent anywhere.
+            The searchable PDF needs the same password; the text file doesn't. Its pages aren't saved
+            part-way, so keep the tab open until it's done.
+          </p>
+          <p>
+            PDFs that open without a password but restrict what can be done with them (an owner password)
+            convert and keep their protection, unless the owner forbids changes or copying text.
           </p>
         </details>
       </section>
@@ -405,6 +410,29 @@
     </template>
 
     <!-- A finished card's hint that the language may be wrong (main.ts, showLanguageHint). -->
+    <!-- A PDF that needs a password to open asks for it in its card (unlock.ts, ADR 53). -->
+    <template id="unlock-tpl">
+      <form class="unlock">
+        <label class="unlock-label">Password</label>
+        <div class="unlock-row">
+          <div class="unlock-box">
+            <input
+              class="unlock-input"
+              type="password"
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+              enterkeyhint="go"
+              required
+            />
+            <button class="link accent unlock-show" type="button" aria-label="Show password">Show</button>
+          </div>
+          <button class="btn primary unlock-open" type="submit">Open</button>
+        </div>
+        <p class="unlock-hint">Used only in this tab, to open the file. It's never saved or sent.</p>
+      </form>
+    </template>
+
     <template id="hint-tpl">
       <p class="job-hint">
         <span class="hint-text" role="status"></span>

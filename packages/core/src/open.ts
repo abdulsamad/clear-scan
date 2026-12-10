@@ -4,7 +4,7 @@
 import type { PDFDocument } from 'pdf-lib';
 import * as pdfjs from 'pdfjs-dist';
 import type { OcrAssets } from './pipeline';
-import { ProtectedPdfError } from './encryption';
+import { encryptionOf, ProtectedPdfError } from './encryption';
 import { allowImageBitmaps, type CanvasFactory } from './render';
 import { loadEditable } from './xref';
 
@@ -17,7 +17,8 @@ import { loadEditable } from './xref';
 export class OcrError extends Error {
   constructor(
     message: string,
-    readonly code: 'encrypted' | 'unreadable' | 'engine',
+    /** password: it needs a password to open (ADR 53); wrong-password: the one given doesn't open it. */
+    readonly code: 'encrypted' | 'password' | 'wrong-password' | 'unreadable' | 'engine',
     options?: { cause?: unknown },
   ) {
     super(message, options);
@@ -35,14 +36,20 @@ export const unreadable = (cause: unknown): OcrError =>
 
 /**
  * pdf-lib opens the file first: it gives the clearest errors for encrypted or broken PDFs. Objects
- * defined more than once resolve the way pdf.js resolves them (see loadEditable, ADR 19). A file
- * protected only by an owner password opens decrypted, unless its owner forbids changing it or copying
- * its text (ADR 35).
+ * defined more than once resolve the way pdf.js resolves them (see loadEditable, ADR 19). A protected
+ * file opens decrypted: one protected only by an owner password unless its owner forbids changing it
+ * or copying its text (ADR 35), one that needs a password with `password` (ADR 53).
  */
-export async function openForEditing(bytes: Uint8Array): Promise<PDFDocument> {
+export async function openForEditing(bytes: Uint8Array, password?: string): Promise<PDFDocument> {
   try {
-    return await loadEditable(bytes);
+    return await loadEditable(bytes, password);
   } catch (error) {
+    if (error instanceof ProtectedPdfError && error.reason === 'password') {
+      throw new OcrError('This PDF needs a password to open.', 'password', { cause: error });
+    }
+    if (error instanceof ProtectedPdfError && error.reason === 'incorrect') {
+      throw new OcrError("That password doesn't open this PDF.", 'wrong-password', { cause: error });
+    }
     if (error instanceof ProtectedPdfError && error.reason === 'permissions') {
       throw new OcrError(
         "This PDF's owner doesn't allow changing it or copying its text, which making it searchable needs.",
@@ -53,7 +60,7 @@ export async function openForEditing(bytes: Uint8Array): Promise<PDFDocument> {
     const message = error instanceof Error ? error.message : String(error);
     if (error instanceof ProtectedPdfError || /encrypted/i.test(message)) {
       throw new OcrError(
-        'This PDF is password-protected or encrypted. Remove the protection and try again.',
+        "This PDF is encrypted in a way that can't be opened here. Remove the protection and try again.",
         'encrypted',
         { cause: error },
       );
@@ -64,8 +71,9 @@ export async function openForEditing(bytes: Uint8Array): Promise<PDFDocument> {
 
 /**
  * pdf.js's copy of the file, for reading and drawing pages. `bytes` is transferred to pdf.js's
- * worker, so pass a copy. `editable` (the same file, from openForEditing) decides whether pdf.js may
- * use ImageBitmaps (see allowImageBitmaps).
+ * worker, so pass a copy. `editable` (the same file, from openForEditing, or the file `bytes` was made
+ * from) gives the password, if the file needs one, and decides whether pdf.js may use ImageBitmaps (see
+ * allowImageBitmaps).
  */
 export function openForRendering(
   bytes: Uint8Array,
@@ -80,6 +88,7 @@ export function openForRendering(
     iccUrl: `${assets.pdfjsDataUrl}iccs/`,
     standardFontDataUrl: `${assets.pdfjsDataUrl}standard_fonts/`,
     cMapUrl: `${assets.pdfjsDataUrl}cmaps/`,
+    password: encryptionOf(editable)?.password,
     // Not in WebKit, which keeps the ImageBitmaps pdf.js makes alive (see allowImageBitmaps).
     isOffscreenCanvasSupported: allowImageBitmaps(editable, createCanvas),
   });

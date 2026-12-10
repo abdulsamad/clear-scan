@@ -48,12 +48,16 @@ so the document looks exactly like the original.
   compressed again), turned the right way up as the phone recorded it, and is sized from the resolution
   the image records, else as a 300 dpi scan. What the camera recorded about the photo, such as where it
   was taken, is left out of the PDF. See [ADR 50](docs/adr/0050-image-input.md).
+- **Password-protected PDFs** - a PDF that needs a password to open, such as a bank statement or a
+  salary slip, asks for it in its card. The password opens the file in your browser tab and is never
+  saved or sent; the searchable PDF needs the same password (its `.txt` doesn't). Pages of such a file
+  aren't saved part-way, so keep the tab open until it's done. See [ADR 53](docs/adr/0053-password-files.md).
 - **A summary for every file** - size before and after, pages read, kept, blank and not read, time per page,
   words found, and a confidence chart with one bar per page.
 - **Lean output** - files usually come out smaller than they went in (a 116 MB journal became 107.5 MB),
   and pages that already have real text are kept exactly as they are.
-- **Survives a closed tab** - every finished page is saved in your browser; drop the same file again and
-  it continues where it stopped. Next visit, the page reminds you which files stopped part-way, with a
+- **Survives a closed tab** - every finished page is saved in your browser (except for a file with a
+  password); drop the same file again and it continues where it stopped. Next visit, the page reminds you which files stopped part-way, with a
   button to forget each (their names are kept on your device only).
 - **Tells you where to look** - average OCR confidence per file, and which pages read with low confidence:
   click one (or "Check 3 pages") to see it beside the original, as you can for tried pages.
@@ -126,9 +130,9 @@ hidden or minimized tabs, and the page warns if that happened.
   measured yet.
 - Tilted scans are benchmarked up to 3 degrees and tested up to 15. From about 20 degrees, text pushed
   into the page's corners by the tilt can be missed.
-- PDFs that need a password to open aren't supported. PDFs that only restrict what can be done with them
-  (an owner password) convert and keep their protection, unless their owner forbids changes or copying
-  text.
+- PDFs that need a password convert once it's typed in, whatever their owner restricts. PDFs that open
+  without one but restrict what can be done with them (an owner password) convert and keep their
+  protection, unless their owner forbids changes or copying text.
 - HEIC (the iPhone camera's default) and TIFF images aren't read, as most browsers can't decode them: save
   or share them as JPG or PNG first. Images added together always become one PDF; add them one at a time
   for a PDF each.

@@ -34,16 +34,17 @@ describe('errors written for people', () => {
     }
   });
 
-  it('an encrypted PDF keeps its message', async () => {
+  it("an encrypted PDF it can't open keeps its message", async () => {
     const doc = await PDFDocument.create();
     doc.addPage();
+    // An /Encrypt dictionary without the /O and /U every standard one has.
     doc.context.trailerInfo.Encrypt = doc.context.register(
       doc.context.obj({ Filter: 'Standard', V: 1, R: 2, P: -4 }),
     );
     const error = await openError(await doc.save({ useObjectStreams: false }));
     expect(error.code).toBe('encrypted');
     expect(error.message).toBe(
-      'This PDF is password-protected or encrypted. Remove the protection and try again.',
+      "This PDF is encrypted in a way that can't be opened here. Remove the protection and try again.",
     );
   });
 

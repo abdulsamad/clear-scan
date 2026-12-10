@@ -26,10 +26,27 @@ vi.mock('../src/render', async (importOriginal) => ({
     dpi,
   }),
 }));
-vi.mock('../src/open', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/open')>()),
-  openForRendering: (bytes: Uint8Array) => getDocument({ data: bytes, verbosity: 0 }),
-}));
+vi.mock('../src/open', async (importOriginal) => {
+  const { encryptionOf } = await import('../src/encryption');
+  return {
+    ...(await importOriginal<typeof import('../src/open')>()),
+    // With the password of a file that needs one, as the real one opens it (ADR 53).
+    openForRendering: (bytes: Uint8Array, _assets: unknown, editable: PDFDocument) =>
+      getDocument({ data: bytes, verbosity: 0, password: encryptionOf(editable)?.password }),
+  };
+});
+// Whether a job's pages are saved for resume: the store is opened for it.
+const stores = vi.hoisted(() => ({ opened: vi.fn() }));
+vi.mock('../src/store', async (importOriginal) => {
+  const store = await importOriginal<typeof import('../src/store')>();
+  return {
+    ...store,
+    openPageStore: (...args: Parameters<typeof store.openPageStore>) => {
+      stores.opened(...args);
+      return store.openPageStore(...args);
+    },
+  };
+});
 
 const assets = {} as OcrAssets;
 const createCanvas = () => {
@@ -54,8 +71,8 @@ async function scannedPdf(pages: number): Promise<Uint8Array> {
   return doc.save();
 }
 
-async function pageTexts(bytes: Uint8Array): Promise<string[]> {
-  const task = getDocument({ data: bytes.slice(), verbosity: 0 });
+async function pageTexts(bytes: Uint8Array, password?: string): Promise<string[]> {
+  const task = getDocument({ data: bytes.slice(), verbosity: 0, password });
   const doc = await task.promise;
   const texts = [];
   for (let n = 1; n <= doc.numPages; n++) {
@@ -218,5 +235,41 @@ describe('ocrPdf on a file protected only by an owner password (ADR 35)', () => 
     expect(new TextDecoder('latin1').decode(result.pdf)).toContain('/Encrypt');
     // Any viewer opens it without a password: the page's own text and the new layer.
     expect((await pageTexts(result.pdf))[0]).toBe('ProtectedPage1');
+  });
+});
+
+describe('ocrPdf on a file that needs a password (ADR 53)', () => {
+  afterEach(() => vi.clearAllMocks());
+  const input = () =>
+    new Uint8Array(readFileSync(new URL('fixtures/encrypted/user-aes-128.pdf', import.meta.url)));
+
+  it('reads it with its password and saves the result with the same password, keeping nothing', async () => {
+    fakeEngine(new Map());
+    // Resume is on by default, but never for a file that needs a password: its text isn't kept.
+    const result = await ocrPdf(input(), { assets, createCanvas, workers: 1, password: 'user' });
+    expect(result.pages.map((p) => p.ocr)).toEqual([true]);
+    expect(stores.opened).not.toHaveBeenCalled();
+    expect(result.jobKey).toBeNull();
+    expect((await pageTexts(result.pdf, 'user'))[0]).toBe('ProtectedPage1');
+    await expect(pageTexts(result.pdf)).rejects.toThrow(/password/i);
+  });
+
+  it('says it needs a password, or that the one given is wrong, before reading anything', async () => {
+    fakeEngine(new Map());
+    for (const [password, code] of [
+      [undefined, 'password'],
+      ['wrong', 'wrong-password'],
+    ] as const) {
+      const error = await ocrPdf(input(), { assets, createCanvas, workers: 1, password }).catch((e) => e);
+      expect(error).toMatchObject({ name: 'OcrError', code });
+    }
+    expect(engine.recognize).not.toHaveBeenCalled();
+  });
+
+  it('saves the pages of a file anyone can open, as before', async () => {
+    const owner = new Uint8Array(readFileSync(new URL('fixtures/encrypted/aes-256.pdf', import.meta.url)));
+    fakeEngine(new Map());
+    await ocrPdf(owner, { assets, createCanvas, workers: 1 });
+    expect(stores.opened).toHaveBeenCalledOnce();
   });
 });

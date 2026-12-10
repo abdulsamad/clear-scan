@@ -1,8 +1,8 @@
-// PDFs protected only by an owner password (ADR 35): anyone can open them (the user password is
-// empty), but the owner set restrictions. ClearScan opens them with the empty password, reads and
-// edits them decrypted, and saves the output encrypted again with the same key, /Encrypt dictionary
-// and file ID: the owner password and the permissions stay as they were. pdf-lib can't decrypt, so
-// this implements PDF's standard security handler (ISO 32000-2, 7.6.4): RC4 and AES, revisions 2-6.
+// Protected PDFs. Most open with an empty user password, and only their owner password restricts what
+// can be done (ADR 35); others need a password to open, which the person types in (ADR 53). ClearScan
+// reads and edits them decrypted, and saves the output encrypted again with the same key, /Encrypt
+// dictionary and file ID: both passwords and the permissions stay as they were. pdf-lib can't decrypt,
+// so this implements PDF's standard security handler (ISO 32000-2, 7.6.4): RC4 and AES, revisions 2-6.
 
 import {
   PDFArray,
@@ -32,16 +32,17 @@ import {
 /** Why a protected file is not opened. */
 export class ProtectedPdfError extends Error {
   constructor(
-    /** password: it needs one to open; permissions: its owner forbids changes or copying text;
-     * unsupported: a security handler or option this doesn't implement. */
-    readonly reason: 'password' | 'permissions' | 'unsupported',
+    /** password: it needs one to open; incorrect: the password given doesn't open it; permissions: its
+     * owner forbids changes or copying text; unsupported: a security handler or option this doesn't
+     * implement. */
+    readonly reason: 'password' | 'incorrect' | 'permissions' | 'unsupported',
   ) {
     super(`Protected PDF: ${reason}`);
     this.name = 'ProtectedPdfError';
   }
 }
 
-/** The empty password, padded (7.6.4.3.2, step a). */
+/** What a password is padded with to 32 bytes (7.6.4.3.2, step a): the empty password, padded. */
 const PADDING = Uint8Array.from([
   0x28, 0xbf, 0x4e, 0x5e, 0x4e, 0x75, 0x8a, 0x41, 0x64, 0x00, 0x4e, 0x56, 0xff, 0xfa, 0x01, 0x08, 0x2e, 0x2e,
   0x00, 0xb6, 0xd0, 0x68, 0x3e, 0x80, 0x2f, 0x0c, 0xa9, 0xfe, 0x64, 0x53, 0x69, 0x7a,
@@ -62,6 +63,11 @@ export class Encryption {
     readonly encryptMetadata: boolean,
     /** /P: the permission bits, as a signed 32-bit number. */
     readonly permissions: number,
+    /**
+     * For a file that opens only with a password: that password, as typed, for pdf.js to open the file
+     * (and what is made from it) with too. Undefined for a file anyone can open.
+     */
+    readonly password?: string,
   ) {}
 
   /** Changing the document (bit 4) and copying its text (bit 5) are both allowed. */
@@ -108,11 +114,13 @@ const bytesOf = (object: PDFObject | undefined): Uint8Array =>
   object instanceof PDFString || object instanceof PDFHexString ? object.asBytes() : new Uint8Array();
 
 /**
- * The encryption of the document whose trailer is in `context`, opened with the empty user password.
- * Throws `ProtectedPdfError`: `password` when the user password isn't empty, `unsupported` for anything
- * but the standard security handler as described above. Permissions are for the caller to check.
+ * The encryption of the document whose trailer is in `context`, opened with the empty user password or,
+ * failing that, with `password` as its user or owner password. Throws `ProtectedPdfError`: `password`
+ * when it needs a password and none was given, `incorrect` when `password` doesn't open it,
+ * `unsupported` for anything but the standard security handler as described above. Permissions are
+ * for the caller to check.
  */
-export async function openEncryption(context: PDFContext): Promise<Encryption> {
+export async function openEncryption(context: PDFContext, password?: string): Promise<Encryption> {
   const dict = context.lookup(context.trailerInfo.Encrypt);
   if (!(dict instanceof PDFDict) || dict.lookup(PDFName.of('Filter'))?.toString() !== '/Standard') {
     throw new ProtectedPdfError('unsupported');
@@ -151,29 +159,110 @@ export async function openEncryption(context: PDFContext): Promise<Encryption> {
   }
   if (!Number.isInteger(length) || length < 5 || length > 32) throw new ProtectedPdfError('unsupported');
 
-  let key: Uint8Array;
+  /**
+   * The file key if `password` (its bytes) is the user password or, unless `userOnly`, the owner
+   * password; undefined if neither.
+   */
+  let open: (password: Uint8Array, userOnly?: boolean) => Promise<Uint8Array | undefined>;
   if (revision >= 2 && revision <= 4) {
-    key = fileKey(revision, length, owner, permissions, id, encryptMetadata);
-    if (!emptyUserPassword(revision, key, user, id)) throw new ProtectedPdfError('password');
+    if (owner.length < 32 || user.length < 32) throw new ProtectedPdfError('unsupported');
+    const asUser = (padded: Uint8Array) => {
+      const key = fileKey(revision, length, padded, owner, permissions, id, encryptMetadata);
+      return opens(revision, key, user, id) ? key : undefined;
+    };
+    open = async (password, userOnly) =>
+      asUser(pad(password)) ??
+      (userOnly ? undefined : asUser(userFromOwner(revision, length, pad(password), owner)));
   } else if (revision === 5 || revision === 6) {
     if (user.length < 48) throw new ProtectedPdfError('unsupported');
-    const hash = (salt: Uint8Array) => (revision === 6 ? hash2B(salt) : sha(256, salt));
-    const check = await hash(user.subarray(32, 40));
-    if (!check.every((b, i) => b === user[i])) throw new ProtectedPdfError('password');
-    const intermediate = await hash(user.subarray(40, 48));
-    const encryptedKey = bytesOf(dict.lookup(PDFName.of('UE')));
-    if (encryptedKey.length !== 32) throw new ProtectedPdfError('unsupported');
-    key = await aesDecryptBlocks(intermediate, new Uint8Array(16), encryptedKey);
+    const hash = (password: Uint8Array, salt: Uint8Array, userData: Uint8Array) =>
+      revision === 6 ? hash2B(password, salt, userData) : sha(256, concatBytes(password, salt, userData));
+    // The file key, kept encrypted with a key made from each password (algorithm 2.A).
+    const unwrap = async (intermediate: Uint8Array, name: 'UE' | 'OE') => {
+      const encryptedKey = bytesOf(dict.lookup(PDFName.of(name)));
+      if (encryptedKey.length !== 32) throw new ProtectedPdfError('unsupported');
+      return aesDecryptBlocks(intermediate, new Uint8Array(16), encryptedKey);
+    };
+    const none = new Uint8Array();
+    open = async (typed, userOnly) => {
+      const password = typed.subarray(0, 127);
+      if (equal(await hash(password, user.subarray(32, 40), none), user.subarray(0, 32))) {
+        return unwrap(await hash(password, user.subarray(40, 48), none), 'UE');
+      }
+      if (userOnly || owner.length < 48) return undefined;
+      const userData = user.subarray(0, 48);
+      if (equal(await hash(password, owner.subarray(32, 40), userData), owner.subarray(0, 32))) {
+        return unwrap(await hash(password, owner.subarray(40, 48), userData), 'OE');
+      }
+      return undefined;
+    };
   } else {
     throw new ProtectedPdfError('unsupported');
   }
-  return new Encryption(key, revision, strings, streams, encryptMetadata, permissions);
+
+  const encryption = (key: Uint8Array, typed?: string) =>
+    new Encryption(key, revision, strings, streams, encryptMetadata, permissions, typed);
+  // The empty password first, as the user password only (as pdf.js, which draws the pages, tries it):
+  // most protected files open with it (ADR 35).
+  const anyone = await open(new Uint8Array(), true);
+  if (anyone) return encryption(anyone);
+  if (!password) throw new ProtectedPdfError('password');
+  for (const bytes of passwordBytes(password, revision)) {
+    const key = await open(bytes);
+    if (key) return encryption(key, password);
+  }
+  throw new ProtectedPdfError('incorrect');
 }
 
-/** Algorithm 2: the file key from the empty user password (revisions 2-4). */
+const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** Each character's low byte: a password's bytes up to revision 4 (PDFDocEncoding, for typed text). */
+const lowBytes = (text: string) =>
+  Uint8Array.from({ length: text.length }, (_, i) => text.charCodeAt(i) & 0xff);
+
+/** UTF-8, a password's encoding from revision 5 (low bytes for text it can't encode, as pdf.js does). */
+function utf8(text: string): Uint8Array {
+  try {
+    encodeURIComponent(text); // throws for a lone surrogate
+  } catch {
+    return lowBytes(text);
+  }
+  return new TextEncoder().encode(text);
+}
+
+/** SASLprep (RFC 4013) as pdf.js applies it for revision 6: odd spaces made plain, some marks dropped. */
+const saslPrep = (text: string) =>
+  text
+    .replace(/[\u00a0\u1680\u2000-\u200b\u202f\u205f\u3000]/g, ' ')
+    .replace(/[\u00ad\u034f\u1806\u180b-\u180d\u200c\u200d\u2060\ufe00-\ufe0f\ufeff]/g, '')
+    .normalize('NFKC');
+
+/**
+ * The bytes a typed password stands for, as pdf.js reads it (so the pages it draws open with the same
+ * password): each character's low byte up to revision 4; UTF-8 from revision 5, for revision 6 after
+ * SASLprep and then, if that changed it, as typed.
+ */
+function passwordBytes(password: string, revision: number): Uint8Array[] {
+  if (revision <= 4) return [lowBytes(password)];
+  if (revision === 5) return [utf8(password)];
+  const prepared = saslPrep(password);
+  return prepared === password ? [utf8(password)] : [utf8(prepared), utf8(password)];
+}
+
+/** A password's bytes, cut or padded to 32 (algorithm 2, step a). */
+function pad(password: Uint8Array): Uint8Array {
+  const padded = new Uint8Array(32);
+  const n = Math.min(32, password.length);
+  padded.set(password.subarray(0, n));
+  padded.set(PADDING.subarray(0, 32 - n), n);
+  return padded;
+}
+
+/** Algorithm 2: the file key from a padded user password (revisions 2-4). */
 function fileKey(
   revision: number,
   length: number,
+  padded: Uint8Array,
   owner: Uint8Array,
   permissions: number,
   id: Uint8Array,
@@ -182,14 +271,14 @@ function fileKey(
   const p = Uint8Array.of(permissions, permissions >> 8, permissions >> 16, permissions >> 24);
   const unencryptedMetadata =
     revision >= 4 && !encryptMetadata ? Uint8Array.of(255, 255, 255, 255) : new Uint8Array();
-  let hash = md5(concatBytes(PADDING, owner.subarray(0, 32), p, id, unencryptedMetadata));
+  let hash = md5(concatBytes(padded, owner.subarray(0, 32), p, id, unencryptedMetadata));
   const n = revision === 2 ? 5 : length;
   if (revision >= 3) for (let i = 0; i < 50; i++) hash = md5(hash.subarray(0, n));
   return hash.slice(0, n);
 }
 
-/** Algorithms 4 and 5: whether `key` (from the empty password) opens the document. */
-function emptyUserPassword(revision: number, key: Uint8Array, user: Uint8Array, id: Uint8Array): boolean {
+/** Algorithms 4 and 5 (revisions 2-4): whether `key` is the file key, checked against /U. */
+function opens(revision: number, key: Uint8Array, user: Uint8Array, id: Uint8Array): boolean {
   if (revision === 2) return rc4(key, PADDING).every((b, i) => b === user[i]);
   let x = rc4(key, md5(concatBytes(PADDING, id)));
   for (let i = 1; i <= 19; i++)
@@ -200,12 +289,30 @@ function emptyUserPassword(revision: number, key: Uint8Array, user: Uint8Array, 
   return x.every((b, i) => b === user[i]);
 }
 
-/** Algorithm 2.B (revision 6) for the empty password and a user salt. */
-async function hash2B(salt: Uint8Array): Promise<Uint8Array> {
-  let k = await sha(256, salt);
+/**
+ * Algorithm 7, steps a-b (revisions 2-4): the padded user password that /O holds, decrypted with the
+ * key algorithm 3 (steps a-d) makes from a padded owner password.
+ */
+function userFromOwner(revision: number, length: number, padded: Uint8Array, owner: Uint8Array): Uint8Array {
+  let hash = md5(padded);
+  if (revision >= 3) for (let i = 0; i < 50; i++) hash = md5(hash);
+  const key = hash.subarray(0, revision === 2 ? 5 : length);
+  let x = owner.subarray(0, 32);
+  if (revision === 2) return rc4(key, x);
+  for (let i = 19; i >= 0; i--)
+    x = rc4(
+      key.map((b) => b ^ i),
+      x,
+    );
+  return x;
+}
+
+/** Algorithm 2.B (revision 6): a password's hash with a salt and, for the owner password, /U. */
+async function hash2B(password: Uint8Array, salt: Uint8Array, userData: Uint8Array): Promise<Uint8Array> {
+  let k = await sha(256, concatBytes(password, salt, userData));
   let e: Uint8Array = Uint8Array.of(0);
   for (let i = 0; i < 64 || (e.at(-1) as number) > i - 32; i++) {
-    const block = k; // password (empty) + K + user data (empty for the user password)
+    const block = concatBytes(password, k, userData);
     const k1 = new Uint8Array(block.length * 64);
     for (let r = 0; r < 64; r++) k1.set(block, r * block.length);
     e = await aesEncryptBlocks(k.subarray(0, 16), k.subarray(16, 32), k1);
