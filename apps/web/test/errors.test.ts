@@ -7,9 +7,10 @@ describe('userMessage', () => {
     for (const error of [
       new OcrError('This PDF has no pages.', 'unreadable'),
       new OcrError(
-        'This PDF is password-protected or encrypted. Remove the protection and try again.',
+        "This PDF is encrypted in a way that can't be opened here. Remove the protection and try again.",
         'encrypted',
       ),
+      new OcrError("That password doesn't open this PDF.", 'wrong-password'),
       new OcrError(
         "Couldn't download the OCR engine. Check your internet connection, then try again.",
         'engine',

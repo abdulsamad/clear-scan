@@ -15,9 +15,9 @@ const PAGES: FixturePage[] = [
 ];
 
 /** Text of each page of a PDF, as a PDF viewer's copy/paste would see it. */
-async function pageTexts(pdf: Uint8Array): Promise<string[]> {
+async function pageTexts(pdf: Uint8Array, password?: string): Promise<string[]> {
   // pdf.js takes ownership of the buffer it is given, so pass a copy.
-  const task = getDocument({ data: pdf.slice(), standardFontDataUrl: STANDARD_FONTS });
+  const task = getDocument({ data: pdf.slice(), standardFontDataUrl: STANDARD_FONTS, password });
   const doc = await task.promise;
   const texts: string[] = [];
   for (let n = 1; n <= doc.numPages; n++) {
@@ -341,6 +341,33 @@ test('converts a PDF protected by an owner password and keeps its protection', a
   expect(new TextDecoder('latin1').decode(output)).toContain('/Encrypt');
   const [text] = await pageTexts(output);
   expect(text).toContain('Protected');
+});
+
+// A PDF that needs a password converts once it is typed, even if its owner forbids changes and
+// copying; the result needs the same password, and its pages aren't saved part-way (ADR 53).
+test('converts a PDF that needs a password, and the result needs it too', async ({ page }) => {
+  await page.goto('/');
+  const input = await readFile(
+    new URL('../packages/core/test/fixtures/encrypted/user-no-changes.pdf', import.meta.url),
+  );
+  await page.setInputFiles('#file', { name: 'statement.pdf', mimeType: 'application/pdf', buffer: input });
+  const field = page.getByLabel('Password for statement.pdf');
+  await field.fill('user');
+  await field.press('Enter');
+  await expect(page.locator('.job-status')).toHaveText('Ready - 1 page');
+  await convert(page);
+  const card = page.locator('.job.done');
+  await expect(card).toContainText('Done - 1 page', { timeout: 120_000 });
+  await expect(card.locator('.job-note')).toHaveText(
+    'The searchable PDF opens with the same password. The text file has none.',
+  );
+  // Nothing of it was kept for resuming (other files' pages stay saved until their PDF is downloaded).
+  const databases = await page.evaluate(async () => (await indexedDB.databases()).map((db) => db.name));
+  expect(databases).not.toContain('ocr-jobs');
+  const output = await download(page, /searchable pdf/i);
+  expect(new TextDecoder('latin1').decode(output)).toContain('/Encrypt');
+  expect((await pageTexts(output, 'user'))[0]).toContain('Protected');
+  await expect(pageTexts(output)).rejects.toThrow(/password/i);
 });
 
 test('cancel stops a running job', async ({ page }) => {

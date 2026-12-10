@@ -41,19 +41,22 @@ import {
 
 /**
  * What `PDFDocument.load(bytes, { updateMetadata: false })` returns, with duplicates resolved by the
- * xref, and, for a file protected only by an owner password, decrypted (ADR 35): its encryption is kept
- * with the document (`encryptionOf`) for saving. Throws `ProtectedPdfError` for a protected file that
- * can't be opened, or whose owner forbids changing it or copying its text.
+ * xref, and, for a protected file, decrypted: opened with the empty password (ADR 35) or with
+ * `password` (ADR 53). Its encryption is kept with the document (`encryptionOf`) for saving. Throws
+ * `ProtectedPdfError` for a protected file that can't be opened, or that opens without a password but
+ * whose owner forbids changing it or copying its text.
  */
-export async function loadEditable(bytes: Uint8Array): Promise<PDFDocument> {
+export async function loadEditable(bytes: Uint8Array, password?: string): Promise<PDFDocument> {
   // An encrypted file's object streams can only be read once the trailer is known: set them aside.
   const mayBeEncrypted = contains(bytes, ENCRYPT);
   let parser = new RecordingParser(bytes, mayBeEncrypted ? { keepObjectStreams: true } : {});
   let context = await parser.parseDocument();
   parser.stopRecording();
   if (context.trailerInfo.Encrypt) {
-    const encryption = await openEncryption(context);
-    if (!encryption.allowsChanges) throw new ProtectedPdfError('permissions');
+    const encryption = await openEncryption(context, password);
+    // A file anyone can open keeps its owner's restrictions (ADR 35). One opened with its password
+    // converts whatever they are: the person who has the password decides (ADR 53).
+    if (!encryption.password && !encryption.allowsChanges) throw new ProtectedPdfError('permissions');
     // Parsed again, each object stream decrypted before its objects are read. Duplicates are not
     // resolved through the xref here (the xref reader can't decrypt object streams).
     parser = new RecordingParser(bytes, { decrypt: encryption, lengths: context });

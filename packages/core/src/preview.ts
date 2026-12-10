@@ -61,6 +61,11 @@ export interface PreviewOptions {
   createCanvas: CanvasFactory;
   /** Stop opening: rejects with an AbortError and keeps nothing. */
   signal?: AbortSignal;
+  /**
+   * The password of a file that needs one to open (ADR 53), held only while it is open. A sample cut
+   * from it, and a try's result, need the same password.
+   */
+  password?: string | undefined;
 }
 
 const abortError = () => new DOMException('Cancelled', 'AbortError');
@@ -70,8 +75,8 @@ const abortError = () => new DOMException('Cancelled', 'AbortError');
  * before anyone waits for a conversion. Holds a pdf-lib and a pdf.js copy until `close()`.
  */
 export async function openPreview(bytes: Uint8Array, options: PreviewOptions): Promise<PdfPreview> {
-  const { assets, createCanvas, signal } = options;
-  const editable = await openForEditing(bytes);
+  const { assets, createCanvas, signal, password } = options;
+  const editable = await openForEditing(bytes, password);
   // pdf-lib's parse can't be interrupted, but a cancelled open never makes pdf.js's copy.
   if (signal?.aborted) throw abortError();
   const loadingTask = openForRendering(bytes.slice(), assets, editable, createCanvas);

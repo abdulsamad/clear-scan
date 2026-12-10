@@ -15,6 +15,7 @@ import type { Compare } from './compare';
 import type { Review } from './review';
 import type { CheckPlan, Summary } from './summary';
 import { finishedTitle, titleStage, type TitleStage, workingTitle } from './tabtitle';
+import { createUnlock, type Unlock } from './unlock';
 import { countJob } from './usage';
 import { languageHintText, nameList, unfinishedText } from './wording';
 
@@ -54,6 +55,13 @@ interface Job {
   pageCount: number | null;
   /** Set once the file is converted. */
   outputs: Outputs | null;
+  /**
+   * The password its PDF opens with, if it needs one (ADR 53): typed into the card, kept here in this
+   * tab's memory only, and dropped with the card. Never stored or sent.
+   */
+  password: string | null;
+  /** The form asking for that password, while the card waits for it. */
+  unlock: Unlock | null;
 }
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -360,6 +368,8 @@ function createJob(file: File, batchIndex: number, added: Added): Job {
     previewButton: q('.preview'),
     pageCount: added.images || null, // a page per image
     outputs: null,
+    password: null,
+    unlock: null,
   };
   job.bar.setAttribute('aria-label', `Progress for ${added.name}`);
   job.bar.value = 0;
@@ -419,6 +429,7 @@ function moveCards(update: () => void): void {
 }
 
 function setState(job: Job, state: 'done' | 'error' | 'cancelled', text: string): void {
+  stopAsking(job);
   job.el.classList.remove('ready', 'done', 'error', 'cancelled');
   job.el.classList.add(state);
   job.status.textContent = text;
@@ -475,7 +486,8 @@ function showReady(job: Job): void {
 }
 
 async function showPreview(job: Job): Promise<void> {
-  if (previewing?.job === job || !ready.has(job)) return;
+  // A card asking for its password opens with the one typed, and is ready only once it has opened.
+  if (previewing?.job === job || !(ready.has(job) || job.unlock)) return;
   closePreview();
   closeCheck(); // one file's pages at a time (ADR 44)
   const current: Previewing = {
@@ -514,14 +526,26 @@ async function showPreview(job: Job): Promise<void> {
     }
     const bytes = new Uint8Array(await job.file.arrayBuffer());
     if (previewing !== current) return; // closed before it started opening
-    current.opening = core.openPreview(bytes, { assets, createCanvas, signal: current.abort.signal });
+    current.opening = core.openPreview(bytes, {
+      assets,
+      createCanvas,
+      signal: current.abort.signal,
+      password: job.password ?? undefined,
+    });
     preview = await current.opening;
   } catch (error) {
     if (previewing !== current) return; // closed meanwhile; closePreview let go of it
+    // A file that needs a password asks for it (ADR 53).
+    if (needsPassword(error)) {
+      previewing = null;
+      askForPassword(job, error.code === 'wrong-password');
+      return;
+    }
     logError(error);
     // Only a problem with the file itself (encrypted, unreadable) ends here for good. Anything else -
     // offline, a site update since the page loaded - leaves it ready to convert or to try again.
     if (!isOcrError(error)) {
+      passwordTaken(job); // unchecked, if it was asking: converting checks it
       closePreview();
       showDetail(job, "Couldn't show this file's pages, but it can still be converted.");
       return;
@@ -538,10 +562,11 @@ async function showPreview(job: Job): Promise<void> {
       preview,
       stem: stem(job.file),
       workers: () => sampleWorkers(core),
-      runSample,
+      runSample: (pdf, onProgress, signal) => runSample(pdf, onProgress, signal, job.password),
     });
   } catch (error) {
     console.error(error); // the file itself opened fine, so it can still be converted
+    passwordTaken(job);
     closePreview();
     showDetail(job, "Couldn't show this file's pages, but it can still be converted.");
     return;
@@ -550,9 +575,83 @@ async function showPreview(job: Job): Promise<void> {
   job.pageCount = preview.pageCount;
   void reshape(job, () => {
     if (previewing !== current) return; // closed in the frame before this ran
+    const hadFocus = job.unlock?.element.contains(document.activeElement) ?? false;
+    passwordTaken(job); // its password opened it
     job.actions.before(review.element);
     showReady(job);
+    if (hadFocus) job.convertButton.focus({ preventScroll: true });
   }).then(() => settleArrival(job.el));
+}
+
+/** Whether an error is a file asking for its password, or saying the one given is wrong (ADR 53). */
+const needsPassword = (error: unknown): error is Error & { code: 'password' | 'wrong-password' } =>
+  isOcrError(error) && (error.code === 'password' || error.code === 'wrong-password');
+
+/**
+ * A card whose file needs a password to open asks for it, in place of its buttons, and leaves the
+ * ready files until the password opens it (ADR 53). `wrong`: the one just tried didn't.
+ */
+function askForPassword(job: Job, wrong: boolean): void {
+  ready.delete(job);
+  updateBatch();
+  const tried = job.password;
+  job.password = null;
+  // What is wrong shows under the field (unlock.ts); the status says what the card waits for.
+  if (job.unlock) {
+    job.status.textContent = 'Needs a password';
+    job.unlock.busy(false);
+    if (wrong) job.unlock.wrong();
+    return;
+  }
+  const unlock = createUnlock(job.added.name, (password) => openWithPassword(job, password));
+  job.unlock = unlock;
+  const hadFocus = job.el.contains(document.activeElement);
+  void reshape(job, () => {
+    job.el.classList.add('ready', 'locked');
+    job.status.textContent = 'Needs a password';
+    showDetail(job, '');
+    setProgress(job, 0);
+    // Back from converting, which took its buttons out of the card.
+    if (!job.convertButton.isConnected) job.actions.prepend(job.convertButton, job.previewButton);
+    job.convertButton.hidden = job.previewButton.hidden = true;
+    job.cancelButton.textContent = 'Remove';
+    job.actions.before(unlock.element);
+    // Asked again when converting reached it with a password that turned out wrong: that one is back.
+    if (wrong && tried) unlock.wrong(tried);
+    if (hadFocus) unlock.focus();
+  });
+}
+
+/**
+ * Open a card's file with the password typed: its pages show, and it is ready to convert. Until then it
+ * stays out of the ready files, so nothing moves under the field while the password is checked.
+ */
+function openWithPassword(job: Job, password: string): void {
+  job.password = password;
+  job.unlock?.busy(true);
+  void showPreview(job);
+}
+
+/** A card that was asking takes the password typed: it stops asking and is ready, in its place. */
+function passwordTaken(job: Job): void {
+  if (!job.unlock) return;
+  stopAsking(job);
+  // The ready files keep the order of the list (see updateBatch).
+  const files = [...ready, job].sort((a, b) =>
+    a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+  );
+  ready.clear();
+  for (const file of files) ready.add(file);
+  updateBatch();
+}
+
+/** The card stops asking for a password: its file opened, or it went on without (an error). */
+function stopAsking(job: Job): void {
+  if (!job.unlock) return;
+  job.unlock.element.remove();
+  job.unlock = null;
+  job.el.classList.remove('locked');
+  job.convertButton.hidden = false;
 }
 
 /** A ready card's file can't be used after all: it leaves the ready files and says why. */
@@ -581,6 +680,13 @@ function closePreview(): void {
   const release = preview ? preview.close() : (opening?.then((p) => p.close()) ?? Promise.resolve());
   released = Promise.all([released, release.catch(() => {})]);
   if (ready.has(job)) showReady(job);
+  // Closed while opening with a password typed (another file's pages opened): it asks again, with
+  // what was typed still in the field, the password unchecked.
+  if (job.unlock) {
+    job.password = null;
+    job.status.textContent = 'Needs a password';
+    job.unlock.busy(false);
+  }
 }
 
 /** OCR workers a try uses. Beside a running conversion, one: a try should barely slow it down. */
@@ -591,6 +697,7 @@ async function runSample(
   pdf: Uint8Array,
   onProgress: (progress: OcrProgress) => void,
   signal: AbortSignal,
+  password: string | null,
 ): Promise<OcrResult> {
   const core = await import('@clearscan/core');
   const result = await core.ocrPdf(pdf, {
@@ -602,6 +709,7 @@ async function runSample(
     forceOcr: forceOcr.checked,
     resume: false,
     workers: sampleWorkers(core),
+    password: password ?? undefined, // a sample keeps its file's password
   });
   logPageFailures(result.failures);
   return result;
@@ -637,6 +745,7 @@ function convert(jobs: Job[]): void {
 
 function removeJob(job: Job): void {
   ready.delete(job);
+  job.password = null;
   // The focused Remove button goes with the card: move focus to a neighbouring card (not one of its
   // buttons, which a repeated Enter would press, nor "Convert all files", which shares the list), or
   // to the file picker.
@@ -661,7 +770,7 @@ function removeJob(job: Job): void {
  * queued one before it starts. (A running file's card turns "Cancelled" when its job has stopped.)
  */
 function cancelJob(job: Job): void {
-  if (ready.has(job)) {
+  if (ready.has(job) || job.unlock) {
     job.controller.abort(); // stops making its PDF, if its images are still being made into one
     return removeJob(job);
   }
@@ -744,6 +853,15 @@ cancelAllButton.addEventListener('click', cancelAll);
 
 const stem = (file: File) => stemOf(file.name);
 
+/**
+ * What the card says while pages are read: how to pick up where it stops, or, for a file with a
+ * password, whose pages are never saved (ADR 53), to keep the tab open.
+ */
+const progressNote = (job: Job) =>
+  job.password
+    ? "Keep this tab open. Progress isn't saved for files with a password."
+    : `Progress is saved: if this tab closes, ${addAgain(job)} to continue.`;
+
 /** How to pick up saved progress: the same file again, or the same images together (ADR 50). */
 const addAgain = ({ added }: Job) =>
   added.images > 1
@@ -790,9 +908,10 @@ const brand = __BRAND_NAME__;
 const pageTitle = document.title;
 /**
  * This run of the queue, until it empties: files started so far (a queued file cancelled before its
- * turn never starts, so it never moves the count), and how many ended done or failed.
+ * turn never starts, so it never moves the count), and how many ended done or failed, or found they
+ * need a password (ADR 53).
  */
-const run = { started: 0, finished: 0, failed: 0 };
+const run = { started: 0, finished: 0, failed: 0, locked: 0 };
 /** Whether the title now reports a finished run ("Done - ...") that the visitor hasn't seen yet. */
 let reportsResult = false;
 
@@ -805,7 +924,7 @@ function showWorkingTitle(stage: TitleStage): void {
 /** The queue has emptied: report how the run went, or go back to the plain title if nothing was kept. */
 function runEnded(): void {
   const title = finishedTitle(brand, run);
-  run.started = run.finished = run.failed = 0;
+  run.started = run.finished = run.failed = run.locked = 0;
   reportsResult = title !== null;
   document.title = title ?? pageTitle;
 }
@@ -824,7 +943,8 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /** What happened to a file that was converting. */
-type Outcome = 'done' | 'failed' | 'cancelled';
+/** locked: it needs a password, and waits for it in its card (ADR 53). */
+type Outcome = 'done' | 'failed' | 'cancelled' | 'locked';
 
 /** A file left the queue and starts converting. */
 function jobStarted(): void {
@@ -834,9 +954,11 @@ function jobStarted(): void {
   renderUnfinished(); // its saved pages, if any, are about to change: its row waits
 }
 
-/** A file stopped converting: done, failed or cancelled. */
+/** A file stopped converting: done, failed, cancelled, or waiting for its password. */
 function jobEnded(outcome: Outcome): void {
-  if (outcome !== 'cancelled') run[outcome === 'done' ? 'finished' : 'failed']++;
+  if (outcome === 'done') run.finished++;
+  else if (outcome === 'failed') run.failed++;
+  else if (outcome === 'locked') run.locked++;
   current = null;
   updateCancelAll();
   void refreshUnfinished(); // pages saved by this run, or none left
@@ -899,7 +1021,7 @@ async function runJob(job: Job): Promise<Outcome> {
           fresh === 0 && restored
             ? `Resuming - ${plural(restored, 'page')} of ${total.toLocaleString()} already done`
             : `Page ${done.toLocaleString()} of ${total.toLocaleString()}${eta}`;
-        showDetail(job, `Progress is saved: if this tab closes, ${addAgain(job)} to continue.`);
+        showDetail(job, progressNote(job));
         setProgress(job, total ? done / total : null);
         return;
       }
@@ -945,6 +1067,7 @@ async function runJob(job: Job): Promise<Outcome> {
       languages,
       forceOcr: forceOcr.checked,
       fileName: job.added.name, // kept with the saved pages, on this device only (ADR 47)
+      password: job.password ?? undefined, // then nothing is saved (ADR 53)
     });
     const finishedAt = performance.now();
     const elapsedMs = finishedAt - startedAt;
@@ -974,14 +1097,22 @@ async function runJob(job: Job): Promise<Outcome> {
     return 'done';
   } catch (error) {
     ended = true;
-    const cancelled = error instanceof DOMException && error.name === 'AbortError';
+    // Cancelled, even if opening the file failed first: pdf-lib's parse can't be interrupted, so a
+    // file found to need a password can report that after Cancel.
+    const cancelled =
+      job.controller.signal.aborted || (error instanceof DOMException && error.name === 'AbortError');
+    if (!cancelled && needsPassword(error)) {
+      // Nothing was read: it waits for its password, as when its pages are opened (ADR 53).
+      askForPassword(job, error.code === 'wrong-password');
+      return 'locked';
+    }
     countJob(cancelled ? 'cancelled' : 'failed', job.file.size, pageCount, languages.length);
     if (cancelled) {
       reshape(job, () => {
         setState(job, 'cancelled', 'Cancelled');
         // Pages read so far stay saved, so the same file picks up where it stopped. (After a failure
         // there is no such hint: the same file fails the same way.)
-        if (pagesDone) showDetail(job, `Progress is saved: ${addAgain(job)} to continue.`);
+        if (pagesDone && !job.password) showDetail(job, `Progress is saved: ${addAgain(job)} to continue.`);
       });
     } else {
       logError(error);
@@ -1041,6 +1172,13 @@ function finish(
     job.actions.before(view);
   } catch (error) {
     console.error(error);
+  }
+  // Just above the downloads, which it is about (ADR 53).
+  if (job.password) {
+    const note = document.createElement('p');
+    note.className = 'job-note';
+    note.textContent = 'The searchable PDF opens with the same password. The text file has none.';
+    job.actions.before(note);
   }
 }
 
@@ -1157,7 +1295,12 @@ async function checkPages(view: CheckView, at: number): Promise<void> {
     // The same way a try opens them, so the pages are drawn the same way.
     const bytes = new Uint8Array(await job.file.arrayBuffer());
     if (checking !== current) return;
-    current.opening = core.openPreview(bytes, { assets, createCanvas, signal: current.abort.signal });
+    current.opening = core.openPreview(bytes, {
+      assets,
+      createCanvas,
+      signal: current.abort.signal,
+      password: job.password ?? undefined,
+    });
     const preview = await current.opening;
     if (checking !== current) return; // closed while opening; closeCheck closes it
     current.preview = preview;

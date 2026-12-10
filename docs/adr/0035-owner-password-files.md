@@ -30,7 +30,8 @@ algorithms 2, 2.A and 2.B), with MD5 and RC4 in `crypto.ts` and AES and SHA-2 fr
 - **Refused**, with plain messages (`OcrError` `encrypted`): files that need a user password, files
   whose owner forbids changing the document (permission bit 4) or copying its text (bit 5; the `.txt`
   output is a copy of the text), and anything but the standard handler as above (crypt filters on single
-  streams, other security handlers).
+  streams, other security handlers). Files that need a password ([ADR 53](0053-password-files.md),
+  2026-12-10): now asked for in their card and opened with it, whatever their owner's restrictions.
 - **Saving** (`saveDocument`, `compact.ts`): every indirect object's strings and streams are encrypted as
   copies, each with its own object key, and the document is saved without object streams: its strings
   are encrypted one by one, and an object stream would encrypt them again. "Try a few pages" builds its

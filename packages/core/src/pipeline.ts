@@ -10,6 +10,7 @@ import {
 import type { PDFPageProxy } from 'pdfjs-dist';
 import { analysePage, existingText, hasRealText, repeatsVisibleText } from './classify';
 import { removeUnreachableObjects, saveCompact, shareIdenticalFonts } from './compact';
+import { encryptionOf } from './encryption';
 import { graftLayer } from './graft';
 import { openForEditing, openForRendering } from './open';
 import { pageList } from './pages';
@@ -66,8 +67,16 @@ export interface OcrOptions {
   languages?: readonly string[];
   /** OCR every page, even ones that already have real (visible) text. Off by default. */
   forceOcr?: boolean;
-  /** Save each finished page and reuse saved pages of the same job (IndexedDB). On by default. */
+  /**
+   * Save each finished page and reuse saved pages of the same job (IndexedDB). On by default, and
+   * always off for a file that needs a password: its text is never kept unprotected (ADR 53).
+   */
   resume?: boolean;
+  /**
+   * The password of a file that needs one to open (ADR 53). It is used to open the file in memory,
+   * never kept or sent anywhere; the output needs the same password.
+   */
+  password?: string | undefined;
   /**
    * The file's name, kept with saved progress on this device only (never sent anywhere), so an app can
    * say which file stopped part-way (ADR 47).
@@ -157,7 +166,7 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
   );
 
   onProgress({ stage: 'opening', done: 0, total: 0 });
-  const output = await openForEditing(bytes);
+  const output = await openForEditing(bytes, options.password);
   // pdf.js transfers the buffer to its worker, so it gets a copy.
   const loadingTask = openForRendering(bytes.slice(), assets, output, createCanvas);
 
@@ -188,7 +197,7 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
     throwIfAborted();
 
     // Resume: reuse results an interrupted run of this exact job saved (same file, models, options).
-    if (options.resume !== false) {
+    if (options.resume !== false && !encryptionOf(output)?.password) {
       job = await unlessAborted(
         jobKey(bytes, {
           modelHashes: models.map(({ code }) => modelHash(code)),

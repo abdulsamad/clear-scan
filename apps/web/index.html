@@ -305,9 +305,14 @@
         <details class="glass">
           <summary>Can it open password-protected PDFs?</summary>
           <p>
-            Not ones that need a password to open. PDFs that only restrict what can be done with them (an
-            owner password) convert and keep their protection, unless the owner forbids changes or copying
-            text.
+            Yes. A PDF that needs a password to open, such as a bank statement or a salary slip, asks for it
+            in its card. The password opens the file in your browser tab and is never saved or sent anywhere.
+            The searchable PDF needs the same password; the text file doesn't. Progress isn't saved for these
+            files, so keep the tab open until it's done.
+          </p>
+          <p>
+            PDFs that open without a password but restrict what can be done with them (an owner password)
+            convert and keep their protection, unless the owner forbids changes or copying text.
           </p>
         </details>
       </section>
@@ -363,6 +368,21 @@
           </svg>
           <svg
             aria-hidden="true"
+            class="lock"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <rect x="5" y="11" width="14" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+          </svg>
+          <svg
+            aria-hidden="true"
             class="check"
             width="20"
             height="20"
@@ -405,6 +425,31 @@
           </div>
         </div>
       </li>
+    </template>
+
+    <!-- A PDF that needs a password to open asks for it in its card (unlock.ts, ADR 53). -->
+    <template id="unlock-tpl">
+      <form class="unlock" novalidate>
+        <label class="unlock-label">Password<span class="visually-hidden"></span></label>
+        <div class="unlock-row">
+          <div class="unlock-box">
+            <input
+              class="unlock-input"
+              type="password"
+              autocomplete="off"
+              autocapitalize="off"
+              autocorrect="off"
+              spellcheck="false"
+              enterkeyhint="go"
+            />
+            <button class="link accent unlock-show" type="button" aria-label="Show password">Show</button>
+          </div>
+          <button class="btn primary unlock-open" type="submit">
+            Open<span class="visually-hidden"></span>
+          </button>
+        </div>
+        <p class="unlock-hint" aria-live="polite">Stays in this tab. Never saved or sent.</p>
+      </form>
     </template>
 
     <!-- A finished card's hint that the language may be wrong (main.ts, showLanguageHint). -->

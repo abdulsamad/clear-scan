@@ -1,6 +1,7 @@
-// PDFs protected only by an owner password (ADR 35), made by qpdf: fixtures/encrypted/make.ts.
+// Protected PDFs made by qpdf (fixtures/encrypted/make.ts): ones that open without a password (ADR 35)
+// and ones that need one (ADR 53).
 import { readFileSync } from 'node:fs';
-import { PDFArray, PDFName, PDFRef } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRef } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { describe, expect, it } from 'vitest';
 import { saveCompact } from '../src/compact';
@@ -13,9 +14,9 @@ import { decodeStream } from '../src/strip/page';
 const fixture = (name: string) =>
   new Uint8Array(readFileSync(new URL(`fixtures/encrypted/${name}.pdf`, import.meta.url)));
 
-/** What pdf.js reads from a PDF (opened as any viewer would, with no password): text and its title. */
-async function pdfjs(bytes: Uint8Array) {
-  const task = getDocument({ data: bytes.slice(), verbosity: 0 });
+/** What pdf.js reads from a PDF (opened as any viewer would, with `password` if given): text and its title. */
+async function pdfjs(bytes: Uint8Array, password?: string) {
+  const task = getDocument({ data: bytes.slice(), verbosity: 0, password });
   const doc = await task.promise;
   const content = await (await doc.getPage(1)).getTextContent();
   const { info } = await doc.getMetadata();
@@ -123,14 +124,127 @@ describe('files protected only by an owner password (ADR 35)', () => {
     expect(encryptionOf(await openForEditing(sample))).toBeDefined();
   });
 
-  it.each([
-    ['no-modify', /doesn't allow changing it or copying its text/],
-    ['no-extract', /doesn't allow changing it or copying its text/],
-    ['user-password', /password-protected or encrypted/],
-  ])('refuses %s with a plain message', async (name, message) => {
+  it.each(['no-modify', 'no-extract'])('refuses %s with a plain message', async (name) => {
     const error = await openForEditing(fixture(name)).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(OcrError);
     expect((error as OcrError).code).toBe('encrypted');
-    expect((error as OcrError).message).toMatch(message);
+    expect((error as OcrError).message).toMatch(/doesn't allow changing it or copying its text/);
+  });
+});
+
+/** Why `openForEditing` didn't open a file: its OcrError. */
+const refusal = (bytes: Uint8Array, password?: string) =>
+  openForEditing(bytes, password).then(
+    () => expect.unreachable('opened'),
+    (error: unknown) => {
+      expect(error).toBeInstanceOf(OcrError);
+      return error as OcrError;
+    },
+  );
+
+// User password "user", owner password "owner", one file for each revision (2 to 6).
+const NEED_PASSWORD = ['user-rc4-40', 'user-rc4-128', 'user-aes-128', 'user-aes-256-r5', 'user-aes-256'];
+
+describe('files that need a password to open (ADR 53)', () => {
+  it.each(NEED_PASSWORD)("asks for %s's password, and says when one is wrong", async (name) => {
+    const input = fixture(name);
+    const missing = await refusal(input);
+    expect([missing.code, missing.message]).toEqual(['password', 'This PDF needs a password to open.']);
+    const wrong = await refusal(input, 'User');
+    expect([wrong.code, wrong.message]).toEqual(['wrong-password', "That password doesn't open this PDF."]);
+    // Nothing of the password reaches the message, or what the console shows of it.
+    expect(`${wrong.message} ${String(wrong.cause)}`).not.toContain('User');
+  });
+
+  it.each(NEED_PASSWORD.flatMap((name) => [[name, 'user'] as const, [name, 'owner'] as const]))(
+    'opens %s with its %s password, and pdf.js opens it the same way',
+    async (name, password) => {
+      const input = fixture(name);
+      const doc = await openForEditing(input, password);
+      expect(doc.getTitle()).toBe('Secret title');
+      expect(pageContent(doc)).toMatch(/Tj/);
+      expect(encryptionOf(doc)?.password).toBe(password);
+      expect((await pdfjs(input, password)).text).toBe('Protected');
+    },
+  );
+
+  it.each(NEED_PASSWORD)('saves %s with the same password, which pdf.js and ClearScan need', async (name) => {
+    const input = fixture(name);
+    const saved = await saveCompact(await openForEditing(input, 'user'));
+    expect(await pdfjs(saved, 'user')).toEqual(await pdfjs(input, 'user'));
+    expect((await pdfjs(saved, 'owner')).text).toBe('Protected');
+    await expect(pdfjs(saved)).rejects.toThrow(/password/i);
+    expect((await refusal(saved)).code).toBe('password');
+    expect((await openForEditing(saved, 'user')).getTitle()).toBe('Secret title');
+  });
+
+  it.each([
+    ['user-accented-rc4-128', 'pässwörd'],
+    ['user-accented-aes-256', 'pässwörd'],
+    // Revision 6 prepares a password with SASLprep, so "ä" typed as "a" and a combining mark opens it too.
+    ['user-accented-aes-256', 'pa\u0308sswo\u0308rd'],
+  ])('opens %s with a password beyond ASCII, as pdf.js does', async (name, password) => {
+    const input = fixture(name);
+    const doc = await openForEditing(input, password);
+    expect(doc.getTitle()).toBe('Secret title');
+    expect((await pdfjs(input, password)).text).toBe('Protected');
+    const saved = await saveCompact(doc);
+    expect((await openForEditing(saved, password)).getTitle()).toBe('Secret title');
+  });
+
+  it('opens a revision 3 file whose password PDFDocEncoding places apart from Latin-1', async () => {
+    // "€uro–ł": qpdf stores A0 75 72 6F 85 9B. pdf.js, given the bytes that opened it, opens it too.
+    const input = fixture('user-euro-rc4-128');
+    const doc = await openForEditing(input, '€uro–ł');
+    expect(doc.getTitle()).toBe('Secret title');
+    expect((await pdfjs(input, encryptionOf(doc)?.password)).text).toBe('Protected');
+    const saved = await saveCompact(doc);
+    expect((await openForEditing(saved, '€uro–ł')).getTitle()).toBe('Secret title');
+    expect((await refusal(input, '\u00a0uro-l')).code).toBe('wrong-password');
+  });
+
+  it.each([
+    ['rc4-128', undefined],
+    ['user-rc4-128', 'user'],
+  ])('opens %s with a /U of only the 16 bytes compared, as pdf.js does', async (name, password) => {
+    const doc = await PDFDocument.load(fixture(name), { ignoreEncryption: true, updateMetadata: false });
+    const dict = doc.context.lookup(doc.context.trailerInfo.Encrypt) as PDFDict;
+    const user = (dict.lookup(PDFName.of('U')) as PDFHexString).asBytes().subarray(0, 16);
+    dict.set(
+      PDFName.of('U'),
+      PDFHexString.of(Array.from(user, (b) => b.toString(16).padStart(2, '0')).join('')),
+    );
+    const input = await doc.save({ useObjectStreams: false });
+    expect((await openForEditing(input, password)).getTitle()).toBe('Secret title');
+    expect((await pdfjs(input, password)).text).toBe('Protected');
+  });
+
+  it('converts a file whose owner forbids changes and copying once it is opened with its password, and keeps the restriction', async () => {
+    const input = fixture('user-no-changes');
+    const doc = await openForEditing(input, 'user');
+    expect(encryptionOf(doc)?.allowsChanges).toBe(false);
+    const saved = await saveCompact(doc);
+    const [before, after] = [await pdfjs(input, 'user'), await pdfjs(saved, 'user')];
+    expect(after).toEqual(before);
+    expect(after.permissions).not.toBeNull();
+  });
+
+  it('cuts a sample that needs the same password', async () => {
+    const input = fixture('user-aes-128');
+    const editable = await openForEditing(input, 'user');
+    const task = getDocument({ data: input.slice(), verbosity: 0, password: 'user' });
+    const pages = await pageList(await task.promise, editable);
+    await task.destroy();
+    const sample = await extractPages(editable, pages, [0]);
+    expect((await pdfjs(sample, 'user')).text).toBe('Protected');
+    expect((await refusal(sample)).code).toBe('password');
+  });
+
+  it('opens a file anyone can open without its password, even when one is given', async () => {
+    const doc = await openForEditing(fixture('aes-256'), 'owner');
+    expect(encryptionOf(doc)).toBeDefined();
+    expect(encryptionOf(doc)?.password).toBeUndefined();
+    // So its owner's restrictions still hold (ADR 35).
+    expect((await refusal(fixture('no-modify'), 'owner')).code).toBe('encrypted');
   });
 });

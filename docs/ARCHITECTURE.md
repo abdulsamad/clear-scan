@@ -40,7 +40,8 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/open.ts           opening a PDF (pdf-lib + pdf.js), shared by the pipeline and the preview
   src/images.ts         imagesToPdf(): JPEG, PNG and WebP images made into one PDF, own pixels, upright (ADR 50)
   src/xref.ts           pdf-lib load that resolves objects defined twice through the xref, as pdf.js does (ADR 19)
-  src/encryption.ts     owner-password PDFs: decrypted on opening, encrypted again on saving (ADR 35; crypto.ts)
+  src/encryption.ts     protected PDFs: decrypted on opening, with a typed password if they need one, encrypted
+                        again on saving (ADR 35, 53; crypto.ts)
   src/pages.ts          the one page list: pdf.js's pages matched to pdf-lib's by object (ADR 20)
   src/preview.ts        openPreview(): page count, page images and text (laid out or read), sample pages to try (ADR 14, 42, 49)
   src/sample.ts         cuts chosen pages into a new PDF (pdf-lib copyPages)
@@ -406,3 +407,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [50](adr/0050-image-input.md)               | JPEG, PNG and WebP images in: one PDF of their own pixels, upright     |
 | [51](adr/0051-non-latin-benchmark.md)       | Hindi, Urdu, Arabic and Chinese in the benchmark; no system fonts      |
 | [52](adr/0052-noisy-scans.md)               | Specks cleaned from Tesseract's copy; ink told from paper locally      |
+| [53](adr/0053-password-files.md)            | PDFs that need a password ask for it in their card; output keeps it    |

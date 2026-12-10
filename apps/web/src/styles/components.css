@@ -480,8 +480,16 @@ ul.jobs > li {
     color var(--dur-base) var(--ease-out);
 }
 .job-icon .check,
-.job-icon .cross {
+.job-icon .cross,
+.job-icon .lock {
   display: none;
+}
+/* A card that waits for its file's password (ADR 53) shows a lock instead of the document. */
+.job.locked .job-icon .doc {
+  display: none;
+}
+.job.locked .job-icon .lock {
+  display: block;
 }
 .job.done .job-icon {
   color: var(--ok);
@@ -1086,10 +1094,81 @@ footer {
 .range-input:user-invalid {
   border-color: var(--err);
 }
+/* A PDF that needs a password (ADR 53): the field, with Show inside it, and Open beside it. */
+.unlock {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.unlock-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.unlock-row {
+  display: flex;
+  gap: 8px;
+}
+.unlock-box {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.unlock-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 64px 0 12px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+.unlock-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+.unlock-input[aria-invalid='true'] {
+  border-color: var(--err);
+}
+.unlock-input[aria-invalid='true']:focus-visible {
+  outline-color: var(--err);
+}
+.unlock-show {
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  padding: 0 12px;
+}
+.unlock-show:focus-visible {
+  outline-offset: -4px;
+  border-radius: 8px;
+}
+/* As tall as the field beside it (buttons are 36px). */
+.unlock-open {
+  height: 38px;
+}
+.unlock-hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.unlock-hint.error {
+  color: var(--err);
+}
+/* On a finished card whose PDF kept its password: what that means for the two downloads below it. */
+.job-note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
 /* On touch screens a text field under 16px makes iOS Safari zoom the page in when it takes focus, and
    it stays zoomed after. */
 @media (pointer: coarse) {
   .range-input,
+  .unlock-input,
   .search,
   .compare-query {
     font-size: 16px;

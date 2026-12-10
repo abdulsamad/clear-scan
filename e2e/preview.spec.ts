@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { PDFDocument, PDFName } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { type FixturePage, makeScannedPdf, OLD_FORM_TEXT, OLD_PAGE_TEXT } from './fixtures';
@@ -202,8 +202,111 @@ test('an encrypted PDF is reported before anything is converted', async ({ page 
     doc.context.obj({ Filter: 'Standard', V: 1, R: 2, P: -4 }),
   );
   await drop(page, 'locked.pdf', await doc.save({ useObjectStreams: false }));
-  await expect(page.locator('.job.error')).toContainText('password-protected or encrypted');
+  await expect(page.locator('.job.error')).toContainText("encrypted in a way that can't be opened here");
   await expect(page.locator('.job .convert')).toHaveCount(0);
+});
+
+const encrypted = (name: string) =>
+  new Uint8Array(
+    readFileSync(new URL(`../packages/core/test/fixtures/encrypted/${name}.pdf`, import.meta.url)),
+  );
+
+// A PDF that needs a password asks for it in its card, and opens with it in this tab only (ADR 53).
+test('a PDF that needs a password asks for it, says when it is wrong, and opens with it', async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on('request', (request) => requests.push(`${request.url()} ${request.postData() ?? ''}`));
+  await page.goto('/');
+  await drop(page, 'statement.pdf', encrypted('user-aes-128'));
+
+  const card = page.locator('.job');
+  await expect(card.locator('.job-status')).toHaveText('Needs a password');
+  await expect(card).toHaveClass(/locked/);
+  await expect(card.locator('.convert')).toBeHidden();
+  await expect(card.locator('.preview')).toBeHidden();
+  await expect(card.locator('.job-icon .lock')).toBeVisible();
+  // Named for its file, as several cards may ask at once.
+  const field = card.getByLabel('Password for statement.pdf');
+  await expect(field).toHaveAttribute('type', 'password');
+  await expect(field).toHaveAccessibleDescription('Stays in this tab. Never saved or sent.');
+
+  // A wrong password is said under the field, which keeps it, selected, to type again.
+  await field.fill('wrong');
+  await field.press('Enter');
+  const wrong = "That password doesn't open this PDF. Check it and try again.";
+  await expect(field).toHaveAccessibleDescription(wrong);
+  await expect(card.locator('.job-status')).toHaveText('Needs a password');
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(field).toBeFocused();
+
+  // Show lets the password be checked as typed, and typing goes on in the field.
+  await card.getByRole('button', { name: 'Show password' }).click();
+  await expect(field).toHaveAttribute('type', 'text');
+  await expect(field).toBeFocused();
+  await card.getByRole('button', { name: 'Hide password' }).click();
+  await expect(field).toHaveAttribute('type', 'password');
+
+  await field.fill('user');
+  await expect(field).toHaveAccessibleDescription('Stays in this tab. Never saved or sent.');
+  // From the keyboard: Open keeps focus while the password is checked (it isn't disabled), and focus
+  // moves on to Convert once the file opens. (WebKit doesn't focus a button that is clicked.)
+  const open = card.getByRole('button', { name: 'Open statement.pdf' });
+  await open.focus();
+  await page.keyboard.press('Enter');
+  await expect(card.locator('.job-status')).toHaveText('Ready - 1 page');
+  await expect(card.locator('.convert')).toBeFocused();
+  await expect(card).not.toHaveClass(/locked/);
+  await expect(card.locator('.unlock')).toHaveCount(0);
+  await expect(card.locator('.convert')).toBeVisible();
+  await expect(card.getByRole('textbox', { name: 'Pages to try' })).toBeVisible();
+  // The password never left the page.
+  expect(requests.filter((r) => /wrong|user\b/.test(r.split(' ').slice(1).join(' ')))).toEqual([]);
+});
+
+test('a PDF whose need for a password shows only when converting asks for it then', async ({ page }) => {
+  await page.goto('/');
+  // All need a password; only the first is opened when they are added.
+  await page.setInputFiles(
+    '#file',
+    ['user-aes-128', 'user-rc4-128', 'user-aes-256'].map((name, i) => ({
+      name: `${['first', 'second', 'third'][i]}.pdf`,
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(encrypted(name)),
+    })),
+  );
+  const [first, second, third] = [0, 1, 2].map((i) => page.locator('.job').nth(i)) as [
+    Locator,
+    Locator,
+    Locator,
+  ];
+  await expect(first.locator('.job-status')).toHaveText('Needs a password');
+  await expect(second.locator('.job-status')).toHaveText('Ready');
+  await expect(third.locator('.job-status')).toHaveText('Ready');
+
+  // Converting reaches it: it asks then, without failing, and the tab says nothing finished.
+  await third.locator('.convert').click();
+  await expect(third.locator('.job-status')).toHaveText('Needs a password');
+  await expect(third.locator('.convert')).toBeHidden();
+  await expect(third).not.toHaveClass(/error/);
+  // The tab says so, for a visitor looking elsewhere.
+  await expect(page).toHaveTitle(/^Needs a password - /);
+  // Remove drops a card that is asking.
+  await third.getByRole('button', { name: 'Remove' }).click();
+  await expect(page.locator('.job')).toHaveCount(2);
+
+  await second.locator('.convert').click();
+  await expect(second.locator('.job-status')).toHaveText('Needs a password');
+  await second.getByLabel('Password for second.pdf').fill('owner'); // the owner password opens it too
+  await second.getByLabel('Password for second.pdf').press('Enter');
+  await expect(second.locator('.job-status')).toHaveText('Ready - 1 page');
+
+  // Opened last, the first file still comes first: Convert all sits above it.
+  await first.getByLabel('Password for first.pdf').fill('user');
+  await first.getByLabel('Password for first.pdf').press('Enter');
+  await expect(first.locator('.job-status')).toHaveText('Ready - 1 page');
+  await expect(page.locator('#batch')).toHaveText('Convert all 2 files');
+  await expect(page.locator('#batch + .job .job-name')).toHaveText('first.pdf');
 });
 
 test('a PDF whose owner forbids changes is reported before anything is converted', async ({ page }) => {
