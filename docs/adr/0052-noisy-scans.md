@@ -109,10 +109,10 @@ their noise is specks, and removing them is most of the gain (natively, on the f
 pages, from 0.67% to 0.07%; the native column, uncleaned, is still 0.35-0.6% on most). Copy-paste
 scores the same as the OCR in every category.
 
-On Linux (CI, native `tesseract` 5.5.0) the full set gives `typescripts` 8.20%, `letters` 6.63%,
-`photo` 0.08% and `bitonal` 0.33%, against native 17.62%, 24.59%, 18.85% and 0.83%; all 501 pages
-0.70%, where the 431 before were 1.32%. No category reads worse there either: `clean` went from 0.04%
-to 0.05%, and in the quick set `clean` and Chinese rose by 0.02 and 0.04 points, within the gate.
+On Linux (CI, native `tesseract` 5.5.0) the full set gives `typescripts` 7.93%, `letters` 6.57%,
+`photo` 0.09% and `bitonal` 0.16%, against native 17.62%, 24.54%, 18.85% and 0.83%; all 501 pages
+0.66%, where the 431 before were 1.32%. No category reads worse there either: `clean` went from 0.04%
+to 0.05%, and in the quick set from 0.04% to 0.06%, within the gate.
 
 Dots, natively on pages cleaned in Node, Sauvola on: the quick set's `small-print`, Hindi, Arabic,
 `scan-200` and Urdu pages shrunk to 57% at the same dpi (8 pt print as 4.5 pt), and `scan-200`, Hindi
