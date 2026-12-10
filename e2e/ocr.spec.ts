@@ -351,14 +351,16 @@ test('converts a PDF that needs a password, and the result needs it too', async 
     new URL('../packages/core/test/fixtures/encrypted/user-no-changes.pdf', import.meta.url),
   );
   await page.setInputFiles('#file', { name: 'statement.pdf', mimeType: 'application/pdf', buffer: input });
-  const field = page.getByLabel('Password', { exact: true });
+  const field = page.getByLabel('Password for statement.pdf');
   await field.fill('user');
   await field.press('Enter');
   await expect(page.locator('.job-status')).toHaveText('Ready - 1 page');
   await convert(page);
   const card = page.locator('.job.done');
   await expect(card).toContainText('Done - 1 page', { timeout: 120_000 });
-  await expect(card).toContainText("The PDF still needs its password; the text file doesn't");
+  await expect(card.locator('.job-note')).toHaveText(
+    'The searchable PDF opens with the same password. The text file has none.',
+  );
   // Nothing of it was kept for resuming (other files' pages stay saved until their PDF is downloaded).
   const databases = await page.evaluate(async () => (await indexedDB.databases()).map((db) => db.name));
   expect(databases).not.toContain('ocr-jobs');

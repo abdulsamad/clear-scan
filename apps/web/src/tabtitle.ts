@@ -40,10 +40,15 @@ export function workingTitle(brand: string, stage: TitleStage, files: { at: numb
 
 /**
  * The title once the queue has emptied, or `null` for the plain one: nothing to report when every file
- * was cancelled. A single failure is worth a glance back even if other files are done.
+ * was cancelled. A single failure is worth a glance back even if other files are done, and so is a file
+ * that waits for its password (ADR 53).
  */
-export function finishedTitle(brand: string, outcome: { finished: number; failed: number }): string | null {
+export function finishedTitle(
+  brand: string,
+  outcome: { finished: number; failed: number; locked: number },
+): string | null {
   if (outcome.failed) return `Finished with errors - ${brand}`;
+  if (outcome.locked) return `Needs a password - ${brand}`;
   if (outcome.finished) return `Done - ${brand}`;
   return null;
 }

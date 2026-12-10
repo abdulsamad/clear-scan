@@ -64,8 +64,8 @@ export class Encryption {
     /** /P: the permission bits, as a signed 32-bit number. */
     readonly permissions: number,
     /**
-     * For a file that opens only with a password: that password, as typed, for pdf.js to open the file
-     * (and what is made from it) with too. Undefined for a file anyone can open.
+     * For a file that opens only with a password: that password as pdf.js is to be given it, to open
+     * the file (and what is made from it) too. Undefined for a file anyone can open.
      */
     readonly password?: string,
   ) {}
@@ -165,7 +165,8 @@ export async function openEncryption(context: PDFContext, password?: string): Pr
    */
   let open: (password: Uint8Array, userOnly?: boolean) => Promise<Uint8Array | undefined>;
   if (revision >= 2 && revision <= 4) {
-    if (owner.length < 32 || user.length < 32) throw new ProtectedPdfError('unsupported');
+    // /U is compared whole for revision 2, its first 16 bytes after (as pdf.js does).
+    if (user.length < (revision === 2 ? 32 : 16)) throw new ProtectedPdfError('unsupported');
     const asUser = (padded: Uint8Array) => {
       const key = fileKey(revision, length, padded, owner, permissions, id, encryptMetadata);
       return opens(revision, key, user, id) ? key : undefined;
@@ -209,16 +210,52 @@ export async function openEncryption(context: PDFContext, password?: string): Pr
   if (!password) throw new ProtectedPdfError('password');
   for (const bytes of passwordBytes(password, revision)) {
     const key = await open(bytes);
-    if (key) return encryption(key, password);
+    // pdf.js takes each character's low byte up to revision 4, so it is given those bytes; from
+    // revision 5 it encodes the password as these candidates were, so it is given the password.
+    if (key) return encryption(key, revision <= 4 ? String.fromCharCode(...bytes) : password);
   }
   throw new ProtectedPdfError('incorrect');
 }
 
 const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-/** Each character's low byte: a password's bytes up to revision 4 (PDFDocEncoding, for typed text). */
+/** Each character's low byte: how pdf.js reads a password up to revision 4 (Latin-1, for typed text). */
 const lowBytes = (text: string) =>
   Uint8Array.from({ length: text.length }, (_, i) => text.charCodeAt(i) & 0xff);
+
+/**
+ * The characters PDFDocEncoding (ISO 32000-2, Annex D) puts where Latin-1 has control codes, by byte:
+ * 0x18-0x1F and 0x80-0x9E, and the euro sign at 0xA0 (pdf.js's `PDFStringTranslateTable`).
+ */
+const PDF_DOC_ENCODING = new Map<number, number>(
+  [
+    [0x18, '\u02d8\u02c7\u02c6\u02d9\u02dd\u02db\u02da\u02dc'],
+    [
+      0x80,
+      '\u2022\u2020\u2021\u2026\u2014\u2013\u0192\u2044\u2039\u203a\u2212\u2030\u201e\u201c\u201d\u2018' +
+        '\u2019\u201a\u2122\ufb01\ufb02\u0141\u0152\u0160\u0178\u017d\u0131\u0142\u0153\u0161\u017e',
+    ],
+    [0xa0, '\u20ac'],
+  ].flatMap(([start, chars]) =>
+    [...(chars as string)].map((char, i) => [char.charCodeAt(0), (start as number) + i] as [number, number]),
+  ),
+);
+
+/**
+ * A password in PDFDocEncoding, as the standard has it up to revision 4 (and qpdf and Acrobat write it):
+ * Latin-1, with the characters above in their own places; null if it has one that it can't encode.
+ */
+function pdfDocBytes(text: string): Uint8Array | null {
+  const bytes: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    const byte =
+      PDF_DOC_ENCODING.get(code) ?? (code < 0x100 && !(code >= 0x80 && code <= 0xa0) ? code : null);
+    if (byte === null) return null;
+    bytes.push(byte);
+  }
+  return Uint8Array.from(bytes);
+}
 
 /** UTF-8, a password's encoding from revision 5 (low bytes for text it can't encode, as pdf.js does). */
 function utf8(text: string): Uint8Array {
@@ -238,12 +275,17 @@ const saslPrep = (text: string) =>
     .normalize('NFKC');
 
 /**
- * The bytes a typed password stands for, as pdf.js reads it (so the pages it draws open with the same
- * password): each character's low byte up to revision 4; UTF-8 from revision 5, for revision 6 after
- * SASLprep and then, if that changed it, as typed.
+ * The bytes a typed password may stand for. Up to revision 4: each character's low byte, as pdf.js
+ * reads it, and its PDFDocEncoding, as the standard has it (they differ for the euro sign, curly quotes,
+ * dashes and letters such as Ł); pdf.js is then given the bytes that opened the file. From revision 5,
+ * as pdf.js reads it too: UTF-8, for revision 6 after SASLprep and then, if that changed it, as typed.
  */
 function passwordBytes(password: string, revision: number): Uint8Array[] {
-  if (revision <= 4) return [lowBytes(password)];
+  if (revision <= 4) {
+    const low = lowBytes(password);
+    const standard = pdfDocBytes(password);
+    return standard && !equal(standard, low) ? [low, standard] : [low];
+  }
   if (revision === 5) return [utf8(password)];
   const prepared = saslPrep(password);
   return prepared === password ? [utf8(password)] : [utf8(prepared), utf8(password)];

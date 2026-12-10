@@ -50,8 +50,8 @@ so the document looks exactly like the original.
   was taken, is left out of the PDF. See [ADR 50](docs/adr/0050-image-input.md).
 - **Password-protected PDFs** - a PDF that needs a password to open, such as a bank statement or a
   salary slip, asks for it in its card. The password opens the file in your browser tab and is never
-  saved or sent; the searchable PDF needs the same password (its `.txt` doesn't). Pages of such a file
-  aren't saved part-way, so keep the tab open until it's done. See [ADR 53](docs/adr/0053-password-files.md).
+  saved or sent; the searchable PDF needs the same password (its `.txt` doesn't). Progress isn't saved
+  for such a file, so keep the tab open until it's done. See [ADR 53](docs/adr/0053-password-files.md).
 - **A summary for every file** - size before and after, pages read, kept, blank and not read, time per page,
   words found, and a confidence chart with one bar per page.
 - **Lean output** - files usually come out smaller than they went in (a 116 MB journal became 107.5 MB),

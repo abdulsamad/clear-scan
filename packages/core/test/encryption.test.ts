@@ -1,7 +1,7 @@
 // Protected PDFs made by qpdf (fixtures/encrypted/make.ts): ones that open without a password (ADR 35)
 // and ones that need one (ADR 53).
 import { readFileSync } from 'node:fs';
-import { PDFArray, PDFName, PDFRef } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRef } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { describe, expect, it } from 'vitest';
 import { saveCompact } from '../src/compact';
@@ -190,6 +190,33 @@ describe('files that need a password to open (ADR 53)', () => {
     expect((await pdfjs(input, password)).text).toBe('Protected');
     const saved = await saveCompact(doc);
     expect((await openForEditing(saved, password)).getTitle()).toBe('Secret title');
+  });
+
+  it('opens a revision 3 file whose password PDFDocEncoding places apart from Latin-1', async () => {
+    // "€uro–ł": qpdf stores A0 75 72 6F 85 9B. pdf.js, given the bytes that opened it, opens it too.
+    const input = fixture('user-euro-rc4-128');
+    const doc = await openForEditing(input, '€uro–ł');
+    expect(doc.getTitle()).toBe('Secret title');
+    expect((await pdfjs(input, encryptionOf(doc)?.password)).text).toBe('Protected');
+    const saved = await saveCompact(doc);
+    expect((await openForEditing(saved, '€uro–ł')).getTitle()).toBe('Secret title');
+    expect((await refusal(input, '\u00a0uro-l')).code).toBe('wrong-password');
+  });
+
+  it.each([
+    ['rc4-128', undefined],
+    ['user-rc4-128', 'user'],
+  ])('opens %s with a /U of only the 16 bytes compared, as pdf.js does', async (name, password) => {
+    const doc = await PDFDocument.load(fixture(name), { ignoreEncryption: true, updateMetadata: false });
+    const dict = doc.context.lookup(doc.context.trailerInfo.Encrypt) as PDFDict;
+    const user = (dict.lookup(PDFName.of('U')) as PDFHexString).asBytes().subarray(0, 16);
+    dict.set(
+      PDFName.of('U'),
+      PDFHexString.of(Array.from(user, (b) => b.toString(16).padStart(2, '0')).join('')),
+    );
+    const input = await doc.save({ useObjectStreams: false });
+    expect((await openForEditing(input, password)).getTitle()).toBe('Secret title');
+    expect((await pdfjs(input, password)).text).toBe('Protected');
   });
 
   it('converts a file whose owner forbids changes and copying once it is opened with its password, and keeps the restriction', async () => {

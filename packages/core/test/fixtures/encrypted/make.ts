@@ -48,6 +48,8 @@ const variants: Record<string, string[]> = {
     '--',
   ],
   'user-accented-aes-256': ['--encrypt', 'pässwörd', 'owner', '256', '--'],
+  // Characters PDFDocEncoding places apart from Latin-1 (the euro sign, a dash, Polish ł).
+  'user-euro-rc4-128': ['--allow-weak-crypto', '--encrypt', '€uro–ł', 'owner', '128', '--use-aes=n', '--'],
 };
 const only = process.argv.slice(2);
 for (const [name, args] of Object.entries(variants)) {

@@ -225,25 +225,37 @@ test('a PDF that needs a password asks for it, says when it is wrong, and opens 
   await expect(card).toHaveClass(/locked/);
   await expect(card.locator('.convert')).toBeHidden();
   await expect(card.locator('.preview')).toBeHidden();
-  const field = card.getByLabel('Password', { exact: true });
+  await expect(card.locator('.job-icon .lock')).toBeVisible();
+  // Named for its file, as several cards may ask at once.
+  const field = card.getByLabel('Password for statement.pdf');
   await expect(field).toHaveAttribute('type', 'password');
-  await expect(field).toHaveAccessibleDescription(/never saved or sent/);
+  await expect(field).toHaveAccessibleDescription('Stays in this tab. Never saved or sent.');
 
+  // A wrong password is said under the field, which keeps it, selected, to type again.
   await field.fill('wrong');
   await field.press('Enter');
-  await expect(card.locator('.job-status')).toHaveText("That password doesn't open this PDF");
+  const wrong = "That password doesn't open this PDF. Check it and try again.";
+  await expect(field).toHaveAccessibleDescription(wrong);
+  await expect(card.locator('.job-status')).toHaveText('Needs a password');
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await expect(field).toBeFocused();
 
-  // Show lets the password be checked as typed.
+  // Show lets the password be checked as typed, and typing goes on in the field.
   await card.getByRole('button', { name: 'Show password' }).click();
   await expect(field).toHaveAttribute('type', 'text');
+  await expect(field).toBeFocused();
   await card.getByRole('button', { name: 'Hide password' }).click();
   await expect(field).toHaveAttribute('type', 'password');
 
   await field.fill('user');
-  await card.getByRole('button', { name: 'Open' }).click();
+  await expect(field).toHaveAccessibleDescription('Stays in this tab. Never saved or sent.');
+  // From the keyboard: Open keeps focus while the password is checked (it isn't disabled), and focus
+  // moves on to Convert once the file opens. (WebKit doesn't focus a button that is clicked.)
+  const open = card.getByRole('button', { name: 'Open statement.pdf' });
+  await open.focus();
+  await page.keyboard.press('Enter');
   await expect(card.locator('.job-status')).toHaveText('Ready - 1 page');
+  await expect(card.locator('.convert')).toBeFocused();
   await expect(card).not.toHaveClass(/locked/);
   await expect(card.locator('.unlock')).toHaveCount(0);
   await expect(card.locator('.convert')).toBeVisible();
@@ -277,20 +289,21 @@ test('a PDF whose need for a password shows only when converting asks for it the
   await expect(third.locator('.job-status')).toHaveText('Needs a password');
   await expect(third.locator('.convert')).toBeHidden();
   await expect(third).not.toHaveClass(/error/);
-  await expect(page).not.toHaveTitle(/^(Done|Finished)/);
+  // The tab says so, for a visitor looking elsewhere.
+  await expect(page).toHaveTitle(/^Needs a password - /);
   // Remove drops a card that is asking.
   await third.getByRole('button', { name: 'Remove' }).click();
   await expect(page.locator('.job')).toHaveCount(2);
 
   await second.locator('.convert').click();
   await expect(second.locator('.job-status')).toHaveText('Needs a password');
-  await second.getByLabel('Password', { exact: true }).fill('owner'); // the owner password opens it too
-  await second.getByLabel('Password', { exact: true }).press('Enter');
+  await second.getByLabel('Password for second.pdf').fill('owner'); // the owner password opens it too
+  await second.getByLabel('Password for second.pdf').press('Enter');
   await expect(second.locator('.job-status')).toHaveText('Ready - 1 page');
 
   // Opened last, the first file still comes first: Convert all sits above it.
-  await first.getByLabel('Password', { exact: true }).fill('user');
-  await first.getByLabel('Password', { exact: true }).press('Enter');
+  await first.getByLabel('Password for first.pdf').fill('user');
+  await first.getByLabel('Password for first.pdf').press('Enter');
   await expect(first.locator('.job-status')).toHaveText('Ready - 1 page');
   await expect(page.locator('#batch')).toHaveText('Convert all 2 files');
   await expect(page.locator('#batch + .job .job-name')).toHaveText('first.pdf');

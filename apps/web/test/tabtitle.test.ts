@@ -48,13 +48,28 @@ describe('workingTitle', () => {
 
 describe('finishedTitle', () => {
   it('says done when something finished and nothing failed', () => {
-    expect(finishedTitle('ClearScan', { finished: 2, failed: 0 })).toBe('Done - ClearScan');
+    expect(finishedTitle('ClearScan', { finished: 2, failed: 0, locked: 0 })).toBe('Done - ClearScan');
   });
   it('says so when any file failed, even if others finished', () => {
-    expect(finishedTitle('ClearScan', { finished: 0, failed: 1 })).toBe('Finished with errors - ClearScan');
-    expect(finishedTitle('ClearScan', { finished: 3, failed: 1 })).toBe('Finished with errors - ClearScan');
+    expect(finishedTitle('ClearScan', { finished: 0, failed: 1, locked: 0 })).toBe(
+      'Finished with errors - ClearScan',
+    );
+    expect(finishedTitle('ClearScan', { finished: 3, failed: 1, locked: 0 })).toBe(
+      'Finished with errors - ClearScan',
+    );
+  });
+  it('asks the visitor back when a file waits for its password, unless one failed (ADR 53)', () => {
+    expect(finishedTitle('ClearScan', { finished: 2, failed: 0, locked: 1 })).toBe(
+      'Needs a password - ClearScan',
+    );
+    expect(finishedTitle('ClearScan', { finished: 0, failed: 0, locked: 1 })).toBe(
+      'Needs a password - ClearScan',
+    );
+    expect(finishedTitle('ClearScan', { finished: 1, failed: 1, locked: 1 })).toBe(
+      'Finished with errors - ClearScan',
+    );
   });
   it('leaves the plain title when every file was cancelled', () => {
-    expect(finishedTitle('ClearScan', { finished: 0, failed: 0 })).toBeNull();
+    expect(finishedTitle('ClearScan', { finished: 0, failed: 0, locked: 0 })).toBeNull();
   });
 });
