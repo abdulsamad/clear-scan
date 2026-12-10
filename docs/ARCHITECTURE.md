@@ -148,10 +148,12 @@ Key details:
   rendered at a lower resolution (only that page, with its real dpi passed to Tesseract): at most 50
   million pixels, and at most 32767 pixels a side, the largest image Tesseract accepts (a long receipt or
   strip).
-- **Cleaning** (`clean.ts`, ADR 52) changes that image, which is only Tesseract's copy: ink blobs of up
-  to 4 pixels at 200 dpi (scaled by area) are painted over with the paper beside them, and on a
-  black-and-white page (a 1-bit scan, as drawn) one-pixel gaps in strokes are closed. Tesseract tells ink
-  from paper by the paper around it (Sauvola), so text in a shadow or on darker paper is not lost.
+- **Cleaning** (`clean.ts`, ADR 52) changes that image, which is only Tesseract's copy: specks are
+  painted over with the paper beside them (ink blobs of up to 4 pixels at 200 dpi, scaled by area; near
+  the text, only those small for its own strokes, so dots stay), and on a black-and-white page (a 1-bit
+  scan, as drawn) one-pixel gaps in strokes are closed. It is best effort: a page it fails on is read as
+  it is. Tesseract tells ink from paper by the paper around it (Sauvola), so text in a shadow or on
+  darker paper is not lost.
 - **Recognition** uses Tesseract's own text-only PDF renderer, so word positions, spacing and copy/paste
   order match what desktop tools produce. Page segmentation mode 3 is set explicitly (ADR 10). With
   `rotateAuto`, Tesseract measures the text's tilt while finding lines and, from about 0.3 degrees, reads a

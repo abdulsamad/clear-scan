@@ -52,8 +52,8 @@ function commonsUrl(file: string): string {
 interface ScanPage {
   /** Wikisource page title, e.g. `Page:Book.djvu/50`. */
   title: string;
-  /** The validated revision, so the truth can't change under the corpus; latest when absent. */
-  revid?: number;
+  /** The validated revision the truth is made from, so it can't change under the corpus. */
+  revid: number;
   add(doc: PDFDocument): Promise<void>;
 }
 
@@ -66,8 +66,27 @@ interface RealCategory {
 // historical-1827: a book scan, as Commons' page thumbnails (JPEG).
 const MUMMY = '"The Mummy" Volume 1.djvu';
 const MUMMY_HASH_PATH = '4/43';
-/** Wiki page numbers of ordinary body-text pages (printed page = N - 14). */
-const MUMMY_PAGES = [50, 20, 100, 200, 35, 65, 80, 120, 140, 160, 180, 220, 240, 260, 300];
+/**
+ * Wiki page numbers of ordinary body-text pages (printed page = N - 14), each with the revision whose
+ * transcription the truth was made from.
+ */
+const MUMMY_PAGES: [page: number, revid: number][] = [
+  [50, 9191692],
+  [20, 9191633],
+  [100, 9199241],
+  [200, 13753977],
+  [35, 9191657],
+  [65, 9194487],
+  [80, 9199202],
+  [120, 9199310],
+  [140, 9199400],
+  [160, 9199444],
+  [180, 9199507],
+  [220, 13880284],
+  [240, 9415778],
+  [260, 9648539],
+  [300, 9650041],
+];
 const MUMMY_IMAGE_WIDTH = 1280; // largest per-page thumbnail Wikimedia serves for this file
 /** Assumed physical page width; only sets the PDF page size (the image keeps all its pixels). */
 const MUMMY_PAGE_WIDTH_PT = 5 * 72;
@@ -135,8 +154,9 @@ const CATEGORIES: Record<string, RealCategory> = {
     description: 'Real 1827 book scan (Wikisource-validated transcription)',
     source: `${MUMMY} on Wikimedia Commons; transcription by English Wikisource contributors`,
     pages: () =>
-      MUMMY_PAGES.map((n) => ({
+      MUMMY_PAGES.map(([n, revid]) => ({
         title: `Page:${MUMMY}/${n}`,
+        revid,
         async add(doc) {
           const fileUrl = encodeURIComponent(underscored(MUMMY));
           const jpg = await fetchBytes(
@@ -197,18 +217,14 @@ async function build(id: string, category: RealCategory, version: number) {
   const sources: string[] = [];
   for (const [i, page] of category.pages().entries()) {
     const raw = new TextDecoder().decode(
-      await fetchBytes(
-        page.revid
-          ? `https://en.wikisource.org/w/index.php?oldid=${page.revid}&action=raw`
-          : `https://en.wikisource.org/w/index.php?title=${encodeURIComponent(underscored(page.title))}&action=raw`,
-      ),
+      await fetchBytes(`https://en.wikisource.org/w/index.php?oldid=${page.revid}&action=raw`),
     );
     const { truth: pageTruth, quality } = wikitextToTruth(raw);
     if (quality !== 4) throw new Error(`${page.title} is not validated (quality ${quality})`);
     for (const doc of i < PR_PAGES ? [full, quick] : [full]) await page.add(doc);
     truth.push(pageTruth);
     const link = `https://en.wikisource.org/wiki/${encodeURIComponent(underscored(page.title))}`;
-    sources.push(page.revid ? `${link}?oldid=${page.revid}` : link);
+    sources.push(`${link}?oldid=${page.revid}`);
     console.log(`${page.title}: ${pageTruth.length} chars, validated`);
   }
   const pdf = Buffer.from(await full.save());

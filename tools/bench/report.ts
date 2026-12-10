@@ -59,8 +59,9 @@ ${rows}
   are found from the words' baselines and taken in reading order: pdf.js, which extracts the text, lists
   their words from left to right, as it does for any right-to-left PDF
   ([ADR 30](docs/adr/0030-right-to-left-layer.md), [ADR 51](docs/adr/0051-non-latin-benchmark.md)).
-- **Native Tesseract CER** - the \`tesseract\` command-line tool (${r.referenceTesseract ?? 'n/a'}) on the
-  exact same page images with the same model, for comparison.
+- **Native Tesseract CER** - the \`tesseract\` command-line tool (${r.referenceTesseract ?? 'n/a'}) with
+  its default settings and the same model, on the same page images as ClearScan renders them, before it
+  cleans its own copy ([ADR 52](docs/adr/0052-noisy-scans.md)). For comparison.
 
 ## Setup
 

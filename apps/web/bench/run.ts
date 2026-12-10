@@ -115,7 +115,10 @@ async function run(language = 'eng') {
   };
 }
 
-/** The exact image the pipeline OCRs for a page, as PNG (for the native-Tesseract reference). */
+/**
+ * The image the pipeline renders for a page, as PNG, for the native-Tesseract reference: before the
+ * pipeline cleans its own copy (ADR 52), so the reference reads the page as plain Tesseract would.
+ */
 async function renderForReference(pageNumber: number) {
   const task = await openWithPdfjs(new Uint8Array(await selectedFile().arrayBuffer()));
   const doc = await task.promise;

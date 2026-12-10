@@ -3,6 +3,32 @@
 
 /** `{{tooltip|text|note}}` notes that mark the text as handwritten: not print, so not in the truth. */
 const HANDWRITTEN = /written|pencil|inserted/i;
+/**
+ * Unless the note places the handwriting next to the text ("B^ written above"): then the text itself
+ * is typed, and stays.
+ */
+const BESIDE_THE_TEXT = /\b(above|over|below|beneath|beside|margin)\b/i;
+
+/** Entities as the browser shows them; numeric ones by code point. */
+const ENTITIES: Record<string, string> = {
+  nbsp: ' ',
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  ndash: '\u2013',
+  mdash: '\u2014',
+  hellip: '\u2026',
+};
+const decodeEntities = (text: string) =>
+  text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (entity, name: string) => {
+    if (name[0] === '#') {
+      const code = name[1] === 'x' || name[1] === 'X' ? parseInt(name.slice(2), 16) : Number(name.slice(1));
+      return String.fromCodePoint(code);
+    }
+    return ENTITIES[name.toLowerCase()] ?? entity;
+  });
 
 /** Arguments without a name (`offset=3em` is a setting, not text). */
 const positional = (args: string[]) => args.filter((a) => !/^[\w-]+\s*=/.test(a));
@@ -61,8 +87,11 @@ export function expandTemplates(text: string): string {
           return args[0] ?? '';
         case '...':
           return '...';
-        case 'tooltip': // text | note about it
-          return HANDWRITTEN.test(args[1] ?? '') ? '' : (args[0] ?? '');
+        case 'tooltip': {
+          // text | note about it
+          const note = args[1] ?? '';
+          return HANDWRITTEN.test(note) && !BESIDE_THE_TEXT.test(note) ? '' : (args[0] ?? '');
+        }
         default:
           throw new Error(`unhandled template {{${name}}}`);
       }
@@ -96,18 +125,21 @@ export function wikitextToTruth(raw: string): { truth: string; quality: number }
   const blocks = [...raw.matchAll(/<noinclude>([\s\S]*?)<\/noinclude>/g)].map((m) => m[1] ?? '');
   const header = expandTemplates((blocks[0] ?? '').replace(/<pagequality[^>]*\/>/, '')).trim();
   let body = raw.replace(/<noinclude>[\s\S]*?<\/noinclude>/g, '');
-  // Footnotes are printed at the foot of the page, after the text.
-  const notes = [...body.matchAll(/<ref(?:\s[^>]*)?>([\s\S]*?)<\/ref>/g)].map((m) => m[1] ?? '');
-  body = [body.replace(/<ref(?:\s[^>]*)?>[\s\S]*?<\/ref>/g, ''), ...notes].join('\n');
+  // Footnotes are printed at the foot of the page, after the text. A self-closing <ref name="a"/>
+  // repeats a note printed elsewhere: nothing here.
+  body = body.replace(/<ref\b[^>]*\/>/g, '');
+  const notes = [...body.matchAll(/<ref\b[^>]*>([\s\S]*?)<\/ref>/g)].map((m) => m[1] ?? '');
+  body = [body.replace(/<ref\b[^>]*>[\s\S]*?<\/ref>/g, ''), ...notes].join('\n');
+  // Links ([[target|text]] -> text) before templates: a link's own | would otherwise split the
+  // template around it.
+  const linked = body.replace(/\[\[File:[^\]]*\]\]/g, '').replace(/\[\[(?:[^|\]]*\|)?([^\]]*)\]\]/g, '$1');
   const text = numberLists(
-    expandTemplates(body.replace(/\[\[File:[^\]]*\]\]/g, ''))
-      .replace(/\[\[(?:[^|\]]*\|)?([^\]]*)\]\]/g, '$1') // [[target|text]] -> text
+    expandTemplates(linked)
       .replace(/'''?/g, '')
-      .replace(/<br\s*\/?>/g, '\n')
+      .replace(/<\/?br\s*\/?>/gi, '\n') // <br>, <br/> and the common slip </br>
       .replace(/<[^>]+>/g, '')
-      .replace(/&nbsp;/g, ' ')
       .split('\n')
-      .map((l) => l.replace(/^:+/, '').trim()) // ':' indents poem lines
+      .map((l) => decodeEntities(l.replace(/^:+/, '')).trim()) // ':' indents poem lines
       .filter(Boolean),
   ).join('\n');
   return { truth: header ? `${header}\n${text}` : text, quality };

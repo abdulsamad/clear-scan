@@ -251,10 +251,19 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
       const { image, dpi } = await unlessAborted(
         renderPage(source, index + 1, createCanvas, readingDpi(content.scanDpi)),
       );
-      // This image is only Tesseract's copy: its paper is evened out, and specks and broken strokes are
-      // cleaned from it (ADR 52). The page in the output keeps its own pixels.
+      // This image is only Tesseract's copy: specks and broken strokes are cleaned from it (ADR 52).
+      // The page in the output keeps its own pixels. Cleaning only helps reading, so a page it fails
+      // on (out of memory on a huge page) is read as it is, not failed. Cancel stops it between steps.
       const pixels = renderedPixels(image);
-      if (pixels) await unlessAborted(cleanForReading(pixels, dpi, yieldToMain));
+      if (pixels) {
+        const pause = async () => {
+          await yieldToMain();
+          throwIfAborted();
+        };
+        await unlessAborted(cleanForReading(pixels, dpi, pause)).catch((error: unknown) => {
+          if (signal?.aborted) throw error;
+        });
+      }
       const recognition = await unlessAborted(recognize(worker, image, dpi));
       // Real text over an image that covers most of the page: if OCR read only that text again, the
       // page had real text after all (ADR 29).
