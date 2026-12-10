@@ -94,6 +94,11 @@ quick set `clean` went from 0 to 0.02%, within the gate's 0.1 points. The synthe
 their noise is specks, and removing them is most of the gain (natively, on the first four `scan-200`
 pages, from 0.67% to 0.07%; the native column, uncleaned, is still 0.35-0.6% on most). Copy-paste scores the same as the OCR in every category.
 
+On Linux (CI, native `tesseract` 5.5.0) the full set gives `typescripts` 8.20%, `letters` 6.63%,
+`photo` 0.08% and `bitonal` 0.33%, against native 17.62%, 24.59%, 18.85% and 0.83%; all 501 pages
+0.70%, where the 431 before were 1.32%. No category reads worse there either: `clean` went from 0.04%
+to 0.05%, and in the quick set `clean` and Chinese rose by 0.02 and 0.04 points, within the gate.
+
 Speed, timed back to back on six categories (clean, scan-200, lowres-150, small-print, Hindi, Arabic):
 0-10% fewer pages a minute, 4% over all their pages. The cleaning runs on the main thread, between
 rendering pages; Sauvola runs in the Tesseract workers.
