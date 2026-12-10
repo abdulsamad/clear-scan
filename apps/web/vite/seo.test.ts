@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { PAGES } from './pages';
 import { escapeXml, robotsTxt, sitemapXml, webApplicationJsonLd, type SeoBrand } from './seo';
 
 const site: SeoBrand = {
@@ -10,14 +11,21 @@ const site: SeoBrand = {
 };
 
 describe('sitemapXml', () => {
-  const xml = sitemapXml(site.siteUrl);
+  const xml = sitemapXml(site.siteUrl, ['/', '/fix-bad-ocr-pdf/']);
 
-  it('is one urlset in the sitemaps.org namespace with the home page as its only url', () => {
+  it('is one urlset in the sitemaps.org namespace with a url for each page, in order', () => {
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n')).toBe(true);
     expect(xml).toContain('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">');
-    expect(xml.match(/<url>/g)).toHaveLength(1);
-    expect(xml).toContain('<loc>https://scan.example.com/</loc>');
+    expect([...xml.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1])).toEqual([
+      'https://scan.example.com/',
+      'https://scan.example.com/fix-bad-ocr-pdf/',
+    ]);
     expect(xml.trimEnd().endsWith('</urlset>')).toBe(true);
+  });
+
+  it('lists every page the site has (pages.ts)', () => {
+    const all = sitemapXml(site.siteUrl, PAGES);
+    expect(all.match(/<url>/g)).toHaveLength(PAGES.length);
   });
 
   it('has no lastmod: a build date would change on every deploy', () => {
@@ -25,11 +33,11 @@ describe('sitemapXml', () => {
   });
 
   it('does not double a trailing slash in the site url', () => {
-    expect(sitemapXml('https://scan.example.com/')).toContain('<loc>https://scan.example.com/</loc>');
+    expect(sitemapXml('https://scan.example.com/', ['/'])).toContain('<loc>https://scan.example.com/</loc>');
   });
 
   it('escapes characters XML reserves, so an & in the url keeps the file well-formed', () => {
-    const escaped = sitemapXml('https://scan.example.com/?a=1&b=<2>');
+    const escaped = sitemapXml('https://scan.example.com/?a=1&b=<2>', ['/']);
     expect(escaped).toContain('<loc>https://scan.example.com/?a=1&amp;b=&lt;2&gt;/</loc>');
     expect(escaped).not.toMatch(/&(?!amp;|lt;|gt;|quot;|apos;)/);
   });

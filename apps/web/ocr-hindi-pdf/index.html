@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- A guide (ADR 54): no script, and every claim matches README.md, BENCHMARK.md or an ADR. -->
+    <title>OCR a Hindi PDF: make Devanagari scans searchable - %BRAND_NAME%</title>
+    <meta
+      name="description"
+      content="Make a scanned Hindi PDF searchable and copy its Devanagari text, free and in your browser. Hindi and English on the same page, and no upload."
+    />
+    <!-- partial:social -->
+    <!-- partial:head -->
+    <link rel="stylesheet" href="/src/styles/guide.css" />
+  </head>
+  <body>
+    <div class="backdrop" aria-hidden="true"><i></i><i></i><i></i></div>
+
+    <!-- partial:topbar -->
+
+    <main class="guide">
+      <h1>OCR a Hindi PDF</h1>
+      <p class="lede">
+        Make a scanned Hindi PDF searchable, and copy its Devanagari text, free and in your browser. The file
+        isn't uploaded, and the Hindi model comes from this site.
+      </p>
+      <div class="cta">
+        <a class="btn primary" href="/?lang=hin,eng">Open %BRAND_NAME% with Hindi</a>
+        <p class="cta-note">Hindi and English are chosen for you. You can change them on the page.</p>
+      </div>
+
+      <h2>How well it reads Hindi</h2>
+      <p>
+        On 12 pages of Premchand's <cite>Sevasadan</cite> (1919), set in Noto Devanagari and scanned at 200
+        dpi, %BRAND_NAME% got <strong>0.23%</strong> of characters wrong, about one in 430. The plain
+        <code>tesseract</code> command, with the same model on the same images, got 1.25% wrong. Text copied
+        out of the finished PDF scores the same as the OCR.
+      </p>
+      <p>
+        Those pages are synthetic: clean modern type, made for the benchmark from a proofread text. Real scans
+        aren't measured yet, and old or poor ones will read worse, so try a few pages of your own first.
+      </p>
+      <p class="source">
+        From the full run of 2026-12-10.
+        <a href="%BRAND_REPO_URL%/blob/main/BENCHMARK.md" target="_blank" rel="noopener"
+          >The benchmark, and how it was made</a
+        >.
+      </p>
+
+      <h2>Four steps</h2>
+      <ol class="steps">
+        <li class="glass">
+          <strong>Open %BRAND_NAME% with Hindi</strong> (the button above), and add the PDF, or photos of the
+          pages.
+        </li>
+        <li class="glass">
+          <strong>Try a few pages first.</strong> Type them as in a print dialog, like <code>3-5</code>, and
+          each is shown beside the original, where you can select and copy its Hindi text.
+        </li>
+        <li class="glass">
+          <strong>Convert.</strong> It takes about 1-2 seconds a page, depending on the computer.
+        </li>
+        <li class="glass">
+          <strong>Download</strong> the searchable PDF, and a <code>.txt</code> file with all of its text.
+        </li>
+      </ol>
+
+      <h2>Hindi and English on the same page</h2>
+      <p>
+        Many Hindi documents mix in English: names, addresses, forms and tables. Choose both languages, as the
+        button above does, so English words aren't read as Devanagari. You can choose up to 4 for one
+        document, but each extra one slows the reading, so leave out any it doesn't use.
+      </p>
+
+      <h2>Other Indian languages</h2>
+      <p>
+        Marathi, Nepali and Sanskrit, also written in Devanagari, are among the 123 languages %BRAND_NAME%
+        reads, and so are Bengali, Gujarati, Punjabi, Odia, Tamil, Telugu, Kannada, Malayalam and Assamese.
+        They work, but they aren't measured yet. Hindi and Bengali come from this site; any other is
+        downloaded once, the first time you use it, checked and kept.
+      </p>
+
+      <section class="faq" aria-labelledby="faq-title">
+        <h2 id="faq-title">Questions</h2>
+        <details class="glass">
+          <summary>Is my file uploaded?</summary>
+          <div class="answer">
+            <p>
+              No. All the reading happens in your browser, and nothing on the page can send a PDF anywhere.
+              The site counts each finished job, anonymously, and never its file.
+            </p>
+          </div>
+        </details>
+        <details class="glass">
+          <summary>Can it read handwritten Hindi?</summary>
+          <div class="answer">
+            <p>It reads printed text. Handwriting isn't read well, and can come out as stray characters.</p>
+          </div>
+        </details>
+        <details class="glass">
+          <summary>My Hindi statement needs a password. Will it open?</summary>
+          <div class="answer">
+            <p>
+              Yes. Type the password into the file's card: it opens the file in your browser tab and is never
+              saved or sent.
+              <a href="/ocr-password-protected-pdf/">How password-protected PDFs work</a>.
+            </p>
+          </div>
+        </details>
+      </section>
+
+      <section class="end glass" aria-labelledby="end-title">
+        <h2 id="end-title">Make your Hindi PDF searchable</h2>
+        <p>Free, in your browser, and the file stays on your computer.</p>
+        <div class="cta">
+          <a class="btn primary" href="/?lang=hin,eng">Open %BRAND_NAME% with Hindi</a>
+        </div>
+      </section>
+    </main>
+
+    <!-- partial:footer -->
+  </body>
+</html>

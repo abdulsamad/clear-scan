@@ -23,7 +23,30 @@ function loadSaved(): string[] {
   return [...DEFAULT_LANGUAGES];
 }
 
-let selected = loadSaved();
+/**
+ * The languages a link asks for, as `?lang=hin,eng` (a guide's button, ADR 54), or null if it names
+ * none this site hosts. Hosted ones only: the others come from jsDelivr, and are downloaded only once the
+ * visitor picks them, where the picker says so. For this visit only: they aren't saved unless the
+ * visitor confirms them with Done, as any choice in the picker.
+ */
+export function linkedLanguages(search: string): string[] | null {
+  const asked = new URLSearchParams(search).get('lang')?.split(',') ?? [];
+  const valid = [...new Set(asked.filter((code) => byCode.get(code)?.bundled))].slice(0, MAX_LANGUAGES);
+  return valid.length ? valid : null;
+}
+
+/** A link's languages, taken out of the address once read, so a reload has the visitor's own back. */
+function takeLinkedLanguages(): string[] | null {
+  if (typeof location === 'undefined') return null; // not in a browser (the unit tests)
+  const url = new URL(location.href);
+  if (!url.searchParams.has('lang')) return null;
+  const linked = linkedLanguages(url.search);
+  url.searchParams.delete('lang');
+  history.replaceState(history.state, '', url);
+  return linked;
+}
+
+let selected = takeLinkedLanguages() ?? loadSaved();
 
 export const selectedLanguages = (): readonly string[] => selected;
 

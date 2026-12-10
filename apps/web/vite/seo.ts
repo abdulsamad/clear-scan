@@ -1,10 +1,10 @@
 // Search-engine files, generated at build from brand.json so a rename (docs/RENAMING.md) reaches them
-// too: sitemap.xml, robots.txt, the page's JSON-LD (structured data) and the 404 page's build input.
-// The text builders are pure and exported for unit tests; ADR 48 explains each choice.
+// too: sitemap.xml, robots.txt and the home page's JSON-LD (structured data). The text builders are pure
+// and exported for unit tests; ADR 48 explains each choice. The pages themselves are listed in pages.ts.
 
-import { resolve } from 'node:path';
 import type { Plugin } from 'vite';
 import brand from '../../../brand.json' with { type: 'json' };
+import { PAGES } from './pages.ts';
 
 export interface SeoBrand {
   name: string;
@@ -28,16 +28,18 @@ export function escapeXml(text: string): string {
 }
 
 /**
- * One URL, and no `<lastmod>`: the page is the only one, and a build date would change on every
- * deploy without the page changing, which search engines learn to ignore.
+ * Each page's URL (`paths` are addresses, `/` first), and no `<lastmod>`: a build date would change on
+ * every deploy without the pages changing, which search engines learn to ignore.
  */
-export function sitemapXml(siteUrl: string): string {
+export function sitemapXml(siteUrl: string, paths: readonly string[]): string {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-    '  <url>',
-    `    <loc>${escapeXml(`${base(siteUrl)}/`)}</loc>`,
-    '  </url>',
+    ...paths.flatMap((path) => [
+      '  <url>',
+      `    <loc>${escapeXml(`${base(siteUrl)}${path}`)}</loc>`,
+      '  </url>',
+    ]),
     '</urlset>',
     '',
   ].join('\n');
@@ -76,28 +78,15 @@ export function webApplicationJsonLd(site: SeoBrand): string {
 export function seoPlugin(): Plugin {
   return {
     name: 'clearscan-seo',
-    // 404.html is a second page: without a top-level 404.html Cloudflare Pages serves index.html with
-    // status 200 for every unknown path (ADR 48).
-    // Build only: in dev the inputs would also narrow the pages Vite scans for dependencies to these two.
-    config(config, { command }) {
-      if (command !== 'build') return;
-      const root = resolve(config.root ?? process.cwd());
-      return {
-        build: {
-          rolldownOptions: {
-            input: { main: resolve(root, 'index.html'), notFound: resolve(root, '404.html') },
-          },
-        },
-      };
-    },
     generateBundle() {
-      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemapXml(brand.siteUrl) });
+      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemapXml(brand.siteUrl, PAGES) });
       this.emitFile({ type: 'asset', fileName: 'robots.txt', source: robotsTxt(brand.siteUrl) });
     },
-    // Only the home page carries the structured data; the 404 page is noindex and says nothing about the app.
+    // Only the home page carries the structured data: it is the app. The guides are articles about it
+    // (ADR 54), and the 404 page is noindex.
     transformIndexHtml: {
       handler(_html, context) {
-        if (!/[\\/]index\.html$/.test(context.filename)) return;
+        if (context.path !== '/index.html') return;
         return [
           {
             tag: 'script',

@@ -1159,8 +1159,10 @@ function finish(
   const { jobKey } = outputs;
   if (jobKey) pdfLink.addEventListener('click', () => void forgetJob(jobKey), { once: true });
   const textLink = downloadLink(outputs.text, outputs.textName, 'Text file');
+  for (const link of [pdfLink, textLink]) link.addEventListener('click', () => taken([job]), { once: true });
   job.actions.append(pdfLink, textLink);
   finished.add(job);
+  untaken.add(job);
   updateResults();
 
   // The summary comes last: if drawing it fails, the files are still there to download.
@@ -1353,6 +1355,11 @@ function closeCheck(): void {
 
 /** Cards of files that are ready to download. A card never leaves once it is finished. */
 const finished = new Set<Job>();
+/** Finished cards with nothing taken yet (a download, the ZIP or a folder save): leaving asks first. */
+const untaken = new Set<Job>();
+const taken = (jobs: readonly Job[]) => {
+  for (const job of jobs) untaken.delete(job);
+};
 /** A ZIP or a folder save is under way: further clicks are ignored (focus stays where it is). */
 let saving = false;
 const ZIP_NAME = 'searchable-pdfs.zip';
@@ -1458,6 +1465,7 @@ zipButton.addEventListener('click', () => {
         progress(`Making ZIP - ${Math.min(99, Math.floor(fraction * 100))}%`),
       );
       saveBlob(zip, ZIP_NAME);
+      taken(jobs);
       forgetSaved(jobs);
       sayResult(`Downloaded ${ZIP_NAME} - ${plural(entries.length, 'file')}.`);
     } catch (error) {
@@ -1480,7 +1488,9 @@ saveButton.addEventListener('click', () => {
         (done, total) => progress(`Saving - ${done.toLocaleString()} of ${total.toLocaleString()}`),
       );
       if (!outcome) return; // the picker was closed: nothing to say
-      forgetSaved(outcome.saved.flatMap((i) => jobs[i] ?? []));
+      const saved = outcome.saved.flatMap((i) => jobs[i] ?? []);
+      taken(saved);
+      forgetSaved(saved);
       const { failed, written } = outcome;
       sayResult(
         failed
@@ -1652,8 +1662,10 @@ document.addEventListener('visibilitychange', () => {
 });
 
 window.addEventListener('beforeunload', (event) => {
-  // Also while a ZIP is made or a folder save writes: leaving would lose the ZIP or cut a file short.
-  if (running || saving) event.preventDefault();
+  // Also while a ZIP is made or a folder save writes: leaving would lose the ZIP or cut a file short. And
+  // while a converted file hasn't been taken: its pages stay saved, but the file would have to be added
+  // again (a guide link in the footer is a click away), and one with a password isn't saved at all.
+  if (running || saving || untaken.size) event.preventDefault();
 });
 
 initLanguagePicker(() => {

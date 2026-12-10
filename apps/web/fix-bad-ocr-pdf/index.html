@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- A guide (ADR 54): no script, and every claim matches README.md, BENCHMARK.md or an ADR. -->
+    <title>Fix bad OCR in a PDF: replace the garbled text - %BRAND_NAME%</title>
+    <meta
+      name="description"
+      content="Search misses words and copied text comes out garbled? Replace a scanned PDF's bad hidden text with fresh OCR, free and in your browser."
+    />
+    <!-- partial:social -->
+    <!-- partial:head -->
+    <link rel="stylesheet" href="/src/styles/guide.css" />
+  </head>
+  <body>
+    <div class="backdrop" aria-hidden="true"><i></i><i></i><i></i></div>
+
+    <!-- partial:topbar -->
+
+    <main class="guide">
+      <h1>Fix bad OCR in a PDF</h1>
+      <p class="lede">
+        Many scanned PDFs already carry hidden text from whoever scanned them, and often it's bad OCR. You
+        can't mend that layer by editing it, but you can replace it: throw it away and read the pages again.
+        Here's how, free and in your browser.
+      </p>
+      <div class="cta">
+        <a class="btn primary" href="/">Open %BRAND_NAME%</a>
+        <p class="cta-note">Free, nothing to install, and the file stays on your computer.</p>
+      </div>
+
+      <h2>Signs a PDF has bad OCR</h2>
+      <ul>
+        <li>Search misses a word you can plainly see on the page.</li>
+        <li>Copied text comes out garbled: wrong characters, words run together or broken apart.</li>
+        <li>Selecting text highlights something other than the words under it.</li>
+        <li>
+          Letters and digits are mixed up, such as a capital O read as a zero inside a reference number.
+        </li>
+      </ul>
+      <p>
+        If search finds nothing at all and you can't select any text, the PDF has no text layer:
+        <a href="/make-scanned-pdf-searchable/">making a scanned PDF searchable</a> covers that, and it's the
+        same tool.
+      </p>
+
+      <h2>How %BRAND_NAME% replaces it</h2>
+      <ol class="steps">
+        <li class="glass">
+          <strong>It removes the old invisible text</strong> from each scanned page, including text tucked
+          inside the page's reusable parts. Anything you can see is left alone.
+        </li>
+        <li class="glass">
+          <strong>It reads every page again</strong> with Tesseract, from the page image itself. A crooked
+          page is read from a straightened copy.
+        </li>
+        <li class="glass">
+          <strong>It writes a fresh text layer into the same PDF,</strong> placed over the words, so search,
+          selection and copy-paste line up with what you see.
+        </li>
+      </ol>
+      <p>
+        The page images are never touched, so the document looks exactly like the original. Pages that have
+        real text, such as those a word processor made rather than a scanner, are kept as they are, unless you
+        tick "Re-read pages that already have real text".
+      </p>
+
+      <h2>Check before you convert a long file</h2>
+      <p>
+        Type a few pages to try, as in a print dialog (<code>3-5, 71-75</code>). Each is shown as scanned
+        beside its new searchable version, where you can select, copy and find the text, with how confident
+        the OCR was. You can download them as a small searchable PDF to test in your own reader, and only then
+        convert the whole file.
+      </p>
+
+      <h2>How good is the new text?</h2>
+      <p>
+        %BRAND_NAME% does what <code>ocrmypdf --redo-ocr --oversample 300</code> does, with the same Tesseract
+        engine and models. On a public benchmark of 501 scanned pages, its text had these shares of characters
+        wrong, beside the plain <code>tesseract</code> command on the same images:
+      </p>
+      <div class="table glass">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Pages</th>
+              <th scope="col">%BRAND_NAME%</th>
+              <th scope="col"><code>tesseract</code> command</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Typical 200 dpi office scan</th>
+              <td class="num">0.04%</td>
+              <td class="num">0.53%</td>
+            </tr>
+            <tr>
+              <th scope="row">Crooked scan, up to 3 degrees</th>
+              <td class="num">0.03%</td>
+              <td class="num">11.78%</td>
+            </tr>
+            <tr>
+              <th scope="row">Real typed letters, greyscale scans</th>
+              <td class="num">6.57%</td>
+              <td class="num">23.79%</td>
+            </tr>
+            <tr>
+              <th scope="row">All 501 pages</th>
+              <td class="num">0.63%</td>
+              <td class="num">3.18%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="source">
+        From the full run of 2026-12-10. The text you copy out of the new PDF scores the same as the OCR
+        itself.
+        <a href="%BRAND_REPO_URL%/blob/main/BENCHMARK.md" target="_blank" rel="noopener">Every result</a>.
+      </p>
+      <p>
+        It can't recover what the scan lost. Faint or blurred type still comes out with mistakes, and
+        signatures, stamps and handwriting can come out as stray words.
+      </p>
+
+      <section class="faq" aria-labelledby="faq-title">
+        <h2 id="faq-title">Questions</h2>
+        <details class="glass">
+          <summary>Will my PDF look any different?</summary>
+          <div class="answer">
+            <p>
+              No. Only the invisible text changes. The page images stay pixel for pixel as they were, and the
+              file usually comes out a little smaller.
+            </p>
+          </div>
+        </details>
+        <details class="glass">
+          <summary>Is my file uploaded?</summary>
+          <div class="answer">
+            <p>
+              No. All the reading happens in your browser, and nothing on the page can send a PDF anywhere.
+              The site counts each finished job, anonymously, and never its file.
+            </p>
+          </div>
+        </details>
+        <details class="glass">
+          <summary>What if the old text was in another language?</summary>
+          <div class="answer">
+            <p>
+              Choose the document's languages before converting: up to 4 of 123. The old layer is thrown away
+              either way, so its language doesn't matter.
+            </p>
+          </div>
+        </details>
+      </section>
+
+      <section class="end glass" aria-labelledby="end-title">
+        <h2 id="end-title">Replace a PDF's bad OCR</h2>
+        <p>Free, in your browser, and the file stays on your computer.</p>
+        <div class="cta">
+          <a class="btn primary" href="/">Open %BRAND_NAME%</a>
+        </div>
+      </section>
+    </main>
+
+    <!-- partial:footer -->
+  </body>
+</html>

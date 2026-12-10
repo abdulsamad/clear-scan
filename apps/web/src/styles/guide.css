@@ -1,0 +1,162 @@
+/* The guides (ADR 54): the site's own sheets, and text set for reading. */
+@import './tokens.css';
+@import './base.css';
+@import './components.css';
+
+/* Titles here are sentences, longer than the home page's, so they start smaller. */
+.guide h1 {
+  font-size: clamp(32px, 6vw, 44px);
+  text-wrap: balance;
+}
+.guide .lede {
+  margin-bottom: 20px;
+}
+.guide h2 {
+  margin: 44px 0 10px;
+  font-size: 21px;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.guide :is(p, li) {
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.guide p {
+  margin: 0 0 14px;
+}
+.guide :is(ul, ol) {
+  margin: 0 0 14px;
+  padding-left: 22px;
+}
+.guide li + li {
+  margin-top: 6px;
+}
+.guide strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.guide a:not(.btn) {
+  color: var(--accent);
+  text-underline-offset: 2px;
+}
+.guide code {
+  padding: 1px 5px;
+  border-radius: 6px;
+  font:
+    14px ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+/* The way to the tool: under the lede, and again at the end. */
+.cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 0;
+}
+.cta .btn {
+  height: 44px;
+  padding: 0 20px;
+  font-size: 15px;
+}
+.guide .cta-note {
+  margin: 0;
+  font-size: 14px;
+}
+
+/* Steps: numbered glass cards. */
+.guide ol.steps {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.guide .steps li {
+  counter-increment: step;
+  position: relative;
+  margin: 0;
+  padding: 14px 16px 14px 54px;
+  border-radius: var(--radius-m);
+}
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 16px;
+  top: 14px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--on-accent);
+  background: linear-gradient(180deg, var(--accent-2), var(--accent));
+}
+
+/* Figures: a table on a glass card, which scrolls sideways on a narrow screen rather than squeezing. */
+.table {
+  margin: 4px 0 8px;
+  border-radius: var(--radius-m);
+  overflow-x: auto;
+}
+.table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.table :is(th, td) {
+  padding: 10px 14px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--hairline);
+}
+.table tr:last-child > * {
+  border-bottom: 0;
+}
+.table thead th {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.table td {
+  color: var(--ink-2);
+}
+.table tbody th {
+  font-weight: 600;
+  color: var(--ink);
+}
+.table .num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Where a figure comes from, under it. */
+.guide .source {
+  margin: 0 0 14px;
+  font-size: 13px;
+}
+
+.guide .faq {
+  margin-top: 44px;
+}
+
+/* The end: one more way to the tool. */
+.guide .end {
+  margin-top: 44px;
+  padding: 20px;
+  border-radius: var(--radius-l);
+}
+.guide .end h2 {
+  margin-top: 0;
+}

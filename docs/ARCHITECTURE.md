@@ -72,8 +72,11 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   vite/sw.ts            after the build: lists and hashes the files, compiles the service worker into /sw.js (ADR 46)
   vite/precache.ts      which built files the worker stores at install
   sw/sw.ts, sw/rules.ts the service worker, and its routing and clean-up decisions (pure; ADR 46)
-  vite/seo.ts           sitemap.xml, robots.txt and the page's JSON-LD from brand.json; adds 404.html as an input (ADR 48)
+  vite/seo.ts           sitemap.xml (every page), robots.txt and the home page's JSON-LD from brand.json (ADR 48)
+  vite/pages.ts         the site's pages: build inputs, sitemap and dist check; puts partials/ in place (ADR 54)
+  partials/             what every page shares: head, social tags and canonical link, top bar, footer
   404.html              the real 404 page: no script, noindex (ADR 48)
+  <guide>/index.html    guides for searches people make: static, no script (ADR 54)
   spikes/, bench/       dev-server-only harness pages (never in the build)
 functions/api/event.ts  Cloudflare Pages Function: validates and stores the usage event (ADR 13)
 wrangler.toml         Pages settings read by every Git build: output dir, Analytics Engine binding
@@ -254,7 +257,11 @@ read without layout (`PageViews.readText`), in the background from the first que
 - `vite/seo.ts` generates `sitemap.xml` and `robots.txt` into `dist/` from `brand.json`, and `apps/web/404.html`
   is a second page: with a top-level `404.html` Cloudflare Pages answers unknown paths with status 404;
   without one it serves `index.html` with 200 for all of them. `check-dist.ts` fails if any of the three is
-  missing (ADR 48).
+  missing (ADR 48), or any page in `vite/pages.ts`, or if a page doesn't name itself as canonical (ADR 54).
+- The guides (`/make-scanned-pdf-searchable/`, `/fix-bad-ocr-pdf/`, `/ocr-hindi-pdf/`,
+  `/ocr-password-protected-pdf/`) are static pages with no script. Only `/` works offline:
+  the service worker answers navigations to it alone. `/?lang=hin,eng` opens the tool with those languages
+  for one visit (ADR 54).
 
 ## 5. Quality system
 
@@ -408,3 +415,5 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [51](adr/0051-non-latin-benchmark.md)       | Hindi, Urdu, Arabic and Chinese in the benchmark; no system fonts      |
 | [52](adr/0052-noisy-scans.md)               | Specks cleaned from Tesseract's copy; ink told from paper locally      |
 | [53](adr/0053-password-files.md)            | PDFs that need a password ask for it in their card; output keeps it    |
+| [54](adr/0054-guides.md)                    | Guides for searches people make, linked from every page; no script     |
+| [55](adr/0055-faq-answers-grow.md)          | Questions' answers grow and shrink: the one size that animates         |
