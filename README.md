@@ -93,25 +93,30 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full design, invariants
 
 ### Accuracy
 
-Measured on a public benchmark of 431 scanned pages with known correct text: synthetic categories
-(noise, low resolution, skew, small print, columns, rotation, French, German, Spanish, Portuguese,
-Hindi, Urdu, Arabic, Simplified Chinese) plus real pages of an 1827 book with human-validated
-transcriptions. Character error rate, lower is better:
+Measured on a public benchmark of 501 scanned pages with known correct text: synthetic categories
+(noise, low resolution, skew, small print, columns, rotation, phone-photo lighting, 1-bit black and
+white, French, German, Spanish, Portuguese, Hindi, Urdu, Arabic, Simplified Chinese) plus real scans
+with human-validated transcriptions: an 1827 book, typewritten reports and typed letters. Character
+error rate, lower is better:
 
 |                                        | ClearScan                     | Native `tesseract` CLI, same images and models |
 | -------------------------------------- | ----------------------------- | ---------------------------------------------- |
-| Typical 200 dpi office scan            | 0.54%                         | 0.53%                                          |
-| Crooked scan (up to 3 degrees)         | 0.31%                         | 11.78% (the CLI doesn't deskew)                |
-| Real 1827 book scan                    | 0.78%                         | 0.79%                                          |
-| Two-column layout                      | 0.54%                         | 0.56%                                          |
-| French / German / Spanish / Portuguese | 0.36% / 0.47% / 0.36% / 0.46% | 0.36% / 0.46% / 0.35% / 0.47%                  |
-| Hindi / Arabic / Simplified Chinese    | 1.22% / 3.77% / 4.92%         | 1.25% / 7.00% / 4.25%                          |
-| Urdu (Nastaliq script)                 | 22.04%                        | 21.69%                                         |
-| All 431 pages                          | 1.15%                         | 2.25%                                          |
+| Typical 200 dpi office scan            | 0.04%                         | 0.53%                                          |
+| Crooked scan (up to 3 degrees)         | 0.03%                         | 11.78% (the CLI doesn't deskew)                |
+| Phone-photo lighting (simulated)       | 0.06%                         | 15.90%                                         |
+| Real 1827 book scan                    | 0.70%                         | 0.79%                                          |
+| Real typewritten reports, 1-bit scans  | 7.93%                         | 17.30%                                         |
+| Real typed letters, greyscale scans    | 6.57%                         | 23.79%                                         |
+| Two-column layout                      | 0.04%                         | 0.56%                                          |
+| French / German / Spanish / Portuguese | 0.07% / 0.02% / 0.04% / 0.05% | 0.36% / 0.46% / 0.35% / 0.47%                  |
+| Hindi / Arabic / Simplified Chinese    | 0.23% / 2.60% / 4.44%         | 1.25% / 7.00% / 4.25%                          |
+| Urdu (Nastaliq script)                 | 21.90%                        | 21.69%                                         |
+| All 501 pages                          | 0.63%                         | 3.18%                                          |
 
 The text you copy out of the output PDF scores the same as the OCR itself, and pages stay
-pixel-identical to the input. Full results, method and how to reproduce: [BENCHMARK.md](BENCHMARK.md).
-Every pull request is checked against this benchmark.
+pixel-identical to the input: specks are cleaned only from the copy the OCR reads. Full results, method
+and how to reproduce: [BENCHMARK.md](BENCHMARK.md). Every pull request is checked against this
+benchmark.
 
 The model is `tessdata_fast` English. The larger `tessdata_best` (int) model read the letter `O` as `0`
 inside IDs much more often on real scans, so it isn't used.
@@ -128,6 +133,9 @@ hidden or minimized tabs, and the page warns if that happened.
   Chinese; the last four on synthetic pages only, not yet on real scans. Urdu in Nastaliq, the style most
   printed Urdu uses, reads poorly: about one character in five is wrong. Other scripts work but aren't
   measured yet.
+- Poor real scans still lose text: on old typewritten reports saved in black and white about one
+  character in thirteen is wrong, and on typed letters one in fifteen, partly signatures, stamps and
+  handwriting read as text.
 - Tilted scans are benchmarked up to 3 degrees and tested up to 15. From about 20 degrees, text pushed
   into the page's corners by the tilt can be missed.
 - PDFs that need a password convert once it's typed in, whatever their owner restricts. PDFs that open

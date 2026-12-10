@@ -59,8 +59,9 @@ ${rows}
   are found from the words' baselines and taken in reading order: pdf.js, which extracts the text, lists
   their words from left to right, as it does for any right-to-left PDF
   ([ADR 30](docs/adr/0030-right-to-left-layer.md), [ADR 51](docs/adr/0051-non-latin-benchmark.md)).
-- **Native Tesseract CER** - the \`tesseract\` command-line tool (${r.referenceTesseract ?? 'n/a'}) on the
-  exact same page images with the same model, for comparison.
+- **Native Tesseract CER** - the \`tesseract\` command-line tool (${r.referenceTesseract ?? 'n/a'}) with
+  its default settings and the same model, on the same page images as ClearScan renders them, before it
+  cleans its own copy ([ADR 52](docs/adr/0052-noisy-scans.md)). For comparison.
 
 ## Setup
 
@@ -78,8 +79,9 @@ OCR output depends slightly on how the browser draws scanned images (see
 
 - **Synthetic pages** - text from public-domain novels (*Pride and Prejudice*, *Frankenstein*; Project
   Gutenberg, boilerplate removed) set in Noto Serif / Noto Sans (SIL OFL), rendered with a seeded random
-  generator: noise, blur, JPEG compression, skew, small print, two columns and \`/Rotate\` pages. Defined in
-  \`apps/web/bench/categories.ts\`.
+  generator: noise, blur, JPEG compression, skew, small print, two columns, \`/Rotate\` pages, the light of a
+  phone photo (falling off across the page, a shadow from a corner, sensor grain) and 1-bit black and
+  white. Defined in \`apps/web/bench/categories.ts\`.
 - **Languages** - French (Hugo), German (Kafka), Spanish (Cervantes) and Portuguese (Machado de Assis),
   also from Project Gutenberg, each read with its own model.
 - **Other scripts** - Hindi (Premchand, *Sevasadan*, 1919), Urdu (Nazir Ahmad, *Fasana-e-Mubtala*,
@@ -89,9 +91,14 @@ OCR output depends slightly on how the browser draws scanned images (see
   print size. Their old text layer is Latin junk, as an English-only OCR leaves. Generating the corpus
   fails if any character would be drawn in a system font
   ([ADR 51](docs/adr/0051-non-latin-benchmark.md)).
-- **Real scans** - pages of *The Mummy*, Volume 1 (1827), public domain, from Wikimedia Commons, with
-  transcriptions validated by two English Wikisource proofreaders (\`tools/bench/wikisource.ts\`).
-- Ground truth is in \`tools/bench/truth/\`. The PDFs (about 330 MB) are a GitHub release
+- **Real scans** - public domain, from Wikimedia Commons, with transcriptions validated by two English
+  Wikisource proofreaders, each pinned to the revision checked (\`tools/bench/wikisource.ts\`): pages of
+  *The Mummy*, Volume 1 (1827); typewritten Civil Aeronautics Board accident reports, as their 200 dpi 1-bit
+  scans; and typed letters by US federal officials from the Roosevelt papers (US National Archives), 300
+  dpi greyscale. Signatures and handwritten notes on the letters aren't in the transcriptions, so they
+  aren't in the ground truth either: part of the letters' error rate is ink no OCR should read as text
+  ([ADR 52](docs/adr/0052-noisy-scans.md)).
+- Ground truth is in \`tools/bench/truth/\`. The PDFs (about 430 MB) are a GitHub release
   (\`bench-corpus-v${manifest.version}\`), downloaded and checked against the SHA-256s in
   \`tools/bench/corpus-v${manifest.version}.json\`.
 

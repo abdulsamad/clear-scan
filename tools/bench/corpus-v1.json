@@ -314,6 +314,48 @@
       "prSha256": "7579b18f93d9f81f4b12f9ff53e73428697ab322c8d15ff7c850d5736ad340b3"
     },
     {
+      "fontPt": 11,
+      "columns": 1,
+      "noise": 0,
+      "blur": 0.6,
+      "encoding": 0.8,
+      "skew": 0,
+      "rotate": false,
+      "language": "eng",
+      "id": "photo",
+      "description": "Phone photo: uneven light, a soft shadow, sensor noise",
+      "dpi": 200,
+      "pages": 20,
+      "photo": true,
+      "file": "photo.pdf",
+      "bytes": 20031974,
+      "sha256": "2368efb7e98668c5fab5f8a709f16028d2860c7974a32c05fd2e7f27455d0f03",
+      "prFile": "photo.pr.pdf",
+      "prBytes": 3970075,
+      "prSha256": "6fbd7c4cf6dfdd5a4934019d58193d9ffaf5d01b731589ea9d2cb2aa0326ba72"
+    },
+    {
+      "fontPt": 8,
+      "columns": 1,
+      "noise": 0.003,
+      "blur": 0,
+      "encoding": "png",
+      "skew": 0,
+      "rotate": false,
+      "language": "eng",
+      "id": "bitonal",
+      "description": "Black-and-white scan: 8 pt text, 200 dpi, 1 bit",
+      "dpi": 200,
+      "pages": 20,
+      "bitonal": true,
+      "file": "bitonal.pdf",
+      "bytes": 3460280,
+      "sha256": "396128ad5a4f9f1461a75efe6014bba28de5652dbdb92ed49fe4765dffb50527",
+      "prFile": "bitonal.pr.pdf",
+      "prBytes": 695046,
+      "prSha256": "66394826d6797a1fdde0df070fd9e24d97aa21b9ec8e6422fa615dc0e94d0971"
+    },
+    {
       "id": "historical-1827",
       "description": "Real 1827 book scan (Wikisource-validated transcription)",
       "source": "\"The Mummy\" Volume 1.djvu on Wikimedia Commons; transcription by English Wikisource contributors",
@@ -323,6 +365,28 @@
       "prFile": "historical-1827.pr.pdf",
       "prBytes": 1583225,
       "prSha256": "845d9c0328c9d8a6862732fe865ae81b67553cc8667f1531ef19c8b7b3d263be"
+    },
+    {
+      "id": "typescripts",
+      "description": "Real typewritten reports, 200 dpi black-and-white scans (Wikisource-validated)",
+      "source": "Civil Aeronautics Board accident reports (US government, public domain) on Wikimedia Commons; transcription by English Wikisource contributors",
+      "file": "typescripts.pdf",
+      "bytes": 1530921,
+      "sha256": "072a1dae1634710bf9d8104b4ca446b996d7e0044d56a88e56bc77bfef1249cf",
+      "prFile": "typescripts.pr.pdf",
+      "prBytes": 236335,
+      "prSha256": "876dd94c27e138e100dc862489e1ad15e6fe95b2493369887304c085bf5c3d36"
+    },
+    {
+      "id": "letters",
+      "description": "Real typed letters, 300 dpi greyscale archive scans (Wikisource-validated)",
+      "source": "Letters by US federal officials from the Roosevelt papers (US National Archives, public domain) on Wikimedia Commons; transcription by English Wikisource contributors",
+      "file": "letters.pdf",
+      "bytes": 14021755,
+      "sha256": "5e0a253c3fee5a83fb171c766b3066e1b379e736e745a661768bb0eeaf220019",
+      "prFile": "letters.pr.pdf",
+      "prBytes": 5677558,
+      "prSha256": "d401583c0b4356dbea42cf5bcfd8b6135c98046aecccdaca92c6454608e7ef7d"
     }
   ]
 }

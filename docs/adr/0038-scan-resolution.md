@@ -27,7 +27,9 @@ with `tools/bench/score.ts`), character error rates:
 The benchmark runs at 1x, so it had only ever measured the blocky column. On a real 205 dpi scan of
 7 pt print whose images ask to be smoothed, a hand-checked page went from 19 character errors to 13,
 and the whole file read about a fifth faster. Reading at 400 dpi, the larger `tessdata_best` model and
-Tesseract's other ways of separating ink from paper (Sauvola, adaptive Otsu) did not help.
+Tesseract's other ways of separating ink from paper (Sauvola, adaptive Otsu) did not help here.
+On speckled and unevenly lit pages Sauvola did ([ADR 52](0052-noisy-scans.md), 2026-12-10), and
+ClearScan has used it since.
 
 Very coarse scans are the exception: their letters are too small to read as they are. A 75 dpi page
 read at its own resolution had 1.18% errors, doubled to 150 dpi 0.19%; a 100 dpi page 0.17%, doubled

@@ -1,28 +1,32 @@
 # Accuracy benchmark
 
 ClearScan is measured on a fixed, public corpus of scanned pages with known correct text.
-Lower is better. Numbers below are from the full run on 2026-12-09.
+Lower is better. Numbers below are from the full run on 2026-12-10.
 
-| Category          | What it tests                                            | Pages | OCR CER    | OCR WER | Copy-paste CER | Native Tesseract CER |
-| ----------------- | -------------------------------------------------------- | ----- | ---------- | ------- | -------------- | -------------------- |
-| `clean`           | Clean 300 dpi, lossless                                  | 40    | **0.04%**  | 0.32%   | 0.04%          | 0.04%                |
-| `scan-200`        | Typical office scan: 200 dpi JPEG, light noise           | 40    | **0.54%**  | 4.73%   | 0.54%          | 0.53%                |
-| `lowres-150`      | Low resolution: 150 dpi, slight blur, JPEG q75           | 40    | **0.61%**  | 5.14%   | 0.61%          | 0.60%                |
-| `noisy`           | Heavy noise: 2% salt-and-pepper, blur                    | 40    | **3.47%**  | 23.32%  | 3.46%          | 3.55%                |
-| `skewed`          | Crooked scan: up to 3 degrees of skew                    | 40    | **0.31%**  | 2.57%   | 0.31%          | 11.78%               |
-| `small-print`     | Small print: 8 pt text at 200 dpi                        | 40    | **0.60%**  | 5.18%   | 0.60%          | 0.61%                |
-| `two-column`      | Two-column layout (reading order)                        | 40    | **0.54%**  | 4.39%   | 0.54%          | 0.56%                |
-| `rotated`         | Pages stored with /Rotate 90/180/270                     | 40    | **0.54%**  | 4.67%   | 0.54%          | 0.53%                |
-| `french`          | French text (Hugo), 200 dpi scan                         | 12    | **0.36%**  | 2.35%   | 0.36%          | 0.36%                |
-| `german`          | German text (Kafka), 200 dpi scan                        | 12    | **0.47%**  | 4.24%   | 0.47%          | 0.46%                |
-| `spanish`         | Spanish text (Cervantes), 200 dpi scan                   | 12    | **0.36%**  | 3.05%   | 0.37%          | 0.35%                |
-| `portuguese`      | Portuguese text (Machado de Assis), 200 dpi scan         | 12    | **0.46%**  | 3.89%   | 0.47%          | 0.47%                |
-| `hindi`           | Hindi text (Premchand), 200 dpi scan                     | 12    | **1.22%**  | 5.69%   | 1.22%          | 1.25%                |
-| `urdu`            | Urdu text in Nastaliq (Nazir Ahmad), 200 dpi scan        | 12    | **22.04%** | 64.82%  | 22.01%         | 21.69%               |
-| `arabic`          | Arabic text (al-Manfaluti), 200 dpi scan                 | 12    | **3.77%**  | 17.76%  | 3.76%          | 7.00%                |
-| `chinese`         | Simplified Chinese text (Lu Xun), 200 dpi scan           | 12    | **4.92%**  | -       | 4.93%          | 4.25%                |
-| `historical-1827` | Real 1827 book scan (Wikisource-validated transcription) | 15    | **0.78%**  | 3.69%   | 0.80%          | 0.79%                |
-| **All**           |                                                          | 431   | **1.15%**  | 7.04%   | 1.15%          | 2.25%                |
+| Category          | What it tests                                                                  | Pages | OCR CER    | OCR WER | Copy-paste CER | Native Tesseract CER |
+| ----------------- | ------------------------------------------------------------------------------ | ----- | ---------- | ------- | -------------- | -------------------- |
+| `clean`           | Clean 300 dpi, lossless                                                        | 40    | **0.04%**  | 0.34%   | 0.04%          | 0.04%                |
+| `scan-200`        | Typical office scan: 200 dpi JPEG, light noise                                 | 40    | **0.04%**  | 0.30%   | 0.04%          | 0.53%                |
+| `lowres-150`      | Low resolution: 150 dpi, slight blur, JPEG q75                                 | 40    | **0.06%**  | 0.35%   | 0.06%          | 0.60%                |
+| `noisy`           | Heavy noise: 2% salt-and-pepper, blur                                          | 40    | **0.06%**  | 0.35%   | 0.06%          | 3.55%                |
+| `skewed`          | Crooked scan: up to 3 degrees of skew                                          | 40    | **0.03%**  | 0.18%   | 0.03%          | 11.78%               |
+| `small-print`     | Small print: 8 pt text at 200 dpi                                              | 40    | **0.05%**  | 0.28%   | 0.05%          | 0.61%                |
+| `two-column`      | Two-column layout (reading order)                                              | 40    | **0.04%**  | 0.28%   | 0.05%          | 0.56%                |
+| `rotated`         | Pages stored with /Rotate 90/180/270                                           | 40    | **0.04%**  | 0.28%   | 0.04%          | 0.53%                |
+| `french`          | French text (Hugo), 200 dpi scan                                               | 12    | **0.07%**  | 0.36%   | 0.07%          | 0.36%                |
+| `german`          | German text (Kafka), 200 dpi scan                                              | 12    | **0.02%**  | 0.18%   | 0.03%          | 0.46%                |
+| `spanish`         | Spanish text (Cervantes), 200 dpi scan                                         | 12    | **0.04%**  | 0.15%   | 0.04%          | 0.35%                |
+| `portuguese`      | Portuguese text (Machado de Assis), 200 dpi scan                               | 12    | **0.05%**  | 0.24%   | 0.06%          | 0.47%                |
+| `hindi`           | Hindi text (Premchand), 200 dpi scan                                           | 12    | **0.23%**  | 0.86%   | 0.23%          | 1.25%                |
+| `urdu`            | Urdu text in Nastaliq (Nazir Ahmad), 200 dpi scan                              | 12    | **21.90%** | 63.47%  | 21.87%         | 21.69%               |
+| `arabic`          | Arabic text (al-Manfaluti), 200 dpi scan                                       | 12    | **2.60%**  | 12.75%  | 2.61%          | 7.00%                |
+| `chinese`         | Simplified Chinese text (Lu Xun), 200 dpi scan                                 | 12    | **4.44%**  | -       | 4.46%          | 4.25%                |
+| `photo`           | Phone photo: uneven light, a soft shadow, sensor noise                         | 20    | **0.06%**  | 0.29%   | 0.06%          | 15.90%               |
+| `bitonal`         | Black-and-white scan: 8 pt text, 200 dpi, 1 bit                                | 20    | **0.10%**  | 0.54%   | 0.11%          | 0.64%                |
+| `historical-1827` | Real 1827 book scan (Wikisource-validated transcription)                       | 15    | **0.70%**  | 3.28%   | 0.70%          | 0.79%                |
+| `typescripts`     | Real typewritten reports, 200 dpi black-and-white scans (Wikisource-validated) | 21    | **7.93%**  | 27.30%  | 7.92%          | 17.30%               |
+| `letters`         | Real typed letters, 300 dpi greyscale archive scans (Wikisource-validated)     | 9     | **6.57%**  | 19.18%  | 6.57%          | 23.79%               |
+| **All**           |                                                                                | 501   | **0.63%**  | 2.22%   | 0.63%          | 3.18%                |
 
 - **OCR CER / WER** - character / word error rate of the text ClearScan recognised. Chinese has no
   WER ("-"): it isn't written with spaces between words. The **All** row's WER leaves it out.
@@ -32,8 +36,9 @@ Lower is better. Numbers below are from the full run on 2026-12-09.
   are found from the words' baselines and taken in reading order: pdf.js, which extracts the text, lists
   their words from left to right, as it does for any right-to-left PDF
   ([ADR 30](docs/adr/0030-right-to-left-layer.md), [ADR 51](docs/adr/0051-non-latin-benchmark.md)).
-- **Native Tesseract CER** - the `tesseract` command-line tool (tesseract 5.5.5) on the
-  exact same page images with the same model, for comparison.
+- **Native Tesseract CER** - the `tesseract` command-line tool (tesseract 5.5.5) with
+  its default settings and the same model, on the same page images as ClearScan renders them, before it
+  cleans its own copy ([ADR 52](docs/adr/0052-noisy-scans.md)). For comparison.
 
 ## Setup
 
@@ -42,7 +47,7 @@ Lower is better. Numbers below are from the full run on 2026-12-09.
 | Browser    | chromium 159.0.8154.6 (Playwright's bundled build, headless)              |
 | OCR engine | tesseract.js-core simd-lstm (pinned; relaxed-SIMD builds can vary by CPU) |
 | Model      | tessdata_fast eng @ 874164186573                                          |
-| Corpus     | v1: 17 categories; synthetic categories have 40 pages each                |
+| Corpus     | v1: 21 categories; synthetic categories have 40 pages each                |
 
 OCR output depends slightly on how the browser draws scanned images (see
 [ADR 3](docs/adr/0003-rendering-determinism.md)), so scores are only compared within one pinned browser.
@@ -51,8 +56,9 @@ OCR output depends slightly on how the browser draws scanned images (see
 
 - **Synthetic pages** - text from public-domain novels (_Pride and Prejudice_, _Frankenstein_; Project
   Gutenberg, boilerplate removed) set in Noto Serif / Noto Sans (SIL OFL), rendered with a seeded random
-  generator: noise, blur, JPEG compression, skew, small print, two columns and `/Rotate` pages. Defined in
-  `apps/web/bench/categories.ts`.
+  generator: noise, blur, JPEG compression, skew, small print, two columns, `/Rotate` pages, the light of a
+  phone photo (falling off across the page, a shadow from a corner, sensor grain) and 1-bit black and
+  white. Defined in `apps/web/bench/categories.ts`.
 - **Languages** - French (Hugo), German (Kafka), Spanish (Cervantes) and Portuguese (Machado de Assis),
   also from Project Gutenberg, each read with its own model.
 - **Other scripts** - Hindi (Premchand, _Sevasadan_, 1919), Urdu (Nazir Ahmad, _Fasana-e-Mubtala_,
@@ -62,9 +68,14 @@ OCR output depends slightly on how the browser draws scanned images (see
   print size. Their old text layer is Latin junk, as an English-only OCR leaves. Generating the corpus
   fails if any character would be drawn in a system font
   ([ADR 51](docs/adr/0051-non-latin-benchmark.md)).
-- **Real scans** - pages of _The Mummy_, Volume 1 (1827), public domain, from Wikimedia Commons, with
-  transcriptions validated by two English Wikisource proofreaders (`tools/bench/wikisource.ts`).
-- Ground truth is in `tools/bench/truth/`. The PDFs (about 330 MB) are a GitHub release
+- **Real scans** - public domain, from Wikimedia Commons, with transcriptions validated by two English
+  Wikisource proofreaders, each pinned to the revision checked (`tools/bench/wikisource.ts`): pages of
+  _The Mummy_, Volume 1 (1827); typewritten Civil Aeronautics Board accident reports, as their 200 dpi 1-bit
+  scans; and typed letters by US federal officials from the Roosevelt papers (US National Archives), 300
+  dpi greyscale. Signatures and handwritten notes on the letters aren't in the transcriptions, so they
+  aren't in the ground truth either: part of the letters' error rate is ink no OCR should read as text
+  ([ADR 52](docs/adr/0052-noisy-scans.md)).
+- Ground truth is in `tools/bench/truth/`. The PDFs (about 430 MB) are a GitHub release
   (`bench-corpus-v1`), downloaded and checked against the SHA-256s in
   `tools/bench/corpus-v1.json`.
 
