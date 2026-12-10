@@ -724,6 +724,32 @@ footer {
   gap: 8px;
   padding-block: 8px 32px;
 }
+/* The guides, on every page (partials/footer.html, ADR 54): a line of their own above the credit. */
+.guides {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 18px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.guides a {
+  padding-block: 6px;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.guides a[aria-current='page'] {
+  color: var(--ink);
+  font-weight: 600;
+}
+@media (hover: hover) and (pointer: fine) {
+  .guides a:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
 .credit {
   display: inline-flex;
   align-items: center;

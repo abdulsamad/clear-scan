@@ -1,0 +1,103 @@
+// The guides (ADR 54): each page names itself to search engines and to sharing, loads
+// under the production CSP with no script of its own, links only to pages that answer, and the Hindi
+// guide's button opens the tool with Hindi chosen for that visit only.
+
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, type Page, test } from '@playwright/test';
+import { PAGES } from '../apps/web/vite/pages.ts';
+
+const dist = join(import.meta.dirname, '../apps/web/dist');
+const brand = JSON.parse(readFileSync(join(import.meta.dirname, '../brand.json'), 'utf8')) as {
+  name: string;
+  siteUrl: string;
+};
+const guides = PAGES.filter((path) => path !== '/');
+
+/** The production Content-Security-Policy (from the built _headers file), applied to page loads. */
+async function withProductionCsp(page: Page) {
+  const csp = readFileSync(join(dist, '_headers'), 'utf8').match(/Content-Security-Policy: (.+)/)?.[1];
+  if (!csp || csp.includes('%')) throw new Error('built _headers has no filled-in CSP');
+  await page.route('**/*', async (route) => {
+    if (route.request().resourceType() !== 'document') return route.fallback();
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': csp } });
+  });
+}
+
+const content = (page: Page, selector: string) => page.locator(selector).getAttribute('content');
+
+for (const path of guides) {
+  test(`${path} names itself, has no script, and loads under the CSP without errors`, async ({ page }) => {
+    await withProductionCsp(page);
+    const problems: string[] = [];
+    page.on('console', (message) => {
+      if (message.type() === 'error') problems.push(`console: ${message.text()}`);
+    });
+    page.on('pageerror', (error) => problems.push(`pageerror: ${error.message}`));
+    await page.addInitScript(() => {
+      document.addEventListener('securitypolicyviolation', (event) => {
+        console.error(`CSP: ${event.violatedDirective} ${event.blockedURI}`);
+      });
+    });
+    expect((await page.goto(path))?.status()).toBe(200);
+
+    const title = await page.title();
+    expect(title).toContain(brand.name);
+    expect(title.length).toBeLessThanOrEqual(65);
+    const description = await content(page, 'meta[name="description"]');
+    expect(description?.length).toBeLessThanOrEqual(160);
+    expect(await page.locator('link[rel="canonical"]').getAttribute('href')).toBe(`${brand.siteUrl}${path}`);
+    expect(await content(page, 'meta[property="og:url"]')).toBe(`${brand.siteUrl}${path}`);
+    expect(await content(page, 'meta[property="og:title"]')).toBe(title);
+    expect(await content(page, 'meta[property="og:description"]')).toBe(description);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    await expect(page.locator('script')).toHaveCount(0);
+    await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
+    // The footer says which guide this is.
+    const current = page.getByRole('navigation', { name: 'Guides' }).locator('[aria-current="page"]');
+    await expect(current).toHaveAttribute('href', path);
+
+    await page.waitForLoadState('load');
+    expect(problems).toEqual([]);
+  });
+}
+
+test('every link from one page of the site to another answers', async ({ page, request }) => {
+  const checked = new Set<string>();
+  for (const path of PAGES) {
+    await page.goto(path);
+    const hrefs = await page
+      .locator('a[href^="/"]')
+      .evaluateAll((links) => links.map((a) => a.getAttribute('href')));
+    for (const href of hrefs) {
+      if (!href || checked.has(href)) continue;
+      checked.add(href);
+      expect((await request.get(href)).status(), `${href} on ${path}`).toBe(200);
+    }
+  }
+  // Every guide is reachable from the home page.
+  for (const path of guides) expect(checked).toContain(path);
+});
+
+test('the sitemap lists every page', async ({ request }) => {
+  const xml = await (await request.get('/sitemap.xml')).text();
+  for (const path of PAGES) expect(xml).toContain(`<loc>${brand.siteUrl}${path}</loc>`);
+});
+
+test("the Hindi guide's button opens the tool with Hindi and English, for that visit only", async ({
+  page,
+}) => {
+  await page.goto('/ocr-hindi-pdf/');
+  await page
+    .getByRole('link', { name: `Open ${brand.name} with Hindi` })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/\?lang=hin,eng$/);
+  await expect(page.locator('#langs-chosen')).toHaveText(/Hindi/);
+  await expect(page.locator('#langs-chosen')).toHaveText(/English/);
+
+  // Not remembered: the next plain visit has the visitor's own choice (here, the default).
+  await page.goto('/');
+  await expect(page.locator('#langs-chosen')).toHaveText('English');
+});

@@ -23,7 +23,18 @@ function loadSaved(): string[] {
   return [...DEFAULT_LANGUAGES];
 }
 
-let selected = loadSaved();
+/**
+ * The languages a link asks for, as `?lang=hin,eng` (a guide's button, ADR 54), or null if it names
+ * none this site knows. For this visit only: they aren't remembered, so a later visit without the link
+ * gets the visitor's own choice back, unless they change it here.
+ */
+export function linkedLanguages(search: string): string[] | null {
+  const asked = new URLSearchParams(search).get('lang')?.split(',') ?? [];
+  const valid = [...new Set(asked.filter((code) => byCode.has(code)))].slice(0, MAX_LANGUAGES);
+  return valid.length ? valid : null;
+}
+
+let selected = linkedLanguages(globalThis.location?.search ?? '') ?? loadSaved();
 
 export const selectedLanguages = (): readonly string[] => selected;
 

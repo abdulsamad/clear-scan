@@ -85,7 +85,9 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `apps/web/src/save.ts`                      | Download all as a ZIP (fflate, loaded on click) or save all to a folder: names, limits, streaming. ADR 45.                                                     |
 | `apps/web/vite/libs.ts`                     | Build plugin: copies runtime files into versioned `/lib/` folders, fetches and verifies hosted models, fills the CDN URL into the CSP.                         |
 | `apps/web/sw/`, `apps/web/vite/sw.ts`       | The service worker (`sw.ts`, with its pure routing in `rules.ts`) and the build step that compiles it into `/sw.js` with the precache list. ADR 46.            |
-| `apps/web/vite/seo.ts`, `apps/web/404.html` | Build plugin: `sitemap.xml`, `robots.txt` and the page's JSON-LD from `brand.json`; the real 404 page it adds as an input (ADR 48).                            |
+| `apps/web/vite/seo.ts`, `apps/web/404.html` | Build plugin: `sitemap.xml` (every page), `robots.txt` and the home page's JSON-LD from `brand.json`; the real 404 page. ADR 48.                               |
+| `apps/web/vite/pages.ts`, `partials/`       | The site's pages (the one list for build inputs, sitemap and dist check) and the parts they share: head, social tags, top bar, footer. ADR 54.                 |
+| `apps/web/<guide>/index.html`               | The guides: static, no script, every claim from README, BENCHMARK.md or an ADR. ADR 54.                                                                        |
 | `apps/web/src/usage.ts`                     | Sends the one anonymous usage event (skipped under Global Privacy Control).                                                                                    |
 | `functions/api/event.ts`                    | The only server code: validates and stores the usage event in Workers Analytics Engine.                                                                        |
 | `e2e/`                                      | Playwright tests on synthetic PDFs built in `e2e/fixtures.ts`.                                                                                                 |
@@ -201,7 +203,7 @@ and the conversion waits until its copies are released.
 | The usage event                                              | Update `parseEvent` and its types, `test/usage-event.test.ts`, `e2e/usage.spec.ts`, ADR 13 and the README privacy note together.                          |
 | The CSP or any network access                                | Needs an ADR. `e2e/languages.spec.ts` asserts other hosts are blocked.                                                                                    |
 | UI                                                           | Use tokens from `tokens.css` only; motion follows ADR 39. Check light and dark mode, phone width, keyboard use and `prefers-reduced-motion`.              |
-| Product facts in README (languages, speed, privacy, limits)  | Keep the Questions (FAQ) in `apps/web/index.html` in step.                                                                                                |
+| Product facts in README (languages, speed, privacy, limits)  | Keep the Questions (FAQ) in `apps/web/index.html` and the guides (ADR 54) in step. A unit test checks the guides' figures against BENCHMARK.md.           |
 | Product name, tagline or links                               | Edit `brand.json`, then follow `docs/RENAMING.md` (`pnpm brand:assets`, `pnpm readme:screenshots`).                                                       |
 | Architecture, a module's responsibility or a measured number | Update `docs/ARCHITECTURE.md` (and this file if the map or rules change).                                                                                 |
 

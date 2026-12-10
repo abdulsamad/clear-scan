@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- A guide (ADR 54): no script, and every claim matches README.md, BENCHMARK.md or an ADR. -->
+    <title>How to make a scanned PDF searchable, free - %BRAND_NAME%</title>
+    <meta
+      name="description"
+      content="Turn a scanned PDF into one you can search and copy from, free and in your browser. The file isn't uploaded, and its pages look exactly as scanned."
+    />
+    <!-- partial:social -->
+    <!-- partial:head -->
+    <link rel="stylesheet" href="/src/styles/guide.css" />
+  </head>
+  <body>
+    <div class="backdrop" aria-hidden="true"><i></i><i></i><i></i></div>
+
+    <!-- partial:topbar -->
+
+    <main class="guide">
+      <h1>How to make a scanned PDF searchable</h1>
+      <p class="lede">
+        A scanned PDF is pictures of pages. You can read them, but your computer can't: search finds nothing,
+        and you can't copy a sentence. OCR (optical character recognition) reads the pictures and puts their
+        words on each page as invisible text. Here's how to do that free, in your browser, without uploading
+        the file.
+      </p>
+      <div class="cta">
+        <a class="btn primary" href="/">Open %BRAND_NAME%</a>
+        <p class="cta-note">Free, nothing to install, and the file stays on your computer.</p>
+      </div>
+
+      <h2>Five steps</h2>
+      <ol class="steps">
+        <li class="glass">
+          <strong>Open %BRAND_NAME% and add the PDF.</strong> Drop it on the page or choose it. Several PDFs
+          at once are fine, and so are photos of a document (JPG, PNG or WebP).
+        </li>
+        <li class="glass">
+          <strong>Choose its language</strong> if it isn't English. It reads 123 languages, up to 4 in one
+          document.
+        </li>
+        <li class="glass">
+          <strong>Try a few pages first, if you like.</strong> Type them as in a print dialog, like
+          <code>3-5</code>, and each is shown beside the original, where you can select, copy and find its
+          text.
+        </li>
+        <li class="glass">
+          <strong>Convert, then download.</strong> You get the searchable PDF and a <code>.txt</code> file
+          with its text. Once two files are done, you can download everything as one ZIP.
+        </li>
+        <li class="glass">
+          <strong>Check it worked.</strong> Open the PDF, press Ctrl+F (Cmd+F on a Mac) and search for a word
+          you can see on a page.
+        </li>
+      </ol>
+
+      <h2>What changes in the file, and what doesn't</h2>
+      <p>
+        The page images are never touched, so the PDF looks exactly as it did. What's new is an invisible
+        layer of text over the words, which is what search, selection and copy-paste use. Any old hidden text
+        from an earlier OCR is thrown away first (see <a href="/fix-bad-ocr-pdf/">how to fix bad OCR</a>), and
+        pages that already have real text, such as those a word processor made, are kept exactly as they are.
+      </p>
+      <p>Files usually come out smaller than they went in: a 116 MB scanned journal became 107.5 MB.</p>
+
+      <h2>Why in the browser?</h2>
+      <ul>
+        <li>
+          <strong>The file isn't uploaded.</strong> All the reading happens on your computer, and nothing on
+          the page can send a PDF anywhere. That matters for contracts, medical records and statements. (The
+          site does count each finished job, anonymously:
+          <a
+            href="%BRAND_REPO_URL%/blob/main/docs/adr/0013-anonymous-usage-counter.md"
+            target="_blank"
+            rel="noopener"
+            >what that count holds</a
+          >.)
+        </li>
+        <li><strong>No account, and no page limit</strong> set by the site.</li>
+        <li><strong>It works offline</strong> after your first visit.</li>
+        <li>
+          <strong>It's free and open source,</strong> under the MIT license, with the code on
+          <a href="%BRAND_REPO_URL%" target="_blank" rel="noopener">GitHub</a>.
+        </li>
+      </ul>
+
+      <h2>How accurate is it?</h2>
+      <p>
+        It uses Tesseract, the engine desktop OCRmyPDF uses, with the same models, and does what
+        <code>ocrmypdf --redo-ocr --oversample 300</code> does. On a public benchmark of 501 scanned pages
+        with known correct text, this is how many characters it got wrong:
+      </p>
+      <div class="table glass">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Pages</th>
+              <th scope="col">Characters wrong</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Typical 200 dpi office scan</th>
+              <td class="num">0.04%</td>
+            </tr>
+            <tr>
+              <th scope="row">Crooked scan, up to 3 degrees</th>
+              <td class="num">0.03%</td>
+            </tr>
+            <tr>
+              <th scope="row">Phone-photo lighting (simulated)</th>
+              <td class="num">0.06%</td>
+            </tr>
+            <tr>
+              <th scope="row">Real 1827 book scan</th>
+              <td class="num">0.70%</td>
+            </tr>
+            <tr>
+              <th scope="row">Real typewritten reports, black-and-white scans</th>
+              <td class="num">7.93%</td>
+            </tr>
+            <tr>
+              <th scope="row">All 501 pages</th>
+              <td class="num">0.63%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="source">
+        From the full run of 2026-12-10.
+        <a href="%BRAND_REPO_URL%/blob/main/BENCHMARK.md" target="_blank" rel="noopener"
+          >Every result, and how to reproduce it</a
+        >.
+      </p>
+      <p>
+        Poor scans still lose text, and signatures, stamps and handwriting can come out as stray words. Trying
+        a few pages first shows you what to expect before you convert a long file.
+      </p>
+
+      <section class="faq" aria-labelledby="faq-title">
+        <h2 id="faq-title">Questions</h2>
+        <details class="glass">
+          <summary>How long does a long file take?</summary>
+          <p>
+            About 1-2 seconds a page, depending on the computer, so 15-40 minutes per 1,000 pages. It has been
+            tested on a 1,244-page, 116 MB scan. Keep the tab visible while it runs: browsers slow hidden tabs
+            down a lot. Phones struggle with large files, so use a laptop or desktop for those.
+          </p>
+        </details>
+        <details class="glass">
+          <summary>What if the tab closes part-way?</summary>
+          <p>
+            Every finished page is saved in your browser. Add the same file again and it carries on where it
+            stopped. The one exception is a
+            <a href="/ocr-password-protected-pdf/">PDF that needs a password</a>, whose pages aren't saved.
+          </p>
+        </details>
+        <details class="glass">
+          <summary>Can I make photos of a document searchable?</summary>
+          <p>
+            Yes. Photos added together become one searchable PDF, a page each in the order of their names.
+            Each page keeps the photo's own pixels, turned the right way up, without what the camera recorded
+            about it, such as where it was taken.
+          </p>
+        </details>
+        <details class="glass">
+          <summary>Is there a way to do this from the command line?</summary>
+          <p>
+            Yes: OCRmyPDF is free, open source and runs on your own computer too, with the same engine.
+            %BRAND_NAME% is for when you'd rather not install anything.
+          </p>
+        </details>
+      </section>
+
+      <section class="end glass" aria-labelledby="end-title">
+        <h2 id="end-title">Make your PDF searchable</h2>
+        <p>Free, in your browser, and the file stays on your computer.</p>
+        <div class="cta">
+          <a class="btn primary" href="/">Open %BRAND_NAME%</a>
+        </div>
+      </section>
+    </main>
+
+    <!-- partial:footer -->
+  </body>
+</html>
