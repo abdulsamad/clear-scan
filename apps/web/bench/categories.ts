@@ -24,6 +24,13 @@ export interface Category {
   pages?: number;
   /** Written without spaces between words (Chinese): there is no word error rate to measure. */
   unspaced?: true;
+  /**
+   * Lit like a phone photo of a page: light falling off across it, a soft shadow over one corner, a
+   * warm tint and sensor grain (random per page, seeded).
+   */
+  photo?: true;
+  /** Black and white only, as a scanner's 1-bit mode saves it (after noise: specks stay black). */
+  bitonal?: true;
 }
 
 export const CORPUS_VERSION = 1;
@@ -144,5 +151,27 @@ export const CATEGORIES: Category[] = [
     language: 'chi_sim',
     pages: 12,
     unspaced: true,
+  },
+  // Added in corpus v1.3 (additive, as v1.1; ADR 52).
+  {
+    ...base,
+    id: 'photo',
+    description: 'Phone photo: uneven light, a soft shadow, sensor noise',
+    dpi: 200,
+    noise: 0,
+    blur: 0.6,
+    encoding: 0.8,
+    pages: 20,
+    photo: true,
+  },
+  {
+    ...base,
+    id: 'bitonal',
+    description: 'Black-and-white scan: 8 pt text, 200 dpi, 1 bit',
+    dpi: 200,
+    fontPt: 8,
+    encoding: 'png',
+    pages: 20,
+    bitonal: true,
   },
 ];

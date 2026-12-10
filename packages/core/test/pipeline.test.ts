@@ -12,6 +12,7 @@ const engine = vi.hoisted(() => ({
   startWorkers: vi.fn(),
   stopWorker: vi.fn(),
 }));
+const cleaning = vi.hoisted(() => ({ cleanForReading: vi.fn(async () => ({ specks: 0, bitonal: false })) }));
 
 vi.mock('../src/engine/tesseract', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/engine/tesseract')>()),
@@ -25,7 +26,16 @@ vi.mock('../src/render', async (importOriginal) => ({
     image: pageNumber,
     dpi,
   }),
+  // Its pixels, for cleaning (a stand-in too: cleaning has tests of its own).
+  renderedPixels: (pageNumber: number) => ({
+    width: 1,
+    height: 1,
+    channels: 3,
+    data: new Uint8Array(3),
+    pageNumber,
+  }),
 }));
+vi.mock('../src/clean', () => cleaning);
 vi.mock('../src/open', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/open')>()),
   openForRendering: (bytes: Uint8Array) => getDocument({ data: bytes, verbosity: 0 }),
@@ -218,5 +228,54 @@ describe('ocrPdf on a file protected only by an owner password (ADR 35)', () => 
     expect(new TextDecoder('latin1').decode(result.pdf)).toContain('/Encrypt');
     // Any viewer opens it without a password: the page's own text and the new layer.
     expect((await pageTexts(result.pdf))[0]).toBe('ProtectedPage1');
+  });
+});
+
+describe('ocrPdf cleans the copy Tesseract reads (ADR 52)', () => {
+  afterEach(() => vi.clearAllMocks());
+
+  it('cleans each page it reads, at the resolution it is read at', async () => {
+    fakeEngine(new Map());
+    await ocrPdf(await scannedPdf(2), { assets, createCanvas, workers: 1, resume: false });
+    const cleaned = cleaning.cleanForReading.mock.calls as unknown as [{ pageNumber: number }, number][];
+    expect(cleaned.map(([pixels, dpi]) => [pixels.pageNumber, dpi])).toEqual(
+      engine.recognize.mock.calls.map(([, page, dpi]) => [page, dpi]),
+    );
+  });
+
+  it('reads a page as it is when it cannot be cleaned', async () => {
+    fakeEngine(new Map());
+    cleaning.cleanForReading.mockRejectedValueOnce(new RangeError('Array buffer allocation failed'));
+    const result = await ocrPdf(await scannedPdf(2), { assets, createCanvas, workers: 1, resume: false });
+    expect(result.failures).toEqual([]);
+    expect(result.pages.map((p) => p.text)).toEqual(['Page1', 'Page2']);
+    expect(engine.startWorkers).toHaveBeenCalledTimes(1); // no worker replaced
+  });
+
+  it('stops cleaning when the job is cancelled', async () => {
+    fakeEngine(new Map());
+    const controller = new AbortController();
+    let stopped: unknown = null;
+    cleaning.cleanForReading.mockImplementationOnce(async (...args: unknown[]) => {
+      const pause = args[2] as () => Promise<void>;
+      controller.abort();
+      try {
+        await pause();
+      } catch (error) {
+        stopped = error;
+        throw error;
+      }
+      return { specks: 0, bitonal: false };
+    });
+    const job = ocrPdf(await scannedPdf(2), {
+      assets,
+      createCanvas,
+      workers: 1,
+      resume: false,
+      signal: controller.signal,
+    });
+    await expect(job).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(stopped).toMatchObject({ name: 'AbortError' }));
+    expect(engine.recognize).not.toHaveBeenCalled();
   });
 });

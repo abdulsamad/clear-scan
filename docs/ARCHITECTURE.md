@@ -45,6 +45,7 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/preview.ts        openPreview(): page count, page images and text (laid out or read), sample pages to try (ADR 14, 42, 49)
   src/sample.ts         cuts chosen pages into a new PDF (pdf-lib copyPages)
   src/render.ts         pdf.js page -> RGB image at the scan's resolution or 300 dpi (ADR 38)
+  src/clean.ts          Tesseract's copy of a page cleaned of specks, broken strokes closed on 1-bit scans (ADR 52)
   src/engine/tesseract.ts  everything Tesseract-specific (workers, PSM, deskew, turned pages, recognise)
   src/engine/layer.ts   Tesseract's layer with right-to-left words in visual order (ADR 30)
   src/skew.ts           measures a page's tilt from its pixels, for tilts Tesseract misses (ADR 16)
@@ -147,6 +148,12 @@ Key details:
   rendered at a lower resolution (only that page, with its real dpi passed to Tesseract): at most 50
   million pixels, and at most 32767 pixels a side, the largest image Tesseract accepts (a long receipt or
   strip).
+- **Cleaning** (`clean.ts`, ADR 52) changes that image, which is only Tesseract's copy: specks are
+  painted over with the paper beside them (ink blobs of up to 4 pixels at 200 dpi, scaled by area; near
+  the text, only those small for its own strokes, so dots stay), and on a black-and-white page (a 1-bit
+  scan, as drawn) one-pixel gaps in strokes are closed. It is best effort: a page it fails on is read as
+  it is. Tesseract tells ink from paper by the paper around it (Sauvola), so text in a shadow or on
+  darker paper is not lost.
 - **Recognition** uses Tesseract's own text-only PDF renderer, so word positions, spacing and copy/paste
   order match what desktop tools produce. Page segmentation mode 3 is set explicitly (ADR 10). With
   `rotateAuto`, Tesseract measures the text's tilt while finding lines and, from about 0.3 degrees, reads a
@@ -398,3 +405,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [49](adr/0049-find-in-the-comparison.md)    | One find box for both sides of the comparison, across every page       |
 | [50](adr/0050-image-input.md)               | JPEG, PNG and WebP images in: one PDF of their own pixels, upright     |
 | [51](adr/0051-non-latin-benchmark.md)       | Hindi, Urdu, Arabic and Chinese in the benchmark; no system fonts      |
+| [52](adr/0052-noisy-scans.md)               | Specks cleaned from Tesseract's copy; ink told from paper locally      |
