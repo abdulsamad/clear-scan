@@ -63,21 +63,27 @@ for (const path of guides) {
   });
 }
 
-test('every link from one page of the site to another answers', async ({ page, request }) => {
+test('every link from one page of the site to another opens that page', async ({ page, request }) => {
   const checked = new Set<string>();
+  const fromHome = new Set<string>();
   for (const path of PAGES) {
     await page.goto(path);
     const hrefs = await page
       .locator('a[href^="/"]')
       .evaluateAll((links) => links.map((a) => a.getAttribute('href')));
     for (const href of hrefs) {
-      if (!href || checked.has(href)) continue;
+      if (!href) continue;
+      if (path === '/') fromHome.add(href);
+      if (checked.has(href)) continue;
       checked.add(href);
-      expect((await request.get(href)).status(), `${href} on ${path}`).toBe(200);
+      const response = await request.get(href);
+      expect(response.status(), `${href} on ${path}`).toBe(200);
+      // The preview server answers any unknown address with the home page, so check it is the page meant.
+      const canonical = /<link\s+rel="canonical"\s+href="([^"]+)"/.exec(await response.text())?.[1];
+      expect(canonical, `${href} on ${path}`).toBe(brand.siteUrl + new URL(href, brand.siteUrl).pathname);
     }
   }
-  // Every guide is reachable from the home page.
-  for (const path of guides) expect(checked).toContain(path);
+  for (const path of guides) expect(fromHome, 'every guide is linked from the home page').toContain(path);
 });
 
 test('the sitemap lists every page', async ({ request }) => {
@@ -89,15 +95,16 @@ test("the Hindi guide's button opens the tool with Hindi and English, for that v
   page,
 }) => {
   await page.goto('/ocr-hindi-pdf/');
-  await page
-    .getByRole('link', { name: `Open ${brand.name} with Hindi` })
-    .first()
-    .click();
-  await expect(page).toHaveURL(/\/\?lang=hin,eng$/);
+  await page;
+  const button = page.getByRole('link', { name: `Open ${brand.name} with Hindi` }).first();
+  await expect(button).toHaveAttribute('href', '/?lang=hin,eng');
+  await button.click();
   await expect(page.locator('#langs-chosen')).toHaveText(/Hindi/);
   await expect(page.locator('#langs-chosen')).toHaveText(/English/);
+  // Read once, then gone from the address.
+  await expect(page).toHaveURL(/\/$/);
 
-  // Not remembered: the next plain visit has the visitor's own choice (here, the default).
-  await page.goto('/');
+  // Not remembered: a reload, or the next visit, has the visitor's own choice (here, the default).
+  await page.reload();
   await expect(page.locator('#langs-chosen')).toHaveText('English');
 });

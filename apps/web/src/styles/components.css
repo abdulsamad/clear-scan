@@ -757,6 +757,12 @@ footer {
   padding-block: 8px 32px;
 }
 /* The guides, on every page (partials/footer.html, ADR 54): a line of their own above the credit. */
+/* The installed app works offline (ADR 46) and the guides don't; they are for finding the site. */
+@media (display-mode: standalone) {
+  .guides {
+    display: none;
+  }
+}
 .guides {
   flex-basis: 100%;
   display: flex;

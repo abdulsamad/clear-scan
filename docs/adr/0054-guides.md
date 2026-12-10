@@ -49,10 +49,17 @@ those, and leads to the tool, is how those searches find it.
   fails if a measured figure on a page (two decimals and a percent sign) is not in BENCHMARK.md, so a new
   benchmark run can't leave the pages quoting old numbers unnoticed. The pages give the date of the run.
 - **`/?lang=hin,eng` opens the tool with those languages** (the Hindi guide's button), for that visit
-  only: they aren't saved, so a later visit without the link gets the visitor's own choice back, and a
-  visitor who changes them on the page saves them as before. Unknown codes are dropped, repeats removed,
-  and at most 4 kept (`linkedLanguages`, `apps/web/src/languages.ts`). The canonical link stays `/`, and
-  the service worker answers `/?lang=...` offline like `/`.
+  only: they aren't saved, and the address drops them once read, so a reload or a later visit gets the
+  visitor's own choice back; confirming them in the picker (Done) saves them, as any choice there. Only
+  languages the site hosts are taken: any other would be downloaded from jsDelivr as the page loads,
+  before the visitor had seen the picker say so. Repeats are removed and at most 4 kept
+  (`linkedLanguages`, `apps/web/src/languages.ts`). The canonical link stays `/`, and the service worker
+  answers `/?lang=...` offline like `/`.
+- **Leaving the tool with a converted file not yet taken asks first.** The footer puts four links below
+  the results, and leaving drops the converted files: their pages stay saved for resuming (ADRs 4 and 47), but
+  the file has to be added again, and a password-protected one isn't saved at all (ADR 53). So the
+  browser's "Leave site?" prompt now also shows while a finished file has had nothing downloaded or saved
+  (its own links, the ZIP or a folder save), as it already did while converting or saving.
 - **Styles:** `src/styles/guide.css` imports the site's three sheets and sets text for reading (16 px,
   line height 1.6, numbered steps on glass, tables that scroll sideways on a phone rather than squeeze).
 
@@ -75,9 +82,11 @@ those, and leads to the tool, is how those searches find it.
 - The pages repeat product facts. The AGENTS.md checklist row for README facts now names the guides too,
   and the figures test catches benchmark numbers that drift.
 - The guides work online only: the service worker answers navigations to `/` alone. Their stylesheet is
-  under `/assets/`, so it is precached with the rest (7 KB compressed).
+  under `/assets/`, so it is precached with the rest (7 KB compressed). The installed app, which works
+  offline, hides the footer's guide links (`display-mode: standalone`), so it never leads to an error page.
+- A reload after converting, without downloading, now asks before leaving.
 - The home page grows by the footer's links (about 0.4 KB); its head says what it said before, and its
   wordmark is now marked as the current page.
 - Tests: `apps/web/vite/pages.test.ts` (parts, pages, figures), `apps/web/vite/seo.test.ts` (sitemap),
   `apps/web/test/languages.test.ts` (`?lang=`), `e2e/guides.spec.ts` (each page under the production CSP,
-  every internal link answers, the sitemap, the Hindi button).
+  every internal link opens the page it names, the sitemap, the Hindi button).

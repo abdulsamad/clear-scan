@@ -221,3 +221,28 @@ test('saving to a folder never overwrites a file that is there (ADR 45)', async 
     ['other-ocr.pdf', 'other-ocr.txt', 'scan (2)-ocr.pdf', 'scan (2)-ocr.txt', 'scan-ocr.pdf'].sort(),
   );
 });
+
+test('leaving asks first while a converted file has had nothing downloaded (ADR 54)', async ({ page }) => {
+  await page.goto('/');
+  /** Whether the page would ask before leaving now: the browser's "Leave site?" prompt. */
+  const asks = () =>
+    page.evaluate(() => {
+      const leaving = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(leaving);
+      return leaving.defaultPrevented;
+    });
+  expect(await asks()).toBe(false);
+
+  await page.setInputFiles('#file', pdfFile('report.pdf', await makeScannedPdf(page, [FOX])));
+  const card = page.locator('.job').first();
+  await card.getByRole('button', { name: /^Convert/ }).click();
+  await expect(card).toHaveClass(/\bdone\b/, { timeout: 120_000 });
+  expect(await asks()).toBe(true);
+
+  // Either of its files counts: the visitor has what they came for.
+  await Promise.all([
+    page.waitForEvent('download'),
+    card.getByRole('link', { name: /^Download text file/ }).click(),
+  ]);
+  expect(await asks()).toBe(false);
+});

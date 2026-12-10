@@ -7,7 +7,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import type { Plugin } from 'vite';
+import { normalizePath, type Plugin } from 'vite';
 
 /** Every page search engines should know, by address. The 404 page is not one of them. */
 export const PAGES = [
@@ -39,11 +39,12 @@ function pageValues(html: string, path: string): Record<string, string | undefin
  * `html` with each `<!-- partial:name -->` replaced by `read(name)`, indented as the comment was. A part
  * may use the page's title, description and address (`path`), so its canonical link and social tags
  * always match the page; a link to the page itself is marked as the current page. A part that doesn't
- * exist (`read` throws) or a value the page lacks fails the build.
+ * exist (`read` throws), a value the page lacks, or a part's comment written any other way (which would
+ * leave the page without that part) fails the build.
  */
 export function expandPartials(html: string, path: string, read: (name: string) => string): string {
   const values = pageValues(html, path);
-  return html.replace(PARTIAL, (_match, indent: string, name: string) =>
+  const expanded = html.replace(PARTIAL, (_match, indent: string, name: string) =>
     read(name)
       .trim()
       .replace(/%(PAGE_[A-Z]+)%/g, (placeholder, key: string) => {
@@ -57,6 +58,9 @@ export function expandPartials(html: string, path: string, read: (name: string) 
       .map((line) => (line ? indent + line : line))
       .join('\n'),
   );
+  const stray = /<!--\s*partial:.*?-->/.exec(expanded)?.[0];
+  if (stray) throw new Error(`${stray}: a part's comment is <!-- partial:name -->, alone on its line`);
+  return expanded;
 }
 
 const partialsDir = resolve(import.meta.dirname, '../partials');
@@ -89,7 +93,7 @@ export function pagesPlugin(): Plugin {
     },
     // In dev, a changed part reloads the page: Vite doesn't know the pages use it.
     handleHotUpdate({ file, server }) {
-      if (file.startsWith(partialsDir)) server.ws.send({ type: 'full-reload' });
+      if (file.startsWith(`${normalizePath(partialsDir)}/`)) server.ws.send({ type: 'full-reload' });
     },
   };
 }

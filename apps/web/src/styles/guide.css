@@ -81,7 +81,7 @@
   list-style: none;
   counter-reset: step;
 }
-.steps li {
+.guide .steps li {
   counter-increment: step;
   position: relative;
   margin: 0;

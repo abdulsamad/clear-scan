@@ -12,6 +12,11 @@ describe('linkedLanguages (a guide links to the tool with its languages, ADR 54)
     expect(linkedLanguages('?lang=eng,fra,deu,spa,ita')).toHaveLength(MAX_LANGUAGES);
   });
 
+  it('takes only languages the site hosts: the others come from jsDelivr once the visitor picks them', () => {
+    expect(linkedLanguages('?lang=hin,mar')).toEqual(['hin']);
+    expect(linkedLanguages('?lang=khm,amh')).toBeNull();
+  });
+
   it('is null without a language it knows, so the visitor keeps their own choice', () => {
     expect(linkedLanguages('')).toBeNull();
     expect(linkedLanguages('?lang=')).toBeNull();

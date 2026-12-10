@@ -43,9 +43,10 @@ describe('expandPartials', () => {
     expect(() => expandPartials('<!-- partial:social -->', '/', part)).toThrow(/PAGE_TITLE/);
   });
 
-  it('leaves a comment that is not alone on its line', () => {
-    const html = '<p>see <!-- partial:nav --></p>';
-    expect(expandPartials(html, '/', part)).toBe(html);
+  it('fails for a part comment written any other way, which would leave the page without it', () => {
+    expect(() => expandPartials('<p>see <!-- partial:nav --></p>', '/', part)).toThrow(/alone on its line/);
+    expect(() => expandPartials('<!--partial:nav-->', '/', part)).toThrow(/partial:nav/);
+    expect(() => expandPartials('<!-- partial:nav --> ', '/', part)).toThrow(/partial:nav/);
   });
 });
 
@@ -66,9 +67,13 @@ describe('the pages', () => {
     expect(footer).toContain(`href="${path}"`);
   });
 
-  // The guides quote the benchmark; a number that isn't in BENCHMARK.md has drifted from it.
+  // The guides quote the benchmark; a number that isn't in BENCHMARK.md has drifted from it. Whole
+  // figures only: 0.70% must not pass inside 10.70%.
   it.each(PAGES)('every measured figure on %s is one BENCHMARK.md has', (path) => {
     const figures = read(pageFile(path)).match(/\d+\.\d\d%/g) ?? [];
-    for (const figure of figures) expect(benchmark, `${figure} on ${path}`).toContain(figure);
+    for (const figure of figures)
+      expect(benchmark, `${figure} on ${path}`).toMatch(
+        new RegExp(`(?<![\\d.])${figure.replace('.', '\\.')}`),
+      );
   });
 });
