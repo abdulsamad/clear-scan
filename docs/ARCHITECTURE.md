@@ -253,7 +253,9 @@ read without layout (`PageViews.readText`), in the background from the first que
   Cloudflare Pages limits (20,000 files, 25 MiB per file). Deploy: every push to `main` is built and
   deployed by Cloudflare Pages' Git integration, which reads `wrangler.toml` and `functions/` from the
   repository root. The site is served at `clearscan.abdulsamad.dev` (canonical; `brand.json`
-  `siteUrl`) and `clearscan-ocr.pages.dev`.
+  `siteUrl`). `clearscan-ocr.pages.dev` answers with a 301 to it, keeping path and query, through
+  a Cloudflare Bulk Redirect on the account (not in this repository); preview deployments are not
+  redirected.
 - `vite/seo.ts` generates `sitemap.xml` and `robots.txt` into `dist/` from `brand.json`, and `apps/web/404.html`
   is a second page: with a top-level `404.html` Cloudflare Pages answers unknown paths with status 404;
   without one it serves `index.html` with 200 for all of them. `check-dist.ts` fails if any of the three is
