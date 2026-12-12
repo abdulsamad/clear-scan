@@ -67,7 +67,8 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   src/save.ts           download all as a ZIP, save all to a folder: names, limits, streaming (ADR 45)
   src/languages.ts      language picker
   src/usage.ts          anonymous usage counter: the one event, skipped under GPC (ADR 13)
-  src/theme.ts          the top bar's theme toggle: Auto, Light, Dark, CRT, kept per browser (ADR 56)
+  src/theme.ts          the top bar's theme picker: Auto, Light, Dark, CRT, kept per browser (ADR 56)
+  public/theme-boot.js  applies the stored theme before the first paint (ADR 56)
   src/styles/           tokens.css (design tokens), base.css, components.css
   vite/libs.ts          copies workers/wasm/models into versioned /lib/ folders
   vite/sw.ts            after the build: lists and hashes the files, compiles the service worker into /sw.js (ADR 46)
@@ -420,4 +421,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three b
 | [53](adr/0053-password-files.md)            | PDFs that need a password ask for it in their card; output keeps it    |
 | [54](adr/0054-guides.md)                    | Guides for searches people make, linked from every page; no script     |
 | [55](adr/0055-faq-answers-grow.md)          | Questions' answers grow and shrink: the one size that animates         |
-| [56](adr/0056-theme-toggle-and-crt.md)      | A theme toggle (Auto, Light, Dark, CRT), kept per browser; CSS only    |
+| [56](adr/0056-theme-toggle-and-crt.md)      | A theme picker (Auto, Light, Dark, CRT), kept per browser; CSS only    |

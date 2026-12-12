@@ -1,5 +1,6 @@
 // The colour theme (ADR 56): follow the system's light or dark, pick one, or the retro CRT look.
 // The choice is kept in this browser only, like the other settings, and never sent anywhere.
+// public/theme-boot.js applies a stored choice before the first paint; keep its key and names in step.
 
 export const THEMES = ['auto', 'light', 'dark', 'crt'] as const;
 export type Theme = (typeof THEMES)[number];
@@ -7,27 +8,13 @@ export type Theme = (typeof THEMES)[number];
 /** Brand-neutral storage key (invariant 6). */
 export const THEME_KEY = 'ui-theme';
 
-export const THEME_NAMES: Record<Theme, string> = {
-  auto: 'Auto',
-  light: 'Light',
-  dark: 'Dark',
-  crt: 'CRT',
-};
-
-/** A stored value as a theme: anything unknown, or nothing, is `auto`. */
+/** A stored or picked value as a theme: anything unknown, or nothing, is `auto`. */
 export function parseTheme(value: string | null | undefined): Theme {
   return (THEMES as readonly string[]).includes(value ?? '') ? (value as Theme) : 'auto';
 }
 
-/** The theme a press of the toggle moves to: the next in `THEMES`, wrapping around. */
-export function nextTheme(theme: Theme): Theme {
-  return THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length]!;
-}
-
-/** What the toggle says to a screen reader: the theme now, and what pressing it does. */
-export function themeButtonLabel(theme: Theme): string {
-  return `Theme: ${THEME_NAMES[theme]}. Switch to ${THEME_NAMES[nextTheme(theme)]}`;
-}
+/** How long CRT's power-on sweep runs (base.css), plus a frame, before its class is removed. */
+const POWER_ON_MS = 700;
 
 function storedTheme(): Theme {
   try {
@@ -64,22 +51,41 @@ export function applyTheme(theme: Theme): void {
   }
 }
 
-/** Applies the stored theme and wires the top bar's toggle, which is hidden until this runs. */
-export function initThemeToggle(button: HTMLButtonElement): void {
-  const label = button.querySelector<HTMLElement>('.theme-name');
-  let theme = storedTheme();
-  const show = (): void => {
-    applyTheme(theme);
-    button.dataset.theme = theme;
-    button.setAttribute('aria-label', themeButtonLabel(theme));
-    button.title = themeButtonLabel(theme);
-    if (label) label.textContent = THEME_NAMES[theme];
+/**
+ * Runs `change` with every transition off, so a new theme lands at once instead of each button and
+ * card fading its colours on its own schedule (the way next-themes' `disableTransitionOnChange` does).
+ * Reading a computed style makes the browser apply the new colours while the transitions are off.
+ */
+function withoutTransitions(change: () => void): void {
+  const root = document.documentElement;
+  root.classList.add('theme-switching');
+  change();
+  void getComputedStyle(root).color;
+  requestAnimationFrame(() => root.classList.remove('theme-switching'));
+}
+
+/** Applies the stored theme and wires the top bar's picker, which is hidden until this runs. */
+export function initThemePicker(select: HTMLSelectElement): void {
+  const picker = select.closest<HTMLElement>('.theme-picker');
+  const root = document.documentElement;
+  let powerOff: ReturnType<typeof setTimeout> | undefined;
+  const show = (theme: Theme): void => {
+    select.value = theme;
+    if (picker) picker.dataset.current = theme;
   };
-  show();
-  button.hidden = false;
-  button.addEventListener('click', () => {
-    theme = nextTheme(theme);
-    storeTheme(theme);
-    show();
+  const theme = storedTheme();
+  applyTheme(theme);
+  show(theme);
+  if (picker) picker.hidden = false;
+
+  select.addEventListener('change', () => {
+    const picked = parseTheme(select.value);
+    storeTheme(picked);
+    withoutTransitions(() => applyTheme(picked));
+    show(picked);
+    // CRT warms up once, when picked; a page load with CRT stored shows it at once.
+    clearTimeout(powerOff);
+    root.classList.toggle('crt-power', picked === 'crt');
+    if (picked === 'crt') powerOff = setTimeout(() => root.classList.remove('crt-power'), POWER_ON_MS);
   });
 }

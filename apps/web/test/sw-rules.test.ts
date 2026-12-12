@@ -170,6 +170,7 @@ describe('precacheList', () => {
     'icon-192.png',
     'icon-512.png',
     'icon-mask.png',
+    'theme-boot.js',
     'assets/index-abc.js',
     'assets/index-abc.css',
     'lib/pdfjs-dist@6.5.438/pdf.worker.min.mjs',
@@ -202,6 +203,7 @@ describe('precacheList', () => {
       '/lib/pdfjs-dist@6.5.438/standard_fonts/FoxitSerif.pfb',
       '/lib/pdfjs-dist@6.5.438/wasm/jbig2.wasm',
       '/manifest.webmanifest',
+      '/theme-boot.js',
     ]);
   });
 

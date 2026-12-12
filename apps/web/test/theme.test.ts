@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { nextTheme, parseTheme, type Theme, THEMES, themeButtonLabel } from '../src/theme';
+import bootScript from '../public/theme-boot.js?raw';
+import { parseTheme, THEME_KEY, THEMES } from '../src/theme';
 
 describe('parseTheme', () => {
   it('takes each known theme', () => {
@@ -14,28 +15,30 @@ describe('parseTheme', () => {
   });
 });
 
-describe('nextTheme', () => {
-  it('cycles auto, light, dark, crt and back to auto', () => {
-    expect(nextTheme('auto')).toBe('light');
-    expect(nextTheme('light')).toBe('dark');
-    expect(nextTheme('dark')).toBe('crt');
-    expect(nextTheme('crt')).toBe('auto');
-  });
-  it('visits every theme once per round', () => {
-    const seen = new Set<Theme>();
-    let theme: Theme = THEMES[0];
-    for (let i = 0; i < THEMES.length; i++) {
-      seen.add(theme);
-      theme = nextTheme(theme);
-    }
-    expect(seen.size).toBe(THEMES.length);
-    expect(theme).toBe(THEMES[0]);
-  });
-});
+/** Runs public/theme-boot.js against a stored value (or a storage that throws) and returns the root's `data-theme`. */
+function boot(stored: string | null | Error): string | undefined {
+  const dataset: Record<string, string> = {};
+  const localStorage = {
+    getItem(key: string) {
+      if (stored instanceof Error) throw stored;
+      return key === THEME_KEY ? stored : null;
+    },
+  };
+  const document = { documentElement: { dataset } };
+  new Function('localStorage', 'document', bootScript)(localStorage, document);
+  return dataset.theme;
+}
 
-describe('themeButtonLabel', () => {
-  it('names the theme now and the one a press moves to', () => {
-    expect(themeButtonLabel('dark')).toBe('Theme: Dark. Switch to CRT');
-    expect(themeButtonLabel('crt')).toBe('Theme: CRT. Switch to Auto');
+describe('theme-boot.js', () => {
+  it('applies every stored theme the picker can store, before the app runs', () => {
+    for (const theme of THEMES) expect(boot(theme)).toBe(theme === 'auto' ? undefined : theme);
+  });
+  it('leaves the system theme for nothing stored or anything unknown', () => {
+    expect(boot(null)).toBeUndefined();
+    expect(boot('CRT')).toBeUndefined();
+    expect(boot('toString')).toBeUndefined();
+  });
+  it('does not throw when storage is unavailable', () => {
+    expect(boot(new Error('SecurityError'))).toBeUndefined();
   });
 });

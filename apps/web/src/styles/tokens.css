@@ -133,7 +133,7 @@
 
 /* CRT: a green phosphor terminal. Every colour token is set, since the light ones are underneath.
    Ink-3 is 6.4:1 on the background; amber marks warnings, as on the old two-colour screens. The
-   scanlines, glow and rolling band are drawn in base.css from the last four tokens. */
+   scanlines, glow and power-on sweep are drawn in base.css from the last four tokens. */
 :root[data-theme='crt'] {
   color-scheme: dark;
   --bg: #030a04;
@@ -165,8 +165,8 @@
   --radius-s: 2px;
   --radius-pill: 4px;
 
-  --crt-glow: 0 0 2px rgb(61 255 110 / 0.55), 0 0 10px rgb(61 255 110 / 0.28);
-  --crt-scanlines: repeating-linear-gradient(to bottom, transparent 0 2px, rgb(0 0 0 / 0.28) 2px 3px);
-  --crt-vignette: radial-gradient(ellipse at center, transparent 55%, rgb(0 0 0 / 0.6) 100%);
-  --crt-band: rgb(61 255 110 / 0.05);
+  --crt-glow: 0 0 2px rgb(61 255 110 / 0.4);
+  --crt-scanlines: repeating-linear-gradient(to bottom, transparent 0 2px, rgb(0 0 0 / 0.18) 2px 3px);
+  --crt-vignette: radial-gradient(ellipse at center, transparent 65%, rgb(0 0 0 / 0.55) 100%);
+  --crt-band: rgb(61 255 110 / 0.14);
 }

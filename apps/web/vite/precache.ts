@@ -1,8 +1,10 @@
 // Which files of the built site the service worker stores at install (ADR 46). Pure, so a unit test
 // can check it; the plugin in `sw.ts` reads the files and hashes them.
 
-/** The shell's own files outside `/assets/`: the manifest, favicons and app icons. */
-const ROOT_FILES = /^(manifest\.webmanifest|favicon\.(ico|svg)|apple-touch-icon\.png|icon-[a-z0-9]+\.png)$/;
+/** The shell's own files outside `/assets/`: the manifest, favicons, app icons and the script that
+    applies a stored theme before the first paint (ADR 56). */
+const ROOT_FILES =
+  /^(manifest\.webmanifest|favicon\.(ico|svg)|apple-touch-icon\.png|icon-[a-z0-9]+\.png|theme-boot\.js)$/;
 /** The pdf.js data a PDF may need later (decoders, cmaps, fonts, ICC profiles), not its licenses. */
 const PDFJS_DATA = /^(wasm|cmaps|standard_fonts|iccs)\/(?!LICENSE)/;
 
