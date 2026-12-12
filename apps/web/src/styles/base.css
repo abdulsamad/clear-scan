@@ -135,75 +135,8 @@ h1 span {
   transition: none !important;
 }
 
-/* ---- CRT theme (ADR 56) ---------------------------------------------------
-   Monospace phosphor text with a faint glow, and scanlines and a darkened edge over everything but
-   dialogs (they sit in the top layer, so the compare dialog's pages stay clean). CSS only: no font is
-   downloaded, the system's monospace is used. Nothing moves except one quick sweep when CRT is picked. */
-:root[data-theme='crt'] {
-  accent-color: var(--accent);
-}
-:root[data-theme='crt'] body {
-  font-family:
-    ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono',
-    monospace;
-}
-/* The glow is for the page's own text. Dialogs keep the colours but not the glow: the compare dialog's
-   words sit, transparent or on paper, over a page image, where a glow would show as a green smudge. */
-:root[data-theme='crt'] :is(.topbar, main, footer) {
-  text-shadow: var(--crt-glow);
-}
-:root[data-theme='crt'] :is(dialog, .btn.primary, .wordmark .mark, .textLayer) {
-  text-shadow: none;
-}
-:root[data-theme='crt'] h1 {
-  letter-spacing: -0.02em;
-}
-/* Links stand apart from the green text: the brighter green, and underlined. */
-:root[data-theme='crt'] :is(a:not(.btn, .wordmark), .link.accent) {
-  color: var(--accent-2);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-:root[data-theme='crt'] .backdrop i {
-  opacity: 0.3;
-}
-:root[data-theme='crt'] body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 10;
-  background: var(--crt-scanlines), var(--crt-vignette);
-}
-/* Power on: one bright band sweeps down the screen when CRT is picked (theme.ts adds .crt-power for
-   the length of it). Not on a page load, and never under reduced motion. */
-:root[data-theme='crt'].crt-power body::before {
-  content: '';
-  position: fixed;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 35vh;
-  pointer-events: none;
-  z-index: 10;
-  background: linear-gradient(to bottom, transparent, var(--crt-band), transparent);
-  animation: crt-power 600ms var(--ease-out) both;
-}
-@keyframes crt-power {
-  from {
-    transform: translateY(-35vh);
-  }
-  to {
-    transform: translateY(100vh);
-    opacity: 0;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .backdrop i {
     animation: none;
-  }
-  :root[data-theme='crt'].crt-power body::before {
-    display: none;
   }
 }

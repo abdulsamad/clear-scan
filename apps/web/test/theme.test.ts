@@ -10,7 +10,8 @@ describe('parseTheme', () => {
     expect(parseTheme(null)).toBe('auto');
     expect(parseTheme(undefined)).toBe('auto');
     expect(parseTheme('')).toBe('auto');
-    expect(parseTheme('CRT')).toBe('auto');
+    expect(parseTheme('crt')).toBe('auto'); // tried and dropped (ADR 56)
+    expect(parseTheme('Dark')).toBe('auto');
     expect(parseTheme('toString')).toBe('auto');
   });
 });
@@ -35,7 +36,8 @@ describe('theme-boot.js', () => {
   });
   it('leaves the system theme for nothing stored or anything unknown', () => {
     expect(boot(null)).toBeUndefined();
-    expect(boot('CRT')).toBeUndefined();
+    expect(boot('crt')).toBeUndefined(); // tried and dropped (ADR 56)
+    expect(boot('Dark')).toBeUndefined();
     expect(boot('toString')).toBeUndefined();
   });
   it('does not throw when storage is unavailable', () => {

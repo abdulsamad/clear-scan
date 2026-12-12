@@ -5,7 +5,7 @@
 (function () {
   try {
     var theme = localStorage.getItem('ui-theme');
-    if (theme === 'light' || theme === 'dark' || theme === 'crt') {
+    if (theme === 'light' || theme === 'dark') {
       document.documentElement.dataset.theme = theme;
     }
   } catch (e) {
