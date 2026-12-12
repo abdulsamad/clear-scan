@@ -91,8 +91,7 @@
 }
 .theme-picker[data-current='auto'] :is(.theme-icon.auto, [data-name='auto']),
 .theme-picker[data-current='light'] :is(.theme-icon.light, [data-name='light']),
-.theme-picker[data-current='dark'] :is(.theme-icon.dark, [data-name='dark']),
-.theme-picker[data-current='crt'] :is(.theme-icon.crt, [data-name='crt']) {
+.theme-picker[data-current='dark'] :is(.theme-icon.dark, [data-name='dark']) {
   display: block;
   visibility: visible;
 }
