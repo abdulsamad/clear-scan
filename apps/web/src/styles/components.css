@@ -41,6 +41,68 @@
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3);
 }
 
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* The theme picker (ADR 56): a glass button showing the theme's icon and name, with the native select
+   laid over it, transparent, so a click or tap opens the platform's own list and the keyboard works as
+   in any select. */
+/* .btn comes later in this file, so these carry its class too. */
+.btn.theme-picker {
+  position: relative;
+  gap: 6px;
+  padding-inline: 12px 10px;
+}
+.theme-picker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  border: 0;
+  /* 16px, so iOS doesn't zoom the page when the select takes focus. */
+  font-size: 16px;
+  cursor: pointer;
+  appearance: none;
+}
+.theme-picker:has(select:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.theme-picker .theme-icon {
+  display: none;
+  flex: none;
+}
+.theme-picker .theme-chevron {
+  flex: none;
+  color: var(--ink-3);
+}
+/* Every name in one grid cell, only the current one visible: the button is as wide as the longest,
+   so it doesn't change width, or move the GitHub button, as the theme changes. */
+.theme-names {
+  display: grid;
+}
+.theme-names > span {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.theme-picker[data-current='auto'] :is(.theme-icon.auto, [data-name='auto']),
+.theme-picker[data-current='light'] :is(.theme-icon.light, [data-name='light']),
+.theme-picker[data-current='dark'] :is(.theme-icon.dark, [data-name='dark']),
+.theme-picker[data-current='crt'] :is(.theme-icon.crt, [data-name='crt']) {
+  display: block;
+  visibility: visible;
+}
+/* A finger-sized target on touch screens; the other buttons keep their size. */
+@media (pointer: coarse) {
+  .btn.theme-picker {
+    height: 44px;
+  }
+}
+
 /* ---- Buttons & links ---------------------------------------------------- */
 .btn {
   display: inline-flex;

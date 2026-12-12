@@ -15,6 +15,7 @@ import type { Compare } from './compare';
 import type { Review } from './review';
 import type { CheckPlan, Summary } from './summary';
 import { finishedTitle, titleStage, type TitleStage, workingTitle } from './tabtitle';
+import { initThemePicker } from './theme';
 import { createUnlock, type Unlock } from './unlock';
 import { countJob } from './usage';
 import { languageHintText, nameList, unfinishedText } from './wording';
@@ -69,6 +70,8 @@ function byId<T extends HTMLElement>(id: string): T {
   if (!el) throw new Error(`#${id} is missing from index.html`);
   return el as T;
 }
+
+initThemePicker(byId<HTMLSelectElement>('theme-select'));
 
 const jobsList = byId<HTMLUListElement>('jobs');
 const jobTemplate = byId<HTMLTemplateElement>('job-tpl');

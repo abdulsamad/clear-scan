@@ -3,6 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- The stored theme, before anything is drawn (ADR 56). Blocking on purpose: it is tiny. -->
+    <script src="/theme-boot.js"></script>
     <!-- Search and sharing (ADR 48). The JSON-LD block is added by vite/seo.ts. -->
     <title>%BRAND_NAME% - Make scanned PDFs searchable, free and private</title>
     <meta name="description" content="%BRAND_DESCRIPTION%" />
