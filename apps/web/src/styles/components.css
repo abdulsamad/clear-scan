@@ -41,6 +41,16 @@
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3);
 }
 
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+/* Wide enough for its longest name, so the GitHub button doesn't shift as the theme changes. */
+.theme-toggle .theme-name {
+  min-width: 4ch;
+}
+
 /* ---- Buttons & links ---------------------------------------------------- */
 .btn {
   display: inline-flex;

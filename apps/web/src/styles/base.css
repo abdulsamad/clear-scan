@@ -126,8 +126,57 @@ h1 span {
   text-wrap: pretty;
 }
 
+/* ---- CRT theme (ADR 56) ---------------------------------------------------
+   Monospace phosphor text that glows, scanlines and a darkened edge over everything but dialogs (they
+   sit in the top layer, so the compare dialog's pages stay clean), and a faint band rolling down the
+   screen. CSS only: no font is downloaded, the system's monospace is used. */
+:root[data-theme='crt'] body {
+  font-family:
+    ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, 'DejaVu Sans Mono', 'Liberation Mono',
+    monospace;
+  text-shadow: var(--crt-glow);
+}
+:root[data-theme='crt'] h1 {
+  letter-spacing: -0.02em;
+}
+:root[data-theme='crt'] .btn.primary,
+:root[data-theme='crt'] .wordmark .mark {
+  text-shadow: none;
+}
+:root[data-theme='crt'] .backdrop i {
+  opacity: 0.3;
+}
+:root[data-theme='crt'] body::before,
+:root[data-theme='crt'] body::after {
+  content: '';
+  position: fixed;
+  pointer-events: none;
+  z-index: 10;
+}
+:root[data-theme='crt'] body::after {
+  inset: 0;
+  background: var(--crt-scanlines), var(--crt-vignette);
+}
+:root[data-theme='crt'] body::before {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 20vh;
+  background: linear-gradient(to bottom, transparent, var(--crt-band), transparent);
+  transform: translateY(-20vh);
+  animation: crt-roll 9s linear infinite;
+}
+@keyframes crt-roll {
+  to {
+    transform: translateY(100vh);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .backdrop i {
     animation: none;
+  }
+  :root[data-theme='crt'] body::before {
+    display: none;
   }
 }
