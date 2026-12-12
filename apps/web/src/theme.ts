@@ -1,8 +1,8 @@
-// The colour theme (ADR 56): follow the system's light or dark, pick one, or the retro CRT look.
+// The colour theme (ADR 56): follow the system's light or dark, or pick one.
 // The choice is kept in this browser only, like the other settings, and never sent anywhere.
 // public/theme-boot.js applies a stored choice before the first paint; keep its key and names in step.
 
-export const THEMES = ['auto', 'light', 'dark', 'crt'] as const;
+export const THEMES = ['auto', 'light', 'dark'] as const;
 export type Theme = (typeof THEMES)[number];
 
 /** Brand-neutral storage key (invariant 6). */
@@ -13,12 +13,16 @@ export function parseTheme(value: string | null | undefined): Theme {
   return (THEMES as readonly string[]).includes(value ?? '') ? (value as Theme) : 'auto';
 }
 
-/** How long CRT's power-on sweep runs (base.css), plus a frame, before its class is removed. */
-const POWER_ON_MS = 700;
-
+/**
+ * The stored theme. A value no longer offered (a theme tried and dropped, ADR 56) is removed, so the
+ * visitor is back on Auto for good rather than on every load.
+ */
 function storedTheme(): Theme {
   try {
-    return parseTheme(localStorage.getItem(THEME_KEY));
+    const stored = localStorage.getItem(THEME_KEY);
+    const theme = parseTheme(stored);
+    if (stored !== null && theme === 'auto') localStorage.removeItem(THEME_KEY);
+    return theme;
   } catch {
     return 'auto'; // storage unavailable
   }
@@ -67,8 +71,6 @@ function withoutTransitions(change: () => void): void {
 /** Applies the stored theme and wires the top bar's picker, which is hidden until this runs. */
 export function initThemePicker(select: HTMLSelectElement): void {
   const picker = select.closest<HTMLElement>('.theme-picker');
-  const root = document.documentElement;
-  let powerOff: ReturnType<typeof setTimeout> | undefined;
   const show = (theme: Theme): void => {
     select.value = theme;
     if (picker) picker.dataset.current = theme;
@@ -83,9 +85,5 @@ export function initThemePicker(select: HTMLSelectElement): void {
     storeTheme(picked);
     withoutTransitions(() => applyTheme(picked));
     show(picked);
-    // CRT warms up once, when picked; a page load with CRT stored shows it at once.
-    clearTimeout(powerOff);
-    root.classList.toggle('crt-power', picked === 'crt');
-    if (picked === 'crt') powerOff = setTimeout(() => root.classList.remove('crt-power'), POWER_ON_MS);
   });
 }
