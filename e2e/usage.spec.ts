@@ -2,7 +2,7 @@
 // none at all under Global Privacy Control, and nothing stored on the device for it.
 
 import { expect, type Page, test } from '@playwright/test';
-import { convert, makeScannedPdf } from './fixtures';
+import { convert, type FixturePage, makeScannedPdf } from './fixtures';
 
 /** Every body the page sends to /api/event. */
 function captureEvents(page: Page): string[] {
@@ -13,9 +13,12 @@ function captureEvents(page: Page): string[] {
   return bodies;
 }
 
+const drop = (page: Page, name: string, pdf: Uint8Array) =>
+  page.setInputFiles('#file', { name, mimeType: 'application/pdf', buffer: Buffer.from(pdf) });
+
 async function runOneJob(page: Page, name: string) {
   const input = await makeScannedPdf(page, [{ lines: ['Usage counter test page.'] }]);
-  await page.setInputFiles('#file', { name, mimeType: 'application/pdf', buffer: Buffer.from(input) });
+  await drop(page, name, input);
   await convert(page);
   await expect(page.locator('.job.done')).toBeVisible({ timeout: 120_000 });
 }
@@ -27,8 +30,19 @@ test('a finished job sends one coarse event and nothing identifying', async ({ p
 
   await expect.poll(() => events.length).toBe(1);
   const body = events[0] ?? '';
-  expect(JSON.parse(body)).toEqual({ outcome: 'done', megabytes: 1, pages: 10, languages: 1 });
+  // Read well, nothing tried first, not converted again: the steps and flags are all 0.
+  expect(JSON.parse(body)).toEqual({
+    outcome: 'done',
+    megabytes: 1,
+    pages: 10,
+    languages: 1,
+    again: 0,
+    tried: 0,
+    low: 0,
+    blank: 0,
+  });
   expect(body).not.toContain('private-contract');
+  expect(body).not.toMatch(/usage counter test/i); // nor a word of the page
   // Counting stores nothing on the device (only the language choice and options the visitor set).
   const stored = await page.evaluate(() => Object.keys(localStorage));
   expect(stored.filter((key) => /usage|count/i.test(key))).toEqual([]);
@@ -46,4 +60,113 @@ test('nothing is sent under Global Privacy Control', async ({ page }) => {
   await runOneJob(page, 'gpc.pdf');
   await page.waitForTimeout(500);
   expect(events).toEqual([]);
+});
+
+test('a try sends nothing; the conversion says pages were tried, and roughly how many had no text', async ({
+  page,
+}) => {
+  const events = captureEvents(page);
+  await page.goto('/');
+  // One page of text and one with nothing on it: half the pages read have no text.
+  const pdf = await makeScannedPdf(page, [
+    { lines: ['The quick brown fox jumps over the lazy dog.'] },
+    { lines: [], imageOnly: true },
+  ]);
+  await drop(page, 'half-empty.pdf', pdf);
+  const card = page.locator('.job');
+  await card.locator('.review .try').click();
+  await expect(card.locator('.sample-status')).toContainText('Sample ready', { timeout: 120_000 });
+  await page.keyboard.press('Escape'); // the comparison a try opens
+  await expect(card.getByRole('dialog')).toBeHidden();
+  expect(events).toEqual([]); // a try is not a job
+
+  await card.getByRole('button', { name: 'Convert all 2 pages' }).click();
+  await expect(page.locator('.job.done')).toBeVisible({ timeout: 120_000 });
+  await expect.poll(() => events.length).toBe(1);
+  expect(JSON.parse(events[0] ?? '')).toEqual({
+    outcome: 'done',
+    megabytes: 1,
+    pages: 10,
+    languages: 1,
+    again: 0,
+    tried: 1,
+    low: 0,
+    blank: 3,
+  });
+});
+
+/** Russian text read in English: the easy way to get pages low on confidence (as in ux.spec.ts). */
+const RUSSIAN: FixturePage = {
+  lines: ['Быстрая коричневая лиса прыгает через ленивую собаку.', 'Регистрационный номер четыре восемь'],
+  font: '"DejaVu Sans", "Helvetica Neue", Arial, sans-serif',
+};
+
+test('"Convert again" is said by the second conversion, and a cancelled one says nothing of its pages', async ({
+  page,
+}) => {
+  test.slow();
+  const events = captureEvents(page);
+  await page.goto('/');
+  await drop(page, 'russian.pdf', await makeScannedPdf(page, [RUSSIAN, RUSSIAN]));
+  await convert(page);
+  const done = page.locator('.job.done');
+  await expect(done).toBeVisible({ timeout: 120_000 });
+  await expect.poll(() => events.length).toBe(1);
+  // Every page read with low confidence: the last step, and that is all the event says of it.
+  expect(JSON.parse(events[0] ?? '')).toMatchObject({
+    outcome: 'done',
+    again: 0,
+    tried: 0,
+    low: 3,
+    blank: 0,
+  });
+
+  const hint = done.locator('.job-hint');
+  await hint.getByRole('button', { name: 'Change language' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Document languages' });
+  for (const box of await dialog.getByRole('checkbox', { checked: true }).all()) await box.uncheck();
+  await dialog.getByRole('searchbox').fill('russian');
+  await dialog.getByRole('searchbox').press('Enter');
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await hint.getByRole('button', { name: 'Convert again in Russian' }).click();
+  const again = page.locator('.job.ready');
+  await expect(again).toContainText('russian.pdf');
+  await again.getByRole('button', { name: /^Convert/ }).click();
+  await expect(page.locator('.job.done')).toHaveCount(2, { timeout: 180_000 });
+  await expect.poll(() => events.length).toBe(2);
+  expect(JSON.parse(events[1] ?? '')).toEqual({
+    outcome: 'done',
+    megabytes: 1,
+    pages: 10,
+    languages: 1,
+    again: 1,
+    tried: 0,
+    low: 0,
+    blank: 0,
+  });
+
+  // The same file dropped by hand is not "again", and cancelled it holds no step for its pages.
+  await drop(
+    page,
+    'russian.pdf',
+    await makeScannedPdf(
+      page,
+      Array.from({ length: 12 }, () => RUSSIAN),
+    ),
+  );
+  const third = page.locator('.job.ready');
+  await third.getByRole('button', { name: /^Convert/ }).click();
+  await page.locator('.job .cancel').click();
+  await expect(page.locator('.job.cancelled')).toBeVisible({ timeout: 60_000 });
+  await expect.poll(() => events.length).toBe(3);
+  const cancelled = JSON.parse(events[2] ?? '') as Record<string, unknown>;
+  expect(cancelled).toMatchObject({ outcome: 'cancelled', languages: 1, again: 0, tried: 0 });
+  expect(Object.keys(cancelled).sort()).toEqual([
+    'again',
+    'languages',
+    'megabytes',
+    'outcome',
+    'pages',
+    'tried',
+  ]);
 });
