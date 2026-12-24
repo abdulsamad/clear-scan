@@ -4,8 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-  # By hand: end-to-end tests in Firefox and WebKit too; pushes and pull requests test Chromium only.
-  # No schedule on purpose: it would test the same commit again and again when nothing changes.
   workflow_dispatch:
 
 permissions:
