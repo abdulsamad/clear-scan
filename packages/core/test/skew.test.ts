@@ -155,11 +155,12 @@ describe('recognize on pages Tesseract finds no text on', () => {
 
   it('keeps the empty reading when the turned copy reads as junk', async () => {
     // A texture or drawing whose stripes look like tilted lines: the second reading finds "words"
-    // Tesseract itself does not trust.
+    // Tesseract itself does not trust, and so does the third, for faint ink (ADR 57), turned the same.
     const { worker, recognize: calls } = fakeWorker('', 0, '~ | ;: -- ff .. ~', 21);
     const result = await recognize(worker, ppm(tiltedPage(-9, 3)), DPI);
-    expect(calls).toHaveBeenCalledTimes(2);
-    expect(result).toMatchObject({ text: '', skew: 0 });
+    expect(calls).toHaveBeenCalledTimes(3);
+    expect(calls.mock.calls[2]?.[1]).toEqual(calls.mock.calls[1]?.[1]);
+    expect(result).toMatchObject({ text: '', skew: 0, unreadInk: true });
   });
 
   it('reads pages with text once', async () => {
@@ -174,7 +175,7 @@ describe('recognize on pages Tesseract finds no text on', () => {
     const blank = { width: 40, height: 40, channels: 3, data: new Uint8Array(40 * 40 * 3).fill(255) };
     const result = await recognize(worker, ppm(blank), DPI);
     expect(calls).toHaveBeenCalledTimes(1);
-    expect(result).toMatchObject({ text: '', skew: 0 });
+    expect(result).toMatchObject({ text: '', skew: 0, unreadInk: false });
   });
 
   it('sends no second reading to a worker stopped while the tilt was measured', async () => {
@@ -189,9 +190,13 @@ describe('recognize on pages Tesseract finds no text on', () => {
     expect(calls).toHaveBeenCalledTimes(1);
   });
 
-  it('reads a straight page that came back empty once', async () => {
+  it('does not turn a straight page that came back empty', async () => {
     const { worker, recognize: calls } = fakeWorker('');
     await recognize(worker, ppm(tiltedPage(0, 3)), DPI);
-    expect(calls).toHaveBeenCalledTimes(1);
+    // Read as found both times: the second reading is the one for faint ink (ADR 57).
+    expect(calls).toHaveBeenCalledTimes(2);
+    expect(calls.mock.calls.map(([, options]) => options)).toEqual(
+      Array(2).fill(expect.objectContaining({ rotateAuto: true })),
+    );
   });
 });

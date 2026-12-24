@@ -15,7 +15,7 @@ interface Generated {
   id: string;
   pdfBase64: string;
   truth: string[];
-  meta: { skew: number; rotate: number }[];
+  meta: { skew: number; rotate: number; turned?: number }[];
 }
 
 test('generate corpus', async ({ page, browser }) => {

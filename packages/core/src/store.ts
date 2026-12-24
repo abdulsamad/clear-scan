@@ -13,9 +13,10 @@ import type { PageResult } from './pipeline';
 // 8: Japanese and Traditional Chinese are read with their vertical models too (ADR 31). 9: scans are
 // read at their own resolution, not always 300 dpi (ADR 38), and rows of small specks are no longer
 // dropped as noise (ADR 40). 10: specks are cleaned from Tesseract's copy of the page, and ink is told
-// from paper by Sauvola's method (ADR 52).
+// from paper by Sauvola's method (ADR 52). 11: pages that read as next to nothing are read again for
+// faint ink, pages of a few words are tried turned too, and pages carry `unreadInk` (ADR 57).
 /** Bump when a change to the pipeline would make previously saved page results differ. */
-export const PIPELINE_VERSION = 10;
+export const PIPELINE_VERSION = 11;
 /** Saved results nobody came back for are deleted after this long. */
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 /** Brand-neutral database name, so a rename never orphans saved work. */

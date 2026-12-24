@@ -172,8 +172,11 @@ pnpm bench:report           # regenerate this file
   ([ADR 6](docs/adr/0006-skew-correction.md)); steeper tilts, which Tesseract alone reads as empty, are
   measured from the pixels ([ADR 16](docs/adr/0016-steep-tilt.md)) and tested up to 15 degrees, but
   are not in corpus v1.
-- **Pages scanned sideways** (content rotated without \`/Rotate\`) are not in corpus v1; detection is
-  planned ([ADR 7](docs/adr/0007-orientation-retry.md)).
+- **Pages scanned sideways or upside down** (content turned without \`/Rotate\`) are read turned
+  ([ADR 7](docs/adr/0007-orientation-retry.md)), and **faint print** is read on a second look
+  ([ADR 57](docs/adr/0057-faint-ink-short-turns.md)). Both are tested end to end, and have a
+  category each in \`apps/web/bench/categories.ts\` (\`turned-short\`, \`faint\`), measured for ADR 57
+  but not yet published with corpus v1, so not in the table above or gated.
 - **Languages**: English, French, German, Spanish, Portuguese, Hindi, Urdu, Arabic and Simplified
   Chinese. The non-Latin ones are synthetic pages only, not yet real scans. Urdu is measured in Nastaliq
   only, not Naskh. Other scripts (Traditional Chinese and vertical text, Japanese, Korean, Bengali, ...)

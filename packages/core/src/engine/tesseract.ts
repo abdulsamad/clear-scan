@@ -2,6 +2,7 @@ import Tesseract from 'tesseract.js';
 import type { LoadedModel } from '../langs/models';
 import { halveImage, renderedPixels, type Rotation, turnImage, yieldToMain } from '../render';
 import { readableRightToLeft } from './layer';
+import { marksOfWriting } from '../clean';
 import { estimateSkew } from '../skew';
 
 export interface TesseractAssets {
@@ -30,6 +31,12 @@ export interface Recognition {
    * more /Rotate. Applied before `skew`.
    */
   rotation: Rotation;
+  /**
+   * No text was read, though the page has marks the size of writing, in rows as lines of text are
+   * (ADR 57): print too faint or too poor to read, sometimes a picture or the other side of the sheet
+   * showing through. Worth a look; a page that is simply blank is not.
+   */
+  unreadInk: boolean;
 }
 
 export type TesseractWorker = Tesseract.Worker;
@@ -95,11 +102,13 @@ export function startWorkers(
       // lines vanish, a different one with each slight change in the pixels (ADR 40).
       // Ink is told from paper by the paper around it (Sauvola), not by one grey for the whole page:
       // on a photo of a page, or old paper, the paper in a shadow is darker than that grey, and the
-      // text there was lost with it (ADR 52).
+      // text there was lost with it (ADR 52). How much darker than that paper ink must be is
+      // Tesseract's own setting, named here because a faint page is read again with another (ADR 57).
       await worker.setParameters({
         tessedit_pageseg_mode: Tesseract.PSM.AUTO,
         textord_noise_rejrows: '0',
         thresholding_method: '2',
+        thresholding_kfactor: INK_KFACTOR,
       });
       return worker;
     }),
@@ -125,8 +134,8 @@ const throwIfStopped = (worker: TesseractWorker) => {
 };
 
 /**
- * A page that reads as next to nothing gets a second look (ADR 16): fewer words than this, and the
- * tilt measured from its pixels is tried.
+ * A page that reads as next to nothing gets a second look (ADR 16, 57): fewer words than this, and
+ * the tilt measured from its pixels is tried, then a reading that takes fainter ink for ink.
  */
 const FEW_WORDS = 3;
 /** Rows sharper than this many times the typical angle's: text lines, not noise or a photo. */
@@ -140,19 +149,57 @@ const MIN_SKEW_DIFFERENCE = 1;
  */
 const MIN_RETRY_CONFIDENCE = 50;
 /**
- * A page read with a mean confidence below this, and at least TURN_MIN_WORDS words, may be sideways
- * or upside down (ADR 7): measured, upright pages read at 93-95 and turned ones at 33-41, and none of
- * 40 real upright scans (60-93) fell below it.
+ * How much darker than the paper around it a pixel must be to count as ink: Sauvola's k (ADR 52), at
+ * Tesseract's own value. Print lighter than about 0.7 of the paper's grey (grey 188 on white) is all
+ * taken for paper with it, and the page reads as empty.
+ */
+const INK_KFACTOR = '0.34';
+/**
+ * The k for the second reading of a page that read as next to nothing (ADR 57): ink from about 0.9 of
+ * the paper's grey (grey 220 on white, 210 on grey paper with grain). Not for every page: paper grain
+ * and show-through come that close to the paper too.
+ */
+const FAINT_INK_KFACTOR = '0.1';
+/**
+ * A page with at least this many marks the size of writing (`marksOfWriting`) has something on it to
+ * read: about four words. Fewer are what blank pages have: punch holes, staple marks, stains, the
+ * ragged edge of a shadow.
+ */
+const MIN_MARKS_OF_WRITING = 20;
+/**
+ * A reading for faint ink is kept only if it accounts for the marks on the page: at least this many
+ * characters a mark. Print has about one a mark in Latin script, more where letters join (Devanagari
+ * 3.2, Arabic 1.2-1.7) and fewer where a character is several strokes (Chinese 0.52-0.65). The few
+ * stray "words" Tesseract reads from a photo, or from print showing through the paper, came to at
+ * most 0.31 (ADR 57), and it trusts them as much as real ones: they are short.
+ */
+const MIN_CHARACTERS_PER_MARK = 0.4;
+/**
+ * A page with such marks and no words is said to have unread ink only if its ink also falls into rows
+ * at least this sharp (the confidence of the tilt measurement, as MIN_SKEW_CONFIDENCE): print measured
+ * 28 or more (ADR 16, 57), 20 photos 24 at most. Close, so some pictures are still flagged.
+ */
+const MIN_LINES_CONFIDENCE = 25;
+/**
+ * A page read with a mean confidence below this may be sideways or upside down (ADR 7): measured,
+ * upright pages read at 93-95 and turned ones at 33-41, and none of 40 real upright scans (60-93) fell
+ * below it.
  */
 const TURN_BELOW_CONFIDENCE = 50;
-const TURN_MIN_WORDS = 20;
+/**
+ * With fewer words than this, a low confidence says less (a photo, a stamp, a drawing read as a few
+ * junk words), so the turned reading must be one Tesseract trusts, not only trusts more (ADR 57).
+ */
+const TURN_SURE_WORDS = 20;
 /** The orientation is chosen from quicker readings at about this resolution. */
 const TURN_TEST_DPI = 150;
 
 /**
  * Read a page image (the PPM from `renderPage`). A page whose reading looks like a turned page's is
  * also read at 150 dpi in each quarter turn, and read again at full resolution in the turn Tesseract
- * trusts most; that reading is kept if Tesseract trusts it more than the first (ADR 7).
+ * trusts most; that reading is kept if Tesseract trusts it more than the first (ADR 7). A page of a
+ * few words is tried the same way (a title page, a divider, a caption: ADR 57), and its turned
+ * reading kept only if Tesseract trusts it outright.
  */
 export async function recognize(
   worker: TesseractWorker,
@@ -160,11 +207,15 @@ export async function recognize(
   dpi: number,
 ): Promise<Recognition> {
   const first = await readStraightened(worker, image, dpi);
-  if (first.confidence >= TURN_BELOW_CONFIDENCE || wordCount(first.text) < TURN_MIN_WORDS) return first;
+  const words = wordCount(first.text);
+  if (first.confidence >= TURN_BELOW_CONFIDENCE || words === 0) return first;
   const rotation = await likelyRotation(worker, image, dpi);
   if (rotation === 0) return first;
   const turned = await readStraightened(worker, await turnImage(image, rotation), dpi);
-  return turned.confidence > first.confidence ? { ...turned, rotation } : first;
+  // Tesseract gives a reading without words a confidence too (95): that is not a better reading.
+  if (!wordCount(turned.text)) return first;
+  const trusted = words >= TURN_SURE_WORDS || turned.confidence >= MIN_RETRY_CONFIDENCE;
+  return trusted && turned.confidence > first.confidence ? { ...turned, rotation } : first;
 }
 
 /** The quarter turn (clockwise) in which Tesseract trusts a quick reading of the page most. */
@@ -179,7 +230,9 @@ async function likelyRotation(worker: TesseractWorker, image: ArrayBuffer, dpi: 
     throwIfStopped(worker);
     // Text only: no layer is built for these readings.
     const { data } = await worker.recognize(turned as unknown as Tesseract.ImageLike, {}, { text: true });
-    if ((data.confidence ?? 0) > best.confidence) best = { rotation, confidence: data.confidence ?? 0 };
+    // A turn in which nothing is read is not the page's, whatever confidence comes with it (see recognize).
+    const confidence = wordCount(data.text ?? '') ? (data.confidence ?? 0) : 0;
+    if (confidence > best.confidence) best = { rotation, confidence };
   }
   return best.rotation;
 }
@@ -207,23 +260,62 @@ async function readStraightened(
   // if that finds one Tesseract missed, read a copy turned straight by it. Only near-empty pages
   // pay for this; on a blank page the measurement finds no ink and stops there.
   const pixels = renderedPixels(image);
-  const estimate = pixels && (await estimateSkew(pixels, dpi, yieldToMain));
+  if (!pixels) return first;
+  const estimate = await estimateSkew(pixels, dpi, yieldToMain);
+  let best = first;
+  let straight: Straightening = { rotateAuto: true };
   if (
-    !estimate ||
-    estimate.confidence < MIN_SKEW_CONFIDENCE ||
-    Math.abs(estimate.degrees - first.skew) < MIN_SKEW_DIFFERENCE
+    estimate &&
+    estimate.confidence >= MIN_SKEW_CONFIDENCE &&
+    Math.abs(estimate.degrees - first.skew) >= MIN_SKEW_DIFFERENCE
   ) {
-    return first;
+    straight = { rotateRadians: (estimate.degrees * Math.PI) / 180 };
+    best = better(await read(worker, image, straight), best);
+    if (wordCount(best.text) >= FEW_WORDS) return best;
   }
-  const second = await read(worker, image, { rotateRadians: (estimate.degrees * Math.PI) / 180 });
-  const better = wordCount(second.text) > wordCount(first.text) && second.confidence >= MIN_RETRY_CONFIDENCE;
-  return better ? second : first;
+  // Still next to nothing. If the page has marks the size of writing, its ink may be too faint for
+  // Tesseract to tell from the paper (pencil, a worn ribbon, a light copy): read it once more, taking
+  // fainter ink for ink, and keep that reading as a straightened one is kept (ADR 57). Blank pages
+  // have no such marks and stop here. Counting them only helps, so a page it fails on (out of memory
+  // on a huge one) is left as read.
+  const marks = await marksOfWriting(pixels, dpi, yieldToMain).catch(() => 0);
+  if (marks < MIN_MARKS_OF_WRITING) return best;
+  const faint = await readFaintInk(worker, image, straight);
+  if (faint.text.replace(/\s/g, '').length >= MIN_CHARACTERS_PER_MARK * marks) best = better(faint, best);
+  // Marks in rows, and still not a word: said, so that someone looks at the page.
+  const lines = estimate !== null && estimate.confidence >= MIN_LINES_CONFIDENCE;
+  return lines && !best.text.trim() ? { ...best, unreadInk: true } : best;
+}
+
+/** How the copy Tesseract reads is turned straight: by its own measurement, or by ours (ADR 16). */
+type Straightening = { rotateAuto: true } | { rotateRadians: number };
+
+/** A second reading replaces the one before it only with more words that Tesseract trusts (ADR 16). */
+const better = (second: Recognition, first: Recognition): Recognition =>
+  wordCount(second.text) > wordCount(first.text) && second.confidence >= MIN_RETRY_CONFIDENCE
+    ? second
+    : first;
+
+/** `read`, with ink taken from much closer to the paper's grey (ADR 57). */
+async function readFaintInk(
+  worker: TesseractWorker,
+  image: ArrayBuffer,
+  rotation: Straightening,
+): Promise<Recognition> {
+  throwIfStopped(worker);
+  await worker.setParameters({ thresholding_kfactor: FAINT_INK_KFACTOR });
+  try {
+    return await read(worker, image, rotation);
+  } finally {
+    // For this page only. A worker stopped meanwhile takes no more calls.
+    if (!stopped.has(worker)) await worker.setParameters({ thresholding_kfactor: INK_KFACTOR });
+  }
 }
 
 async function read(
   worker: TesseractWorker,
   image: ArrayBuffer,
-  rotation: { rotateAuto: true } | { rotateRadians: number },
+  rotation: Straightening,
 ): Promise<Recognition> {
   // The worker may have been stopped while this page waited (e.g. while its tilt was measured).
   throwIfStopped(worker);
@@ -245,6 +337,7 @@ async function read(
     // The angle the copy Tesseract read was turned by: its own measurement, or the one passed in.
     skew: ((data.rotateRadians ?? 0) * 180) / Math.PI,
     rotation: 0,
+    unreadInk: false,
   };
 }
 

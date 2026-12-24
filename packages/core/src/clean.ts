@@ -12,6 +12,9 @@
 // copy changes: the page in the output PDF keeps its own pixels. (Uneven light, as in a photo of a
 // page, is Tesseract's own to handle: it is set to tell ink from the paper around it, in
 // engine/tesseract.ts.)
+//
+// The same blobs also say whether a page that read as empty has writing on it at all (ADR 57):
+// `marksOfWriting` counts those the size of letters and words.
 
 import type { PixelImage } from './skew';
 
@@ -46,6 +49,35 @@ const NEAR_WHITE = 223;
  * benchmark), and the runs' memory (16 bytes each) stays bounded on a 50-megapixel page.
  */
 const MIN_PIXELS_PER_RUN = 10;
+/**
+ * For `marksOfWriting`, ink is darker than this share of the grey of the paper around it. Paper
+ * grain and print showing through from the other side of the sheet stay lighter, and so does print
+ * too faint for the faint-ink reading of engine/tesseract.ts to find (ADR 57).
+ */
+const MARK_SHARE_OF_PAPER = 0.9;
+/**
+ * ...and by at least this many greys, which is the same on white paper and more in a shadow, where a
+ * tenth of the paper's grey is no more than its grain.
+ */
+const MARK_MIN_GREYS_DARKER = 24;
+/**
+ * The paper's grey is taken tile by tile (each tile's middle grey), this many inches a side, and
+ * interpolated between the tiles' middles: small enough to follow the shadow along a book's spine or
+ * the uneven light of a photo, which one grey for the whole page turns into a ragged edge of hundreds of
+ * blobs; large enough that print never fills half a tile.
+ */
+const PAPER_TILE_INCHES = 0.25;
+/**
+ * A mark the size of writing is at least this tall, in inches (0.75 mm: under the x-height of 6 pt
+ * print; a ruled line or a scratch is thinner)...
+ */
+const MARK_MIN_HEIGHT_INCHES = 0.03;
+/**
+ * ...and at most this tall and this wide (a headline's capitals; a long word written by hand in one
+ * stroke). A scanner's dark edge, a fold, a frame, a table's rules and a photo's shapes are larger.
+ */
+const MARK_MAX_HEIGHT_INCHES = 0.5;
+const MARK_MAX_WIDTH_INCHES = 2.5;
 /** Rows of work between calls to `pause`, so a browser page stays responsive (as in skew.ts). */
 const ROWS_PER_STEP = 256;
 /** Runs, or blobs, of work between calls to `pause`. */
@@ -111,6 +143,96 @@ export async function cleanForReading(
   }
   if (bitonal) await closeGaps(image, grey, pause);
   return { specks, bitonal };
+}
+
+/**
+ * How many marks on `image` (rendered at `dpi`) are the size of writing: ink blobs as tall and wide as
+ * letters or words, clearly darker than the paper around them (ADR 57). A page of print has hundreds, a
+ * line of it dozens; a blank page has next to none, whatever its grain, specks, show-through, punch
+ * holes, dark edges, shadows or ruled lines. Photos and drawings can have many. 0 for a page that is
+ * not print at all (a halftone, noise: MIN_PIXELS_PER_RUN). `pause` as in `cleanForReading`.
+ */
+export async function marksOfWriting(
+  image: PixelImage,
+  dpi: number,
+  pause: () => Promise<void> = async () => {},
+): Promise<number> {
+  const { width, height } = image;
+  // Each pixel's grey, then in its place whether it is ink (0) or paper (255).
+  const ink = await greyOf(image, pause);
+  // The paper's grey at the middle of each tile: most of a tile is paper, so its middle grey is the paper's.
+  const tile = Math.max(8, Math.round(PAPER_TILE_INCHES * dpi));
+  const columns = Math.ceil(width / tile);
+  const rows = Math.ceil(height / tile);
+  const paper = new Float32Array(columns * rows);
+  const histogram = new Uint32Array(256);
+  for (let row = 0; row < rows; row++) {
+    const bottom = Math.min(height, (row + 1) * tile);
+    for (let column = 0; column < columns; column++) {
+      const right = Math.min(width, (column + 1) * tile);
+      histogram.fill(0);
+      for (let y = row * tile; y < bottom; y++) {
+        for (let i = y * width + column * tile; i < y * width + right; i++) {
+          const v = ink[i] ?? 0;
+          histogram[v] = (histogram[v] ?? 0) + 1;
+        }
+      }
+      paper[row * columns + column] = median(histogram);
+    }
+    if (row % 8 === 7) await pause();
+  }
+  // Between those middles the paper's grey is interpolated, and continued past the outermost ones to
+  // the page's edges, so a smooth shadow has no edge at all. Which tile middles a pixel lies between,
+  // and how far along, is the same down a column.
+  const before = new Int32Array(width);
+  const along = new Float32Array(width);
+  for (let x = 0; x < width; x++) {
+    const at = (x + 0.5) / tile - 0.5;
+    before[x] = Math.max(0, Math.min(columns - 2, Math.floor(at)));
+    along[x] = columns > 1 ? at - (before[x] ?? 0) : 0;
+  }
+  const limits = new Float32Array(columns + 1);
+  for (let y = 0; y < height; y++) {
+    const at = (y + 0.5) / tile - 0.5;
+    const above = Math.max(0, Math.min(rows - 2, Math.floor(at))) * columns;
+    const below = Math.min(above + columns, (rows - 1) * columns);
+    const down = rows > 1 ? at - above / columns : 0;
+    for (let column = 0; column < columns; column++) {
+      const top = paper[above + column] ?? 255;
+      const here = top + ((paper[below + column] ?? top) - top) * down;
+      limits[column] = Math.min(MARK_SHARE_OF_PAPER * here, here - MARK_MIN_GREYS_DARKER);
+    }
+    for (let x = 0, i = y * width; x < width; x++, i++) {
+      const left = limits[before[x] ?? 0] ?? 0;
+      const limit = left + ((limits[(before[x] ?? 0) + 1] ?? left) - left) * (along[x] ?? 0);
+      ink[i] = (ink[i] ?? 255) < limit ? 0 : 255;
+    }
+    if (y % ROWS_PER_STEP === ROWS_PER_STEP - 1) await pause();
+  }
+  const runs = await inkRuns(ink, width, height, 128, pause);
+  if (!runs) return 0;
+  // A blob's root is its first run, so its top row; runs come in row order, so the last run seen is
+  // its bottom row (as in textScale).
+  const bottom = new Int32Array(runs.count);
+  const left = new Int32Array(runs.count).fill(width);
+  const right = new Int32Array(runs.count);
+  for (let r = 0; r < runs.count; r++) {
+    if (r % RUNS_PER_STEP === RUNS_PER_STEP - 1) await pause();
+    const root = find(runs.parent, r);
+    bottom[root] = runs.row[r] ?? 0;
+    left[root] = Math.min(left[root] ?? width, runs.start[r] ?? 0);
+    right[root] = Math.max(right[root] ?? 0, runs.end[r] ?? 0);
+  }
+  const minHeight = Math.max(2, Math.round(MARK_MIN_HEIGHT_INCHES * dpi));
+  let marks = 0;
+  for (let r = 0; r < runs.count; r++) {
+    if (runs.parent[r] !== r) continue;
+    const tall = (bottom[r] ?? 0) - (runs.row[r] ?? 0) + 1;
+    const wide = (right[r] ?? 0) - (left[r] ?? 0);
+    if (tall >= minHeight && tall <= MARK_MAX_HEIGHT_INCHES * dpi && wide <= MARK_MAX_WIDTH_INCHES * dpi)
+      marks++;
+  }
+  return marks;
 }
 
 /** Each pixel's brightness, 0-255 (green counted twice: close to luma, and cheap). */

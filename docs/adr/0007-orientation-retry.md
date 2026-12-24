@@ -38,3 +38,6 @@ Built as decided, in `recognize` (`packages/core/src/engine/tesseract.ts`):
   95% confidence, so it is read as is. All three get their text over the words at the right angle.
 - The summary counts pages read turned ("Sideways or upside down, read turned"), and a page's readout
   says "read sideways" or "read upside down".
+- Pages of fewer than 20 words are tried too ([ADR 57](0057-faint-ink-short-turns.md),
+  2026-12-24): a title page or a divider fed upside down kept its junk. Their turned reading is kept
+  only if Tesseract trusts it at 50 or more, and a turn in which nothing is read no longer counts.

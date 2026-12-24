@@ -231,6 +231,36 @@ test('reads sideways and upside-down pages turned, and lays their text over the 
   }
 });
 
+// Two pages that used to come out wrong without a word of warning (ADR 57): a page of a few words fed
+// upside down (under ADR 7's 20 words, so never tried turned), and print too faint for Tesseract to tell
+// from the paper, which read as a blank page. Not every short page is caught: one whose upside-down
+// reading Tesseract trusts at 50 or more stays as read (2 of 40 such pages, measured for ADR 57).
+test('reads a short upside-down page turned, and a faint page on a second look', async ({ page }) => {
+  await page.goto('/');
+  const input = await makeScannedPdf(page, [
+    { lines: ['Schedule of fees and charges'], turned: 180 },
+    { lines: ['Faint print is read on a second look', 'Reference Number 2718281828'], ink: '#d0d0d0' },
+  ]);
+  await page.setInputFiles('#file', {
+    name: 'short-and-faint.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from(input),
+  });
+  await convert(page);
+  const done = page.locator('.job.done');
+  await expect(done).toContainText('Done - 2 pages', { timeout: 180_000 });
+  // Neither page is blank, and neither is left for the visitor to find.
+  await expect(done).not.toContainText('blank page');
+  await expect(done).not.toContainText('worth checking');
+  const turnedRow = done.locator('.totals div', { hasText: 'Sideways or upside down, read turned' });
+  await expect(turnedRow.locator('dd')).toHaveText('1');
+
+  const texts = await pageTexts(await download(page, /searchable pdf/i));
+  expect(texts[0]).toContain('Schedule of fees and charges');
+  expect(texts[1]).toContain('Faint print is read on a second look');
+  expect(texts[1]).toContain('2718281828');
+});
+
 // Tesseract writes right-to-left words mirrored, which viewers copied backwards (ADR 30): every word
 // a viewer copies must be spelled as Tesseract read it. (pdf.js lists the words of a line from left
 // to right, as it does for any right-to-left PDF; PDFKit, checked by hand, gives whole lines.)

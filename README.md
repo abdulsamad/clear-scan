@@ -59,8 +59,9 @@ so the document looks exactly like the original.
 - **Survives a closed tab** - every finished page is saved in your browser (except for a file with a
   password); drop the same file again and it continues where it stopped. Next visit, the page reminds you which files stopped part-way, with a
   button to forget each (their names are kept on your device only).
-- **Tells you where to look** - average OCR confidence per file, and which pages read with low confidence:
-  click one (or "Check 3 pages") to see it beside the original, as you can for tried pages.
+- **Tells you where to look** - average OCR confidence per file, and which pages read with low confidence
+  or came out without text though they aren't blank: click one (or "Check 3 pages") to see it beside the
+  original, as you can for tried pages.
 - **Ready when you are** - the page itself is about 34 KB. The OCR engine and your languages (about 4 MB
   the first time, cached after) load quietly while you read, unless your browser is saving data; a
   first file that arrives sooner shows the download's progress.
@@ -79,7 +80,9 @@ For each page:
 2. **Recognise** it with [Tesseract.js](https://github.com/naptha/tesseract.js) - Tesseract's LSTM
    engine compiled to WebAssembly, running in several Web Workers in parallel. If the text is tilted
    (0.3 degrees or more), Tesseract reads a straightened copy of the image. Tilts too steep for
-   Tesseract to notice are measured from the page's pixels instead.
+   Tesseract to notice are measured from the page's pixels instead. A page that reads as empty though
+   it has writing on it is read once more for faint ink, and a page whose text runs sideways or upside
+   down, even a few words, is read turned.
 3. **Get Tesseract's own text-only PDF layer** for the page (the same renderer the Tesseract CLI uses),
    so word positions, spacing and line order match what desktop tools produce.
 4. **Strip the old invisible text** (text render mode 3) from the original page's content streams,
@@ -138,6 +141,11 @@ hidden or minimized tabs, and the page warns if that happened.
   handwriting read as text.
 - Tilted scans are benchmarked up to 3 degrees and tested up to 15. From about 20 degrees, text pushed
   into the page's corners by the tilt can be missed.
+- A page of a few words scanned upside down is usually read turned, not always: about one in twenty
+  comes out as junk.
+- Faint print is read down to about a tenth darker than its paper, and only on a page that read as
+  next to nothing the first time. A page of fainter print comes out without text and is listed as worth
+  checking; so are a few pages that only have a picture on them, or the other side showing through.
 - PDFs that need a password convert once it's typed in, whatever their owner restricts. PDFs that open
   without one but restrict what can be done with them (an owner password) convert and keep their
   protection, unless their owner forbids changes or copying text.

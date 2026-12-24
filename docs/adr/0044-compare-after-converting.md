@@ -55,4 +55,5 @@ is least able to compare it with the scan.
 - A check's result is the file exactly as downloaded: what the visitor sees is what they get.
 - Pages worth checking exclude blank pages and pages kept as they were: nothing was read on them.
   They include pages that couldn't be read, so a file whose OCR failed on every page still gets the
-  button, to see what came out.
+  button, to see what came out. Since [ADR 57](0057-faint-ink-short-turns.md) (2026-12-24)
+  they also include pages no text was found on though they aren't blank.

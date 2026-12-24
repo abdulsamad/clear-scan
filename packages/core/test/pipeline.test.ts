@@ -114,6 +114,7 @@ function fakeEngine(failing: Map<number, Error>, read = (page: number) => `Page$
         confidence: 90,
         skew: 0,
         rotation: 0,
+        unreadInk: false,
       };
     },
   );

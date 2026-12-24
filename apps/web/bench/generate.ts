@@ -148,7 +148,9 @@ function layout(ctx: CanvasRenderingContext2D, category: Category, family: strin
   const space = setting.breakAnywhere ? '' : ' ';
   outer: while (true) {
     const paragraph = paragraphs[p % paragraphs.length] as string;
-    const words = setting.breakAnywhere ? breakable(paragraph) : paragraph.split(' ');
+    const all = setting.breakAnywhere ? breakable(paragraph) : paragraph.split(' ');
+    // A short page has only the first words of its first paragraph.
+    const words = category.words ? all.slice(0, category.words) : all;
     p++;
     let current = '';
     const flush = () => {
@@ -172,6 +174,7 @@ function layout(ctx: CanvasRenderingContext2D, category: Category, family: strin
       }
     }
     if (current && !flush()) break;
+    if (category.words) break;
     y += lineHeight * 0.5; // paragraph gap
     if (y > bottom) {
       if (++column >= category.columns) break;
@@ -194,7 +197,8 @@ function renderImage(category: Category, lines: Line[], family: string, random: 
   ctx.translate(canvas.width / 2, canvas.height / 2);
   ctx.rotate((skew * Math.PI) / 180);
   ctx.translate(-canvas.width / 2, -canvas.height / 2);
-  ctx.fillStyle = '#141414';
+  const { ink } = category;
+  ctx.fillStyle = ink === undefined ? '#141414' : `rgb(${ink},${ink},${ink})`;
   ctx.font = `${category.fontPt * scale}px ${family}`;
   const { rtl } = settingOf(category);
   if (rtl) {
@@ -357,7 +361,7 @@ async function generate(categoryId: string) {
   const helvetica = await doc.embedFont(StandardFonts.Helvetica);
 
   const truth: string[] = [];
-  const meta: { skew: number; rotate: number }[] = [];
+  const meta: { skew: number; rotate: number; turned?: number }[] = [];
   for (let i = 0; i < (category.pages ?? PAGES_PER_CATEGORY); i++) {
     const random = rng((categoryIndex + 1) * 100_003 + i * 7919);
     const setting = settingOf(category);
@@ -368,10 +372,13 @@ async function generate(categoryId: string) {
     const bytes = await encode(canvas, category.encoding);
     const image = category.encoding === 'png' ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
 
-    const rotate: 0 | 90 | 180 | 270 = category.rotate ? (([90, 180, 270] as const)[i % 3] ?? 90) : 0;
+    // The image is drawn turned counter-clockwise. A /Rotate page says so and displays upright; a page
+    // scanned sideways or upside down (`turned`) does not, and displays as it was fed.
+    const rotate: 0 | 90 | 180 | 270 =
+      category.rotate || category.turned ? (([90, 180, 270] as const)[i % 3] ?? 90) : 0;
     const quarter = rotate % 180 !== 0;
     const page = doc.addPage(quarter ? [PAGE_PT.height, PAGE_PT.width] : [PAGE_PT.width, PAGE_PT.height]);
-    page.setRotation(degrees(rotate));
+    page.setRotation(degrees(category.turned ? 0 : rotate));
     const W = page.getWidth();
     const H = page.getHeight();
     const origin = ({ 0: [0, 0], 90: [W, 0], 180: [W, H], 270: [0, H] } as const)[rotate];
@@ -379,7 +386,11 @@ async function generate(categoryId: string) {
     if (!rotate) addBadTextLayer(page, helvetica, lines, category.fontPt, random, setting.latinJunk);
 
     truth.push(pageTruth);
-    meta.push({ skew: Math.round(skew * 100) / 100, rotate });
+    meta.push({
+      skew: Math.round(skew * 100) / 100,
+      rotate: category.turned ? 0 : rotate,
+      ...(category.turned ? { turned: rotate } : {}),
+    });
   }
   const pdf = await doc.save();
   return { id: category.id, pdfBase64: toBase64(pdf), truth, meta };

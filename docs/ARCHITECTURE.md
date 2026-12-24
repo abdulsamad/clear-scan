@@ -46,8 +46,9 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/preview.ts        openPreview(): page count, page images and text (laid out or read), sample pages to try (ADR 14, 42, 49)
   src/sample.ts         cuts chosen pages into a new PDF (pdf-lib copyPages)
   src/render.ts         pdf.js page -> RGB image at the scan's resolution or 300 dpi (ADR 38)
-  src/clean.ts          Tesseract's copy of a page cleaned of specks, broken strokes closed on 1-bit scans (ADR 52)
-  src/engine/tesseract.ts  everything Tesseract-specific (workers, PSM, deskew, turned pages, recognise)
+  src/clean.ts          Tesseract's copy of a page cleaned of specks, broken strokes closed on 1-bit scans (ADR 52);
+                        counts the marks the size of writing on a page that read as empty (ADR 57)
+  src/engine/tesseract.ts  everything Tesseract-specific (workers, PSM, deskew, faint ink, turned pages, recognise)
   src/engine/layer.ts   Tesseract's layer with right-to-left words in visual order (ADR 30)
   src/skew.ts           measures a page's tilt from its pixels, for tilts Tesseract misses (ADR 16)
   src/strip/            content-stream tokenizer that removes old hidden text (ADRs 15, 18, 32-34)
@@ -167,10 +168,17 @@ Key details:
   `skew` (ADR 6). Only that copy is rotated, never the page. Tesseract finds the tilt only up to about
   4 degrees reliably and reads steeper pages as empty; a page with fewer than 3 words therefore has its
   tilt measured from its pixels (`skew.ts`, Leptonica's projection method) and, if Tesseract missed one,
-  is read again from a copy turned by that angle (ADR 16). A page read with a mean confidence under 50
-  and at least 20 words may be sideways or upside down: it is read quickly at 150 dpi in each quarter
-  turn and in full in the one Tesseract trusts most, kept if it reads better (ADR 7). The layer of a page
-  read turned `rotation` degrees clockwise is placed as if the page had that much more `/Rotate`.
+  is read again from a copy turned by that angle (ADR 16). If it still has fewer than 3 words but at
+  least 20 marks the size of writing (`marksOfWriting` in `clean.ts`: ink blobs as tall and wide as
+  letters or words, a tenth darker than the paper around them), its ink may be too faint for Tesseract
+  to tell from the paper: it is read once more with ink taken from much closer to the paper's grey
+  (Sauvola's k 0.1 instead of 0.34, for that reading only), and that reading is kept by the same rule
+  if it also accounts for the marks. A page nothing is read on, marks and all, is marked `unreadInk`,
+  and the summary lists it as worth checking; a blank page has no such marks (ADR 57). A page read
+  with a mean confidence under 50 may be sideways or upside down: it is read quickly at 150 dpi in each
+  quarter turn and in full in the one Tesseract trusts most, kept if it reads better (ADR 7); a page of
+  fewer than 20 words only if Tesseract trusts that reading outright, at 50 or more (ADR 57). The layer
+  of a page read turned `rotation` degrees clockwise is placed as if the page had that much more `/Rotate`.
   Tesseract writes right-to-left words mirrored, which viewers copy backwards; `engine/layer.ts` writes
   them in visual order over the same boxes, as other PDFs do (ADR 30).
 - **Stripping** (`strip/tokenizer.ts`) is a small PDF content-stream tokenizer: it drops `Tj`, `TJ`, `'`
@@ -290,6 +298,8 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set on pull requests th
 | Hidden or minimised tab                       | roughly 6x slower                                                                         | ADR 9       |
 | Tilted pages (deskew)                         | about a third slower per tilted page; straight pages unchanged                            | ADR 6       |
 | Steeply tilted pages (ADR 16 retry)           | one extra recognition plus measuring the tilt; pages with text unchanged                  | ADR 16      |
+| Pages that read as empty (ADR 57)             | blank: counting marks only; with writing on them: one extra recognition                   | ADR 57      |
+| Sideways or upside-down pages of a few words  | four quick readings and one in full, as for full pages (ADR 7)                            | ADR 57      |
 | Peak memory, 116 MB / 1,244-page PDF          | Chromium 1.05 GB, Firefox 1.76 GB, WebKit 1.96 GB (assembly, whole browser)               | ADR 8       |
 | Peak memory, 385 MB / 792-page PDF            | Chromium 1.64 GB, Firefox 2.03 GB, WebKit 3.34 GB                                         | ADR 8       |
 | Saving page results to IndexedDB              | 0.24-1.1 ms per page (<0.2% of runtime)                                                   | ADR 4       |
@@ -423,3 +433,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set on pull requests th
 | [54](adr/0054-guides.md)                    | Guides for searches people make, linked from every page; no script     |
 | [55](adr/0055-faq-answers-grow.md)          | Questions' answers grow and shrink: the one size that animates         |
 | [56](adr/0056-theme-toggle.md)              | A theme picker (Auto, Light, Dark), kept per browser                   |
+| [57](adr/0057-faint-ink-short-turns.md)     | Faint ink read again; short pages tried turned; unread pages flagged   |

@@ -95,6 +95,8 @@ export interface PageResult {
   skew: number;
   /** Degrees clockwise the page was turned for reading: its text ran sideways or upside down (ADR 7). */
   rotation: Rotation;
+  /** No text was read, though the page has marks the size of writing, in rows: worth a look (ADR 57). */
+  unreadInk: boolean;
 }
 
 export interface OcrResult {
@@ -102,7 +104,11 @@ export interface OcrResult {
   pdf: Uint8Array;
   /** All page texts, separated by form feeds (like `ocrmypdf --sidecar`). */
   text: string;
-  /** `failed`: the page couldn't be read; it is in the PDF as it was, and its text is empty. */
+  /**
+   * `failed`: the page couldn't be read; it is in the PDF as it was, and its text is empty.
+   * `unreadInk`: read, and no text found, though the page has marks the size of writing (ADR 57).
+   * Such a page is not blank to look at, and is among `emptyPages`.
+   */
   pages: {
     text: string;
     confidence: number | null;
@@ -110,6 +116,7 @@ export interface OcrResult {
     skew: number;
     rotation: Rotation;
     failed: boolean;
+    unreadInk: boolean;
   }[];
   /**
    * Pages that couldn't be read (0-based), with what each failed with, for the console (ADR 28). The
@@ -251,7 +258,7 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
       // Born-digital page: its text is already real. Keep the page exactly as it is.
       const kept = async (page: PDFPageProxy): Promise<PageResult> => {
         const text = await unlessAborted(existingText(page));
-        return { index, text, layerPdf: null, confidence: null, skew: 0, rotation: 0 };
+        return { index, text, layerPdf: null, confidence: null, skew: 0, rotation: 0, unreadInk: false };
       };
       // Analysed even when OCR is forced: the page is read at its scan's resolution (ADR 38).
       const page = await unlessAborted(source.getPage(index + 1));
@@ -304,7 +311,15 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
         } catch (error) {
           if (signal?.aborted) throw abortError();
           failures.push({ index, error });
-          results[index] = { index, text: '', layerPdf: null, confidence: null, skew: 0, rotation: 0 };
+          results[index] = {
+            index,
+            text: '',
+            layerPdf: null,
+            confidence: null,
+            skew: 0,
+            rotation: 0,
+            unreadInk: false,
+          };
           done++;
           onProgress({ stage: 'recognizing', done, total, restored: restoredPages });
           await replaceWorker(slot);
@@ -359,13 +374,14 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
   // Cancelled while saving: never hand back a result the user asked to discard.
   throwIfAborted();
   const failed = new Set(failures.map(({ index }) => index));
-  const pages = results.map(({ index, text, confidence, layerPdf, skew, rotation }) => ({
+  const pages = results.map(({ index, text, confidence, layerPdf, skew, rotation, unreadInk }) => ({
     text,
     confidence,
     ocr: layerPdf !== null,
     skew,
     rotation,
     failed: failed.has(index),
+    unreadInk,
   }));
   return {
     pdf,
