@@ -67,7 +67,7 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   src/summary.ts        the summary of a finished file: stat tiles, size bars, confidence chart
   src/save.ts           download all as a ZIP, save all to a folder: names, limits, streaming (ADR 45)
   src/languages.ts      language picker
-  src/usage.ts          anonymous usage counter: the one event, its steps and flags, skipped under GPC (ADR 13)
+  src/usage.ts          anonymous usage counter: the one event, skipped under GPC (ADR 13)
   src/theme.ts          the top bar's theme picker: Auto, Light, Dark, kept per browser (ADR 56)
   public/theme-boot.js  applies the stored theme before the first paint (ADR 56)
   src/styles/           tokens.css (design tokens), base.css, components.css
