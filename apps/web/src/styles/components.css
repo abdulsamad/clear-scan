@@ -126,8 +126,13 @@
 /* Hover only where there is a real hovering pointer: on touch screens a tap leaves :hover stuck on
    (ADR 39). */
 @media (hover: hover) and (pointer: fine) {
-  .btn:hover {
+  .btn:hover,
+  .theme-hovered .theme-toggle {
     background: color-mix(in srgb, var(--ink) 10%, transparent);
+  }
+  /* The theme button under the pointer while the page fades, when the root has the hover (theme.ts). */
+  .theme-hovered {
+    cursor: pointer;
   }
   .btn.primary:hover {
     background: linear-gradient(180deg, var(--accent-2), var(--accent));
