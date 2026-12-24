@@ -3,7 +3,7 @@
 // When a job ends, the page sends one coarse event: how it ended, its size rounded to a megabyte,
 // its page count rounded up to ten, how many languages were used, whether it was started from "Convert
 // again", whether pages were tried first and, for a finished file, roughly what share of its pages read
-// with low confidence and on what share no text was found (four steps each). Nothing else: no file
+// with low confidence and on what share no text was found (a rough step each). Nothing else: no file
 // name, no content, no cookie, no ID. This function stores exactly those values in Workers Analytics
 // Engine and nothing about the request (not the IP, not headers), so totals are all anyone can read.
 
@@ -11,10 +11,10 @@ export const OUTCOMES = ['done', 'failed', 'cancelled'] as const;
 export type Outcome = (typeof OUTCOMES)[number];
 
 /**
- * A share of pages, in four steps: 0 none; 1 some, but under 10%; 2 from 10% to under 50%; 3 half or
- * more. Never the share itself, or a page count.
+ * A share of pages, as a step: 0 none; 1 some, but under 10%; 2 from 10% to under 50%; 3 half or more;
+ * 4 no pages to take a share of, which is not "none". Never the share itself, or a page count.
  */
-export type Share = 0 | 1 | 2 | 3;
+export type Share = 0 | 1 | 2 | 3 | 4;
 export type Flag = 0 | 1;
 
 export interface UsageEvent {
@@ -80,7 +80,7 @@ export function parseEvent(body: string): UsageEvent | null {
   // How the pages read is known only for a finished file, and every page that sends it sends the flags.
   if (scored !== (flagged && outcome === 'done')) return null;
   if (scored) {
-    if (!isInt(low, 0, 3) || !isInt(blank, 0, 3)) return null;
+    if (!isInt(low, 0, 4) || !isInt(blank, 0, 4)) return null;
     event.low = low as Share;
     event.blank = blank as Share;
   }

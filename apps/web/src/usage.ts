@@ -8,9 +8,13 @@ import { LOW_CONFIDENCE } from './confidence';
 const globalPrivacyControl = () =>
   (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true;
 
-/** How much of `whole` is `part`, in four steps: none, under 10%, under 50%, half or more. */
+/**
+ * How much of `whole` is `part`, as a step: none, under 10%, under 50%, half or more. With no `whole` to
+ * measure it is a step of its own (4), so a file OCR read nothing of never counts as one that read well.
+ */
 export function shareOf(part: number, whole: number): Share {
-  if (part <= 0 || whole <= 0) return 0;
+  if (whole <= 0) return 4;
+  if (part <= 0) return 0;
   if (part * 10 < whole) return 1;
   return part * 2 < whole ? 2 : 3;
 }

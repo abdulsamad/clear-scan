@@ -37,9 +37,9 @@ describe('shareOf', () => {
     expect(shareOf(7, 7)).toBe(3);
   });
 
-  it('is none of nothing', () => {
-    expect(shareOf(0, 0)).toBe(0);
-    expect(shareOf(3, 0)).toBe(0);
+  it('has a step of its own for nothing to measure, apart from none', () => {
+    expect(shareOf(0, 0)).toBe(4);
+    expect(shareOf(0, 1)).toBe(0);
   });
 });
 
@@ -78,9 +78,13 @@ describe('pageShares', () => {
     expect(pageShares(pages).blank).toBe(shareOf(summary.blank, summary.read + summary.blank));
   });
 
-  it('is none of both when nothing was put through OCR', () => {
-    expect(pageShares([kept, kept, failed])).toEqual({ low: 0, blank: 0 });
-    expect(pageShares([])).toEqual({ low: 0, blank: 0 });
+  it('has nothing to measure when no page was put through OCR, rather than none of both', () => {
+    expect(pageShares([kept, kept, failed])).toEqual({ low: 4, blank: 4 });
+    expect(pageShares([])).toEqual({ low: 4, blank: 4 });
+  });
+
+  it('has no low share to measure when no text was found on any page', () => {
+    expect(pageShares([blank, unread, kept])).toEqual({ low: 4, blank: 3 });
   });
 });
 
@@ -99,6 +103,12 @@ describe('usageEvent', () => {
       low: 3,
       blank: 2,
     });
+    expect(parseEvent(JSON.stringify(event))).toEqual(event);
+  });
+
+  it('is taken by the server when there was nothing to measure', () => {
+    const event = usageEvent('done', { ...facts, result: [kept, kept] });
+    expect(event).toMatchObject({ low: 4, blank: 4 });
     expect(parseEvent(JSON.stringify(event))).toEqual(event);
   });
 

@@ -17,8 +17,8 @@ describe('parseEvent', () => {
     for (const outcome of ['failed', 'cancelled'])
       expect(parseEvent(JSON.stringify({ ...stopped, outcome }))).toEqual({ ...stopped, outcome });
     expect(parseEvent(JSON.stringify({ ...stopped, pages: 0 }))?.pages).toBe(0); // never opened
-    for (const low of [0, 1, 2, 3])
-      for (const blank of [0, 1, 2, 3])
+    for (const low of [0, 1, 2, 3, 4])
+      for (const blank of [0, 1, 2, 3, 4])
         expect(parseEvent(JSON.stringify({ ...valid, low, blank }))).toMatchObject({ low, blank });
     for (const again of [0, 1])
       for (const tried of [0, 1])
@@ -45,12 +45,12 @@ describe('parseEvent', () => {
       { ...valid, languages: 5 },
       { ...valid, languages: '1' },
       // The newer fields: a step or a yes/no each, never a share, a count or anything else.
-      { ...valid, low: 4 },
+      { ...valid, low: 5 },
       { ...valid, low: -1 },
       { ...valid, low: 0.37 },
       { ...valid, low: '2' },
       { ...valid, low: null },
-      { ...valid, blank: 4 },
+      { ...valid, blank: 5 },
       { ...valid, blank: 12 },
       { ...valid, blank: [1] },
       { ...valid, again: 2 },
@@ -107,6 +107,8 @@ describe('POST /api/event', () => {
       blobs: ['done'],
       doubles: [12, 40, 1, 1, 4, 2, 1],
     });
+    // Nothing to measure is a value of its own: neither "none" (1) nor "not sent" (0).
+    expect(await stored({ ...valid, low: 4, blank: 4 })).toMatchObject({ doubles: [12, 40, 1, 5, 5, 1, 2] });
   });
 
   it('stores what was not sent as 0: by an older page, or of a job that did not finish', async () => {
