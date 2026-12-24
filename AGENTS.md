@@ -157,7 +157,8 @@ what makes resume, a future CLI and a second engine possible.
 
 Images added together are first made into one PDF (`imagesToPdf`, ADR 50), which is then handled like
 any other. Before any of this, a dropped file waits on a review card (ADR 14). Trying a few pages runs the same
-`ocrPdf` on a small PDF cut from the file, with `resume: false`; it is never saved or counted. Only one
+`ocrPdf` on a small PDF cut from the file, with `resume: false`; it is never saved and sends no usage
+event (the conversion's event says only that a try came first, ADR 13). Only one
 file's preview is open at a time (each holds two copies of the file); starting a conversion closes it,
 and the conversion waits until its copies are released.
 
@@ -200,7 +201,7 @@ and the conversion waits until its copies are released.
 | The hosted language set                                      | Edit `BUNDLED_LANGUAGES` and the `bundled` flags in `manifest.json` (a unit test checks they match), run `node scripts/notices.ts`, check README numbers. |
 | The tessdata_fast commit                                     | Update `commit` in `manifest.json`, run `node tools/langs/hash-models.ts`, re-run the benchmark.                                                          |
 | A runtime dependency version                                 | Confirm the `/lib/` URL changes, run `node scripts/notices.ts`. For tesseract.js, check whether the upstream fix landed and the patch can go (ADR 11).    |
-| The usage event                                              | Update `parseEvent` and its types, `test/usage-event.test.ts`, `e2e/usage.spec.ts`, ADR 13 and the README privacy note together.                          |
+| The usage event                                              | Update `parseEvent`, both unit tests, `e2e/usage.spec.ts`, ADR 13 and every privacy note (README, FAQ, guides). Old pages stay accepted; columns append.  |
 | The CSP or any network access                                | Needs an ADR. `e2e/languages.spec.ts` asserts other hosts are blocked.                                                                                    |
 | UI                                                           | Use tokens from `tokens.css` only; motion follows ADR 39. Check light and dark mode, phone width, keyboard use and `prefers-reduced-motion`.              |
 | Product facts in README (languages, speed, privacy, limits)  | Keep the Questions (FAQ) in `apps/web/index.html` and the guides (ADR 54) in step. A unit test checks the guides' figures against BENCHMARK.md.           |

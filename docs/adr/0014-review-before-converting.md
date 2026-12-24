@@ -38,8 +38,10 @@ in their own PDF reader. (Since ADR 36 each page is shown as scanned beside the 
 its text selectable in place.) Nothing in the pipeline changed, so `PIPELINE_VERSION` and the benchmark are
 unaffected.
 
-- A sample is never saved for resume and never counted: the usage event (ADR 13) still means one
-  finished, failed or cancelled conversion.
+- A sample is never saved for resume and sends no usage event: the event (ADR 13) still means one
+  finished, failed or cancelled conversion. (Since 2026-12-24 that conversion's event says, as a yes
+  or no, whether a try finished on its card first - and nothing else about the try: not its pages, how
+  many, or how they read.)
 - A sample does not queue behind a running conversion. Beside one it uses a single worker, so the
   conversion slows only slightly. (Starting a conversion closes the open preview, which stops a sample
   started before it.)

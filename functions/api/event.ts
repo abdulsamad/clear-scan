@@ -1,12 +1,21 @@
 // POST /api/event - the anonymous usage counter (ADR 0013).
 //
 // When a job ends, the page sends one coarse event: how it ended, its size rounded to a megabyte,
-// its page count rounded up to ten, and how many languages were used. Nothing else: no file name,
-// no content, no cookie, no ID. This function stores exactly those four values in Workers Analytics
+// its page count rounded up to ten, how many languages were used, whether it was started from "Convert
+// again", whether pages were tried first and, for a finished file, roughly what share of its pages read
+// with low confidence and on what share no text was found (four steps each). Nothing else: no file
+// name, no content, no cookie, no ID. This function stores exactly those values in Workers Analytics
 // Engine and nothing about the request (not the IP, not headers), so totals are all anyone can read.
 
 export const OUTCOMES = ['done', 'failed', 'cancelled'] as const;
 export type Outcome = (typeof OUTCOMES)[number];
+
+/**
+ * A share of pages, in four steps: 0 none; 1 some, but under 10%; 2 from 10% to under 50%; 3 half or
+ * more. Never the share itself, or a page count.
+ */
+export type Share = 0 | 1 | 2 | 3;
+export type Flag = 0 | 1;
 
 export interface UsageEvent {
   outcome: Outcome;
@@ -16,6 +25,20 @@ export interface UsageEvent {
   pages: number;
   /** Number of OCR languages used (1-4). */
   languages: number;
+  /**
+   * 1 if the file's card was made by the "Convert again" button, 1 if a try of some of its pages
+   * finished before it was converted. Sent together; missing from pages cached before they existed.
+   */
+  again?: Flag;
+  tried?: Flag;
+  /**
+   * Only with `done`, and then always (from pages that send `again` and `tried`). `low`: of the pages
+   * OCR found text on, the share that read below the low-confidence limit. `blank`: of the pages put
+   * through OCR, the share no text was found on, blank to look at or not (ADR 57's unread pages are
+   * among them).
+   */
+  low?: Share;
+  blank?: Share;
 }
 
 /** Upper bounds well past anything real; anything outside them is rejected, not clamped. */
@@ -35,14 +58,40 @@ export function parseEvent(body: string): UsageEvent | null {
     return null;
   }
   if (typeof data !== 'object' || data === null || Array.isArray(data)) return null;
-  const { outcome, megabytes, pages, languages, ...rest } = data as Record<string, unknown>;
+  const { outcome, megabytes, pages, languages, again, tried, low, blank, ...rest } = data as Record<
+    string,
+    unknown
+  >;
   if (Object.keys(rest).length) return null;
   if (!OUTCOMES.includes(outcome as Outcome)) return null;
   if (!isInt(megabytes, 1, LIMITS.megabytes)) return null;
   if (!isInt(pages, 0, LIMITS.pages) || pages % 10 !== 0) return null;
   if (!isInt(languages, 1, LIMITS.languages)) return null;
-  return { outcome: outcome as Outcome, megabytes, pages, languages };
+  const event: UsageEvent = { outcome: outcome as Outcome, megabytes, pages, languages };
+  // A page cached before the fields below existed (the service worker keeps one, ADR 46) sends none of
+  // them: still counted, as it always was. Any other mix is not an event this site's pages send.
+  const flagged = again !== undefined || tried !== undefined;
+  const scored = low !== undefined || blank !== undefined;
+  if (flagged) {
+    if (!isInt(again, 0, 1) || !isInt(tried, 0, 1)) return null;
+    event.again = again as Flag;
+    event.tried = tried as Flag;
+  }
+  // How the pages read is known only for a finished file, and every page that sends it sends the flags.
+  if (scored !== (flagged && outcome === 'done')) return null;
+  if (scored) {
+    if (!isInt(low, 0, 3) || !isInt(blank, 0, 3)) return null;
+    event.low = low as Share;
+    event.blank = blank as Share;
+  }
+  return event;
 }
+
+/**
+ * What a column added after the first four holds: the value plus one, so that 0 - which Analytics
+ * Engine also gives for rows written before the column existed - only ever means "not sent".
+ */
+const sent = (value: number | undefined): number => (value === undefined ? 0 : value + 1);
 
 interface AnalyticsEngineDataset {
   writeDataPoint(point: { blobs?: string[]; doubles?: number[]; indexes?: string[] }): void;
@@ -63,12 +112,21 @@ export async function onRequestPost({ request, env }: { request: Request; env: E
   const event = parseEvent(await request.text());
   if (!event) return new Response(null, { status: 400 });
 
-  // blob1 = outcome; double1..3 = megabytes, pages, languages. Queries sum them, weighted by
-  // _sample_interval (see docs/adr/0013-anonymous-usage-counter.md).
+  // blob1 = outcome; double1..3 = megabytes, pages, languages; double4..7 = low, blank, again, tried,
+  // each plus one (0: not sent). Columns are only ever added at the end: the rows already stored keep
+  // theirs. Queries sum them, weighted by _sample_interval (see docs/adr/0013-anonymous-usage-counter.md).
   env.USAGE?.writeDataPoint({
     indexes: [event.outcome],
     blobs: [event.outcome],
-    doubles: [event.megabytes, event.pages, event.languages],
+    doubles: [
+      event.megabytes,
+      event.pages,
+      event.languages,
+      sent(event.low),
+      sent(event.blank),
+      sent(event.again),
+      sent(event.tried),
+    ],
   });
   return new Response(null, { status: 204 });
 }

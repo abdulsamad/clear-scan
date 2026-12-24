@@ -27,7 +27,7 @@ flowchart LR
 
 | Property                                               | How it is enforced                                                                                                                                                                                                                                                                                                 |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| PDFs never leave the device                            | Nothing processes files off the device; the CSP (`apps/web/public/_headers`) allows `connect-src` only to the site and one pinned jsDelivr folder of models. An e2e test asserts other hosts are blocked. The only thing sent is a coarse, anonymous usage event (ADR 13), which tests check carries no file name. |
+| PDFs never leave the device                            | Nothing processes files off the device; the CSP (`apps/web/public/_headers`) allows `connect-src` only to the site and one pinned jsDelivr folder of models. An e2e test asserts other hosts are blocked. The only thing sent is a coarse, anonymous usage event (ADR 13), tested: it holds no file name, no text. |
 | Page images are never modified                         | Only invisible-text operators are removed and a new text layer is overlaid. E2E and parity checks compare rendered pages.                                                                                                                                                                                          |
 | Accuracy cannot silently regress                       | PRs that touch OCR run the benchmark quick set against a committed baseline ([BENCHMARK.md](../BENCHMARK.md)).                                                                                                                                                                                                     |
 | Third-party code and models are what we think they are | npm packages at exact versions with a lockfile; models checked against committed SHA-256s (ADR 11).                                                                                                                                                                                                                |
@@ -67,7 +67,7 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   src/summary.ts        the summary of a finished file: stat tiles, size bars, confidence chart
   src/save.ts           download all as a ZIP, save all to a folder: names, limits, streaming (ADR 45)
   src/languages.ts      language picker
-  src/usage.ts          anonymous usage counter: the one event, skipped under GPC (ADR 13)
+  src/usage.ts          anonymous usage counter: the one event, its steps and flags, skipped under GPC (ADR 13)
   src/theme.ts          the top bar's theme picker: Auto, Light, Dark, kept per browser (ADR 56)
   public/theme-boot.js  applies the stored theme before the first paint (ADR 56)
   src/styles/           tokens.css (design tokens), base.css, components.css
@@ -391,7 +391,7 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set on pull requests th
 | [10](adr/0010-page-segmentation-mode.md)    | Tesseract page segmentation mode 3                                     |
 | [11](adr/0011-language-models.md)           | Language models: hosted + pinned CDN, hash-checked; Tesseract.js patch |
 | [12](adr/0012-output-quality.md)            | Smaller output, digital pages kept as is, confidence surfaced          |
-| [13](adr/0013-anonymous-usage-counter.md)   | Anonymous usage counter: one coarse event per job, own domain          |
+| [13](adr/0013-anonymous-usage-counter.md)   | Anonymous usage counter: one coarse event per job, with rough quality  |
 | [14](adr/0014-review-before-converting.md)  | Review before converting: try a few pages first; summary after         |
 | [15](adr/0015-strip-visible.md)             | Stripping old text never changes what the page looks like              |
 | [16](adr/0016-steep-tilt.md)                | Steep tilts: measure from the pixels when Tesseract reads nothing      |
