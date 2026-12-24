@@ -1,8 +1,7 @@
-name: Nightly benchmark
+name: Full benchmark
 
+# By hand only, before merging a change to how pages are read: it takes 30-40 minutes.
 on:
-  schedule:
-    - cron: '0 3 * * *'
   workflow_dispatch:
 
 permissions:
