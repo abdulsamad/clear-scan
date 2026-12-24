@@ -90,3 +90,5 @@ Rejected:
   any of them, so nothing was added; pages with 1-2 real words kept them. The confidence floor of 50
   is a guard for the cases this set did not cover: junk read from pictures scores far lower (a photo
   Tesseract read 20 junk "words" from on its first pass scored 25), straightened text 90-95.
+- A page still next to empty after this is read once more for faint ink, turned by the same angle, if
+  it has marks the size of writing ([ADR 57](0057-faint-ink-short-turns.md), 2026-12-24).

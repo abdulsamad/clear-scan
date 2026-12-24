@@ -72,16 +72,17 @@ describe('halveImage', () => {
 
 /**
  * A worker that trusts a reading only when the image's top-left pixel is black, which in these
- * tests means the page is the right way up. Readings are `words` long.
+ * tests means the page is the right way up: it reads that at `uprightConfidence`, any other turn at
+ * 30. Readings are `words` long.
  */
-function fakeWorker(words = 25) {
+function fakeWorker(words = 25, uprightConfidence = 95) {
   const recognize = vi.fn(
     async (image: Tesseract.ImageLike, _options: unknown, output?: { pdf?: boolean }) => {
       const upright = renderedPixels(image as unknown as ArrayBuffer)?.data[0] === 0;
       return {
         data: {
           text: Array.from({ length: words }, () => 'word').join(' '),
-          confidence: upright ? 95 : 30,
+          confidence: upright ? uprightConfidence : 30,
           pdf: output?.pdf ? [upright ? 1 : 0] : null,
           rotateRadians: 0,
         },
@@ -117,8 +118,28 @@ describe('recognize on sideways and upside-down pages', () => {
     expect(calls).toHaveBeenCalledTimes(1);
   });
 
-  it('does not try turning a page with few words (a photo, a sparse page)', async () => {
-    const { worker, recognize: calls } = fakeWorker(10);
+  // A title page, a divider, a caption: as few as one word (ADR 57).
+  it.each([10, 3, 1])('reads an upside-down page of %i word(s) turned too', async (words) => {
+    const { worker, recognize: calls } = fakeWorker(words);
+    const result = await recognize(worker, ppm(4, 2, [[3, 1]]), 150);
+    expect(result).toMatchObject({ rotation: 180, confidence: 95 });
+    // Under 3 words a page is also looked at for faint ink (ADR 57); these 4 x 2 pixels have none.
+    expect(calls).toHaveBeenCalledTimes(6);
+  });
+
+  it('keeps the first reading of a page of few words unless Tesseract trusts the turned one', async () => {
+    // A photo or a stamp read as a few junk words reads as junk in every turn, some a little less so.
+    const { worker, recognize: calls } = fakeWorker(10, 45);
+    const result = await recognize(worker, ppm(4, 2, [[3, 1]]), 150);
+    expect(result).toMatchObject({ rotation: 0, confidence: 30 });
+    expect(calls).toHaveBeenCalledTimes(6);
+    // A full page is still read in the turn Tesseract trusts more, as before (ADR 7).
+    const long = await recognize(fakeWorker(25, 45).worker, ppm(4, 2, [[3, 1]]), 150);
+    expect(long).toMatchObject({ rotation: 180, confidence: 45 });
+  });
+
+  it('does not try turning a page nothing was read on', async () => {
+    const { worker, recognize: calls } = fakeWorker(0);
     expect((await recognize(worker, ppm(4, 2, [[3, 1]]), 150)).rotation).toBe(0);
     expect(calls).toHaveBeenCalledTimes(1);
   });

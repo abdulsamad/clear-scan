@@ -25,6 +25,8 @@ export interface PagePoint {
   skew: number;
   /** Degrees clockwise the page was turned for reading (sideways or upside down text); 0 if not. */
   rotation: number;
+  /** A page without text that has writing-sized marks in rows: something on it wasn't read (ADR 57). */
+  unreadInk: boolean;
 }
 
 export interface Summary {
@@ -52,6 +54,8 @@ export interface Summary {
   lowPages: number[];
   /** 1-based numbers of pages that couldn't be read. */
   failedPages: number[];
+  /** 1-based numbers of pages no text was found on, though they are not blank (ADR 57). */
+  unreadPages: number[];
   series: PagePoint[];
 }
 
@@ -71,12 +75,14 @@ export function summarize(
 ): Summary {
   const series: PagePoint[] = result.pages.map((page, i) => {
     const hasText = Boolean(page.text.trim());
-    if (page.failed) return { page: i + 1, kind: 'failed', confidence: null, skew: 0, rotation: 0 };
-    if (!page.ocr) return { page: i + 1, kind: 'kept', confidence: null, skew: 0, rotation: 0 };
+    const unscored = { confidence: null, skew: 0, rotation: 0, unreadInk: false };
+    if (page.failed) return { page: i + 1, kind: 'failed', ...unscored };
+    if (!page.ocr) return { page: i + 1, kind: 'kept', ...unscored };
     if (!hasText || page.confidence === null)
-      return { page: i + 1, kind: 'blank', confidence: null, skew: 0, rotation: 0 };
+      return { page: i + 1, kind: 'blank', ...unscored, unreadInk: page.unreadInk };
     const kind = page.confidence < LOW_CONFIDENCE ? 'low' : 'read';
-    return { page: i + 1, kind, confidence: page.confidence, skew: page.skew, rotation: page.rotation };
+    const { confidence, skew, rotation } = page;
+    return { page: i + 1, kind, confidence, skew, rotation, unreadInk: false };
   });
   const scored = series.filter((p) => p.confidence !== null);
   const count = (kind: PageKind) => series.filter((p) => p.kind === kind).length;
@@ -108,6 +114,7 @@ export function summarize(
       : null,
     lowPages: series.filter((p) => p.kind === 'low').map((p) => p.page),
     failedPages: series.filter((p) => p.kind === 'failed').map((p) => p.page),
+    unreadPages: series.filter((p) => p.unreadInk).map((p) => p.page),
     series,
   };
 }
@@ -122,14 +129,17 @@ export interface CheckPlan {
 
 /**
  * The pages to compare after converting, or null when every page kept its real text (nothing new to
- * look at). Pages worth checking are the low-confidence ones and the ones that couldn't be read, each
- * once; with none of those, the whole file is open to look through.
+ * look at). Pages worth checking are the low-confidence ones, the ones that couldn't be read and the
+ * ones no text was found on though they aren't blank (ADR 57), each once; with none of those, the
+ * whole file is open to look through.
  */
 export function checkPlan(
-  summary: Pick<Summary, 'pages' | 'kept' | 'lowPages' | 'failedPages'>,
+  summary: Pick<Summary, 'pages' | 'kept' | 'lowPages' | 'failedPages' | 'unreadPages'>,
 ): CheckPlan | null {
   if (summary.kept >= summary.pages) return null;
-  const worth = [...new Set([...summary.lowPages, ...summary.failedPages])].sort((a, b) => a - b);
+  const worth = [...new Set([...summary.lowPages, ...summary.failedPages, ...summary.unreadPages])].sort(
+    (a, b) => a - b,
+  );
   if (worth.length) return { pages: worth, label: `Check ${plural(worth.length, 'page')}` };
   return { pages: Array.from({ length: summary.pages }, (_, i) => i + 1), label: 'Compare pages' };
 }
@@ -155,6 +165,8 @@ export interface Bar {
   counts: Record<PageKind, number>;
   /** How many of its pages were tilted and read straightened. */
   tilted: number;
+  /** How many of its blank pages are not blank to look at: something on them wasn't read (ADR 57). */
+  unread: number;
 }
 
 /** One bar per page, or neighbouring pages grouped evenly so there are at most `maxBars`. */
@@ -189,6 +201,7 @@ export function chartBars(series: readonly PagePoint[], maxBars = MAX_BARS): Bar
         failed: group.filter((p) => p.kind === 'failed').length,
       },
       tilted: group.filter((p) => p.skew !== 0).length,
+      unread: group.filter((p) => p.unreadInk).length,
     });
   }
   return bars;
@@ -226,10 +239,16 @@ function stat(label: string, value: string, sub: string | Node): HTMLElement {
 const percent = (value: number) => `${Math.round(value)}%`;
 
 function confidenceSub(summary: Summary): string {
-  if (summary.averageConfidence === null)
-    return summary.blank ? 'no text found on the pages read' : 'no page needed OCR';
-  if (!summary.lowPages.length) return 'average, no pages flagged';
-  return `average - ${plural(summary.lowPages.length, 'page')} worth checking`;
+  // Low on confidence, or nothing found on a page that isn't blank (ADR 57).
+  const worth = summary.lowPages.length + summary.unreadPages.length;
+  if (summary.averageConfidence === null) {
+    if (!summary.blank) return 'no page needed OCR';
+    return worth
+      ? `no text found - ${plural(worth, 'page')} worth checking`
+      : 'no text found on the pages read';
+  }
+  if (!worth) return 'average, no pages flagged';
+  return `average - ${plural(worth, 'page')} worth checking`;
 }
 
 function statTiles(summary: Summary): HTMLElement {
@@ -243,10 +262,13 @@ function statTiles(summary: Summary): HTMLElement {
     sizeSub.append(`same as the ${formatSize(summary.bytesBefore)} original`);
   }
 
+  // Pages without text that aren't blank to look at are not called blank (ADR 57).
+  const unread = summary.unreadPages.length;
   const breakdown = [
     summary.read && `${summary.read.toLocaleString()} read`,
     summary.kept && `${summary.kept.toLocaleString()} kept`,
-    summary.blank && `${summary.blank.toLocaleString()} blank`,
+    summary.blank - unread && `${(summary.blank - unread).toLocaleString()} blank`,
+    unread && `${unread.toLocaleString()} without text`,
     summary.failed && `${summary.failed.toLocaleString()} not read`,
   ].filter(Boolean);
   list.append(
@@ -287,6 +309,8 @@ function sizeMeters(summary: Summary): HTMLElement {
   return list;
 }
 
+/** How a blank page that isn't blank to look at is described: in the chart and in the comparison. */
+export const UNREAD_LABEL = "No text found, though the page isn't blank - worth checking";
 const KIND_LABEL: Record<PageKind, string> = {
   read: 'Read',
   low: `Below ${LOW_CONFIDENCE}% - worth checking`,
@@ -302,8 +326,9 @@ function describeBar(bar: Bar, series: readonly PagePoint[]): string {
     const page = `Page ${bar.from}`;
     if (bar.kind === 'failed') return `${page}: couldn't be read, kept as it was`;
     if (bar.kind === 'kept') return `${page}: already had real text, kept as is`;
+    const { skew = 0, rotation = 0, unreadInk = false } = series[bar.from - 1] ?? {};
+    if (unreadInk) return `${page}: ${UNREAD_LABEL.charAt(0).toLowerCase()}${UNREAD_LABEL.slice(1)}`;
     if (bar.confidence === null) return `${page}: no text found`;
-    const { skew = 0, rotation = 0 } = series[bar.from - 1] ?? {};
     const how = [rotation ? `read ${formatTurn(rotation)}` : '', skew ? formatTilt(skew) : ''].filter(
       Boolean,
     );
@@ -315,7 +340,7 @@ function describeBar(bar: Bar, series: readonly PagePoint[]): string {
     failed ? `${failed} couldn't be read` : '',
     bar.confidence === null ? '' : `average ${percent(bar.confidence)} confidence`,
     low ? `${low} below ${LOW_CONFIDENCE}%` : '',
-    blank ? `${blank} with no text` : '',
+    blank ? `${blank} with no text${bar.unread ? ` (${bar.unread} not blank)` : ''}` : '',
     kept ? `${kept} kept as is` : '',
     bar.tilted ? `${bar.tilted} tilted` : '',
   ].filter(Boolean);
@@ -434,6 +459,7 @@ function textTotals(summary: Summary): HTMLElement {
   if (summary.turned) add('Sideways or upside down, read turned', summary.turned.toLocaleString());
   if (summary.kept) add('Kept as is (real text)', summary.kept.toLocaleString());
   if (summary.blank) add('No text found', summary.blank.toLocaleString());
+  if (summary.unreadPages.length) add('Of those, not blank', summary.unreadPages.length.toLocaleString());
   if (summary.failed) add("Couldn't be read, kept as they were", summary.failed.toLocaleString());
   if (summary.restored) add('Restored from an earlier run', summary.restored.toLocaleString());
   return list;

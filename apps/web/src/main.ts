@@ -1136,10 +1136,13 @@ function finish(
   const pages = result.pages.length;
   const failed = result.failures.map(({ index }) => index + 1);
   const ocrPages = pages - result.keptPages - failed.length;
+  // Pages nothing was found on though they aren't blank are named in the line below, as worth checking
+  // (ADR 57): they are not counted as blank here.
+  const blank = result.emptyPages - result.pages.filter((p) => p.unreadInk).length;
   let note = `Done - ${plural(pages, 'page')} in ${formatDuration(elapsedMs)}`;
   if (ocrPages && result.emptyPages === ocrPages)
     note += '. No text was found on any page - check the PDF is a scan of text.';
-  else if (result.emptyPages) note += ` (${plural(result.emptyPages, 'blank page')})`;
+  else if (blank) note += ` (${plural(blank, 'blank page')})`;
   // Said on the card itself, not only in the summary: those pages have no new text (ADR 28).
   if (failed.length === 1) note += `. Couldn't read page ${failed[0]}, so it's kept as it was`;
   else if (failed.length) note += `. Couldn't read pages ${pageList(failed)}, so they're kept as they were`;
@@ -1195,16 +1198,24 @@ function showQuality(job: Job, summary: Summary, check: CheckView | null): void 
     parts.push(`average confidence ${Math.round(summary.averageConfidence)}%`);
   const text = parts.join(' - ');
   const detail: (string | Node)[] = [text && text.charAt(0).toUpperCase() + text.slice(1)];
-  // Pages low on confidence only exist beside an average, so the line before it is not empty. Each page
-  // number shown opens that page (ADR 44); the "and 4 more" of a long list is just text.
-  const low = summary.lowPages;
-  if (low.length) {
-    detail.push(` - worth checking: page${low.length === 1 ? '' : 's'} `);
-    for (const part of pageListParts(low)) {
+  // Pages worth checking, by why: low on confidence, or nothing found on a page that isn't blank (ADR
+  // 57). Each page number shown opens that page (ADR 44); the "and 4 more" of a long list is just text.
+  // Pages low on confidence only exist beside an average; the others can stand alone, when no page read.
+  const worth: [pages: number[], why: string][] = [
+    [summary.lowPages, 'low confidence'],
+    [summary.unreadPages, 'no text found, but not blank'],
+  ];
+  let said = false;
+  for (const [pages, why] of worth) {
+    if (!pages.length) continue;
+    detail.push(said ? '; ' : text ? ' - worth checking: ' : 'Worth checking: ');
+    detail.push(`page${pages.length === 1 ? '' : 's'} `);
+    for (const part of pageListParts(pages)) {
       if (typeof part === 'string') detail.push(part);
       else detail.push(check ? pageButton(check, part) : part.toLocaleString());
     }
-    detail.push(' (low confidence)');
+    detail.push(` (${why})`);
+    said = true;
   }
   showDetailParts(job, detail);
 }

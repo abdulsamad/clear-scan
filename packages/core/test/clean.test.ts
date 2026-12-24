@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanForReading, otsu } from '../src/clean';
+import { cleanForReading, marksOfWriting, otsu } from '../src/clean';
 import type { PixelImage } from '../src/skew';
 
 type Rect = [x: number, y: number, width: number, height: number];
@@ -162,5 +162,52 @@ describe('otsu', () => {
     const threshold = otsu(histogram);
     expect(threshold).toBeGreaterThan(30);
     expect(threshold).toBeLessThanOrEqual(200);
+  });
+});
+
+describe('marksOfWriting', () => {
+  /** A row of `count` letters, 6 x 12 pixels each, on a 400 x 60 page. */
+  const letters = (count: number, paper = 255, ink = 0) =>
+    page(
+      paper,
+      Array.from({ length: count }, (_, i): Rect => [10 + i * 12, 20, 6, 12]),
+      ink,
+      400,
+      60,
+    );
+
+  it('counts ink blobs the size of letters', async () => {
+    expect(await marksOfWriting(letters(24), 200)).toBe(24);
+    expect(await marksOfWriting(withChannels(letters(24), 1), 200)).toBe(24);
+  });
+
+  it('finds none on a blank page, whatever else is on it', async () => {
+    const blank = letters(0);
+    draw(blank, [0, 0, 400, 3], 0); // a scanner's dark edge, as wide as the page
+    draw(blank, [20, 30, 360, 1], 60); // a ruled line
+    draw(blank, [200, 10, 1, 1], 0); // specks
+    draw(blank, [300, 45, 2, 2], 0);
+    expect(await marksOfWriting(blank, 200)).toBe(0);
+    const edge = page(255, [[0, 0, 30, 400]], 0, 400, 400); // a dark band down the side, taller than writing
+    expect(await marksOfWriting(edge, 200)).toBe(0);
+  });
+
+  it('counts faint ink, but not what shows through from the other side', async () => {
+    expect(await marksOfWriting(letters(24, 255, 220), 200)).toBe(24);
+    expect(await marksOfWriting(letters(24, 255, 235), 200)).toBe(0);
+    // Against the paper's own grey, not white.
+    expect(await marksOfWriting(letters(24, 200, 170), 200)).toBe(24);
+    expect(await marksOfWriting(letters(24, 200, 186), 200)).toBe(0);
+  });
+
+  it('sizes a mark by the resolution', async () => {
+    // 12 pixels tall is 1.5 mm at 200 dpi and 0.5 mm at 600 dpi: a letter, then a speck.
+    expect(await marksOfWriting(letters(24), 600)).toBe(0);
+  });
+
+  it('finds none on a page that is not print (a halftone, noise)', async () => {
+    const image = page(255, [], 0, 400, 60);
+    for (let y = 0; y < 60; y++) for (let x = y % 2; x < 400; x += 2) draw(image, [x, y, 1, 1], 0);
+    expect(await marksOfWriting(image, 200)).toBe(0);
   });
 });

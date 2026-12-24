@@ -16,6 +16,7 @@ const page = (
   skew = 0,
   failed = false,
   rotation = 0,
+  unreadInk = false,
 ) => ({
   text,
   confidence,
@@ -23,6 +24,7 @@ const page = (
   skew,
   rotation: rotation as 0 | 90 | 180 | 270,
   failed,
+  unreadInk,
 });
 
 const result = {
@@ -50,6 +52,24 @@ describe('summarize', () => {
     expect(summary.series.map((p) => p.kind)).toEqual(['read', 'low', 'blank', 'kept', 'failed']);
     expect(summary.lowPages).toEqual([2]);
     expect(summary.failedPages).toEqual([5]);
+    expect(summary.unreadPages).toEqual([]);
+  });
+
+  it('lists blank pages that are not blank to look at, still counted as blank (ADR 57)', () => {
+    const unread = summarize(
+      {
+        pdf: new Uint8Array(1),
+        restoredPages: 0,
+        pages: [page('Read', 90), page('', 0, true, 0, false, 0, true), page('', 0)],
+      },
+      { inputBytes: 1, elapsedMs: 1, workMs: 1, languages: [] },
+    );
+    expect(unread).toMatchObject({ read: 1, blank: 2, unreadPages: [2] });
+    expect(unread.series.map((p) => [p.kind, p.unreadInk])).toEqual([
+      ['read', false],
+      ['blank', true],
+      ['blank', false],
+    ]);
   });
 
   it("counts pages read from a straightened or turned copy, keeping each page's tilt and turn", () => {
@@ -94,6 +114,7 @@ describe('chartBars', () => {
     confidence: i === 10 ? 40 : 90,
     skew: i === 11 ? 1.5 : 0,
     rotation: 0,
+    unreadInk: false,
   }));
 
   it('draws one bar per page when they fit', () => {
@@ -115,9 +136,9 @@ describe('chartBars', () => {
   it('shows a group with a page that could not be read as failed, above a low page', () => {
     const bars = chartBars(
       [
-        { page: 1, kind: 'low', confidence: 40, skew: 0, rotation: 0 },
-        { page: 2, kind: 'failed', confidence: null, skew: 0, rotation: 0 },
-        { page: 3, kind: 'read', confidence: 90, skew: 0, rotation: 0 },
+        { page: 1, kind: 'low', confidence: 40, skew: 0, rotation: 0, unreadInk: false },
+        { page: 2, kind: 'failed', confidence: null, skew: 0, rotation: 0, unreadInk: false },
+        { page: 3, kind: 'read', confidence: 90, skew: 0, rotation: 0, unreadInk: false },
       ],
       1,
     );
@@ -128,13 +149,26 @@ describe('chartBars', () => {
 
   it('marks kept and blank groups without a confidence', () => {
     const bars = chartBars([
-      { page: 1, kind: 'kept', confidence: null, skew: 0, rotation: 0 },
-      { page: 2, kind: 'blank', confidence: null, skew: 0, rotation: 0 },
+      { page: 1, kind: 'kept', confidence: null, skew: 0, rotation: 0, unreadInk: false },
+      { page: 2, kind: 'blank', confidence: null, skew: 0, rotation: 0, unreadInk: false },
     ]);
     expect(bars.map((b) => [b.kind, b.confidence])).toEqual([
       ['kept', null],
       ['blank', null],
     ]);
+  });
+
+  it('counts the blank pages of a group that are not blank to look at', () => {
+    const blank = { kind: 'blank' as const, confidence: null, skew: 0, rotation: 0 };
+    const bars = chartBars(
+      [
+        { page: 1, ...blank, unreadInk: true },
+        { page: 2, ...blank, unreadInk: false },
+      ],
+      1,
+    );
+    expect(bars[0]).toMatchObject({ kind: 'blank', unread: 1 });
+    expect(bars[0]?.counts.blank).toBe(2);
   });
 });
 
@@ -189,7 +223,7 @@ describe('pageListParts', () => {
 });
 
 describe('checkPlan', () => {
-  /** One letter per page: r read, l low, f failed, b blank, k kept. */
+  /** One letter per page: r read, l low, f failed, b blank, u blank with unread ink, k kept. */
   const plan = (kinds: string) => {
     const series = [...kinds].map((kind, i) => ({ page: i + 1, kind }));
     const pagesOf = (kind: string) => series.filter((p) => p.kind === kind).map((p) => p.page);
@@ -198,6 +232,7 @@ describe('checkPlan', () => {
       kept: pagesOf('k').length,
       lowPages: pagesOf('l'),
       failedPages: pagesOf('f'),
+      unreadPages: pagesOf('u'),
     });
   };
 
@@ -215,8 +250,13 @@ describe('checkPlan', () => {
   });
 
   it('lists a page once even if it is in both lists', () => {
-    const both = checkPlan({ pages: 3, kept: 0, lowPages: [2, 3], failedPages: [3] });
+    const both = checkPlan({ pages: 3, kept: 0, lowPages: [2, 3], failedPages: [3], unreadPages: [] });
     expect(both?.pages).toEqual([2, 3]);
+  });
+
+  it('includes pages no text was found on though they are not blank, but not blank pages (ADR 57)', () => {
+    expect(plan('rburl')).toEqual({ pages: [3, 5], label: 'Check 2 pages' });
+    expect(plan('ub')).toEqual({ pages: [1], label: 'Check 1 page' });
   });
 
   it('offers the whole file when no page is worth checking, from page 1', () => {

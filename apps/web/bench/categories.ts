@@ -31,6 +31,15 @@ export interface Category {
   photo?: true;
   /** Black and white only, as a scanner's 1-bit mode saves it (after noise: specks stay black). */
   bitonal?: true;
+  /** Grey of the print, 0 (black) to 255; 20 when not given. A light grey is faint print (ADR 57). */
+  ink?: number;
+  /** Only the first N words of the page's text are set: a title page, a divider, a short note. */
+  words?: number;
+  /**
+   * Scanned sideways or upside down: the image is turned 90, 180 and 270 degrees counter-clockwise in
+   * turn, with no /Rotate to put it right (ADR 7, 57).
+   */
+  turned?: true;
 }
 
 export const CORPUS_VERSION = 1;
@@ -173,5 +182,24 @@ export const CATEGORIES: Category[] = [
     encoding: 'png',
     pages: 20,
     bitonal: true,
+  },
+  // Added in corpus v1.4 (additive, as v1.1; ADR 57).
+  {
+    ...base,
+    id: 'faint',
+    description: 'Faint print: light grey ink on white, 200 dpi scan',
+    dpi: 200,
+    pages: 12,
+    ink: 200,
+  },
+  {
+    ...base,
+    id: 'turned-short',
+    description: 'Short pages (12 words) scanned sideways or upside down, no /Rotate',
+    dpi: 200,
+    fontPt: 16,
+    pages: 12,
+    words: 12,
+    turned: true,
   },
 ];

@@ -9,7 +9,7 @@ import { closeAnimated } from './dialog';
 import { logError } from './errors';
 import { type Folded, findMatches, fold, type Needle, needle, sameNeedle } from './find';
 import { formatTilt, formatTurn } from './format';
-import type { PagePoint } from './summary';
+import { type PagePoint, UNREAD_LABEL } from './summary';
 import { type FindState, findAnnouncement, findStatusText, matchCountText } from './wording';
 
 /** One stop of the comparison: a page of the original, and the page of the result that shows it. */
@@ -153,7 +153,7 @@ function rangeOf({ nodes, starts }: LayerText, start: number, end: number): Rang
 export function scoreText(point: PagePoint): string {
   if (point.kind === 'failed') return "Couldn't be read, kept as it was";
   if (point.kind === 'kept') return 'Already had real text, kept as is';
-  if (point.kind === 'blank') return 'No text found';
+  if (point.kind === 'blank') return point.unreadInk ? UNREAD_LABEL : 'No text found';
   const tilt =
     (point.rotation ? `, read ${formatTurn(point.rotation)}` : '') +
     (point.skew ? `, ${formatTilt(point.skew)}` : '');

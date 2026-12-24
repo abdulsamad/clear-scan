@@ -37,6 +37,8 @@ export interface FixturePage {
   direction?: 'ltr' | 'rtl';
   /** Only the scan: no old invisible text layer, so the page has no text at all. */
   imageOnly?: boolean;
+  /** CSS colour of the text (black otherwise): a light grey is faint print (ADR 57). */
+  ink?: string;
 }
 
 /** Wrong text the old, bad OCR layer contains. It must be gone from the output. */
@@ -46,7 +48,7 @@ export const OLD_FORM_TEXT = 'Qzx0ldGarbageFormLayer';
 const PAGE = { width: 612, height: 792 };
 
 /**
- * Rasterise lines of text in the browser and return PNG bytes (200 dpi, black on white). Line i's
+ * Rasterise lines of text in the browser and return PNG bytes (200 dpi, `ink` on white). Line i's
  * baseline starts at (72, 100 + 32 i) points from the top-left, before any `skew` turns it.
  */
 async function renderTextImage(
@@ -55,9 +57,10 @@ async function renderTextImage(
   skew = 0,
   font = 'Georgia, "Times New Roman", serif',
   direction: 'ltr' | 'rtl' = 'ltr',
+  ink = '#000',
 ): Promise<Uint8Array> {
   const base64 = await page.evaluate(
-    async ([textLines, skewDeg, family, dir]) => {
+    async ([textLines, skewDeg, family, dir, colour]) => {
       const scale = 200 / 72;
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(612 * scale);
@@ -70,7 +73,7 @@ async function renderTextImage(
       ctx.translate(canvas.width / 2, canvas.height / 2);
       ctx.rotate((-skewDeg * Math.PI) / 180);
       ctx.translate(-canvas.width / 2, -canvas.height / 2);
-      ctx.fillStyle = '#000';
+      ctx.fillStyle = colour;
       ctx.font = `${Math.round(16 * scale)}px ${family}`;
       await document.fonts.load(ctx.font, textLines.join(''));
       ctx.direction = dir;
@@ -85,7 +88,7 @@ async function renderTextImage(
       for (const b of bytes) binary += String.fromCharCode(b);
       return btoa(binary);
     },
-    [lines, skew, font, direction] as const,
+    [lines, skew, font, direction, ink] as const,
   );
   return Uint8Array.from(Buffer.from(base64, 'base64'));
 }
@@ -122,11 +125,11 @@ export async function makeScannedPdf(browserPage: Page, pages: FixturePage[]): P
     const page = doc.addPage(quarter ? [PAGE.height, PAGE.width] : [PAGE.width, PAGE.height]);
     page.setRotation(degrees(spec.rotate ?? 0));
     // Pages with the same text share one rendered image (keeps big fixtures quick to build).
-    const key = `${spec.skew ?? 0}\n${spec.font}\n${spec.direction}\n${spec.lines.join('\n')}`;
+    const key = `${spec.skew ?? 0}\n${spec.font}\n${spec.direction}\n${spec.ink}\n${spec.lines.join('\n')}`;
     let image = images.get(key);
     if (!image) {
       image = await doc.embedPng(
-        await renderTextImage(browserPage, spec.lines, spec.skew, spec.font, spec.direction),
+        await renderTextImage(browserPage, spec.lines, spec.skew, spec.font, spec.direction, spec.ink),
       );
       images.set(key, image);
     }
