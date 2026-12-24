@@ -60,7 +60,7 @@ pnpm e2e --project=chromium e2e/ocr.spec.ts
   changing app or core code or the tests check stale output. Locally, an already-running preview is
   reused.
 - E2E runs real OCR jobs. It is slow and capped at 2 workers on purpose (each job uses every core).
-  CI runs Chromium on PRs; Firefox and WebKit weekly. Run WebKit yourself for anything touching memory,
+  CI runs Chromium on PRs; Firefox and WebKit only when started by hand. Run WebKit yourself for anything touching memory,
   rendering, storage or cancellation - it is the strictest engine.
 - The benchmark runs against the dev server (port 5175) in one pinned Chromium.
 

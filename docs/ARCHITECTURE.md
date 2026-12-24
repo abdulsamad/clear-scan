@@ -29,7 +29,7 @@ flowchart LR
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | PDFs never leave the device                            | Nothing processes files off the device; the CSP (`apps/web/public/_headers`) allows `connect-src` only to the site and one pinned jsDelivr folder of models. An e2e test asserts other hosts are blocked. The only thing sent is a coarse, anonymous usage event (ADR 13), which tests check carries no file name. |
 | Page images are never modified                         | Only invisible-text operators are removed and a new text layer is overlaid. E2E and parity checks compare rendered pages.                                                                                                                                                                                          |
-| Accuracy cannot silently regress                       | Every PR runs the benchmark quick set against a committed baseline ([BENCHMARK.md](../BENCHMARK.md)).                                                                                                                                                                                                              |
+| Accuracy cannot silently regress                       | PRs that touch OCR run the benchmark quick set against a committed baseline ([BENCHMARK.md](../BENCHMARK.md)).                                                                                                                                                                                                     |
 | Third-party code and models are what we think they are | npm packages at exact versions with a lockfile; models checked against committed SHA-256s (ADR 11).                                                                                                                                                                                                                |
 
 ## 2. Repository map
@@ -279,7 +279,8 @@ read without layout (`PageViews.readText`), in the background from the first que
 
 The benchmark runs in one pinned Chromium with the SIMD (not relaxed-SIMD) Tesseract core, because OCR
 output depends slightly on the browser's image rasteriser (ADR 3). CI: `.github/workflows/ci.yml` (format,
-typecheck, unit, build, e2e in Chromium, benchmark quick set; e2e in all three browsers weekly) and `nightly.yml` (full benchmark + native reference).
+typecheck, unit, build, e2e in Chromium, benchmark quick set on pull requests that touch OCR; e2e in all three browsers when started by hand) and
+`full-benchmark.yml` (full benchmark + native reference, by hand).
 
 ## 6. Performance envelope (measured)
 

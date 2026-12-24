@@ -27,7 +27,7 @@ pnpm e2e            # end-to-end tests in Chromium, Firefox and WebKit, against 
 ```
 
 CI runs all of these on every pull request, with end-to-end tests in Chromium only; Firefox and WebKit
-run in a weekly CI run.
+run when a maintainer starts the CI workflow by hand.
 
 ## How the code is organised
 

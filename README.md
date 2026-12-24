@@ -115,8 +115,8 @@ error rate, lower is better:
 
 The text you copy out of the output PDF scores the same as the OCR itself, and pages stay
 pixel-identical to the input: specks are cleaned only from the copy the OCR reads. Full results, method
-and how to reproduce: [BENCHMARK.md](BENCHMARK.md). Every pull request is checked against this
-benchmark.
+and how to reproduce: [BENCHMARK.md](BENCHMARK.md). Every pull request that touches OCR is
+checked against this benchmark.
 
 The model is `tessdata_fast` English. The larger `tessdata_best` (int) model read the letter `O` as `0`
 inside IDs much more often on real scans, so it isn't used.
