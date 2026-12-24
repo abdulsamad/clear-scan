@@ -52,6 +52,46 @@ function captureEvents(page: Page): string[] {
 const drop = (page: Page, name: string, pdf: Uint8Array) =>
   page.setInputFiles('#file', { name, mimeType: 'application/pdf', buffer: Buffer.from(pdf) });
 
+/**
+ * Each start and end of a card's glow (its `fresh` class, ADR 41) from now on, in order, by the card's
+ * file name. A start says whether the card was on screen then: above the lowest quarter of the window.
+ * Noted in the page as it happens, because the glow lasts 1.6 s and a check made after others can come
+ * too late: `toBeInViewport` waits for the browser to draw a frame, and WebKit on CI took 2 s over one.
+ */
+async function recordGlows(page: Page): Promise<(name: string) => Promise<string[]>> {
+  type Glows = { name: string; what: string }[];
+  await page.evaluate(() => {
+    const glows: Glows = [];
+    (window as unknown as { glows: Glows }).glows = glows;
+    const glowing = new WeakSet<Element>();
+    new MutationObserver((changes) => {
+      for (const { target } of changes) {
+        if (!(target instanceof HTMLElement) || !target.matches('.job')) continue;
+        const fresh = target.classList.contains('fresh');
+        if (fresh === glowing.has(target)) continue; // another of its classes changed
+        const name = target.querySelector('.job-name')?.textContent ?? '';
+        if (fresh) {
+          glowing.add(target);
+          const { top, bottom } = target.getBoundingClientRect();
+          const onScreen = bottom > 0 && top < innerHeight * 0.75;
+          glows.push({ name, what: onScreen ? 'started on screen' : 'started off screen' });
+        } else {
+          glowing.delete(target);
+          glows.push({ name, what: 'ended' });
+        }
+      }
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  });
+  return (name) =>
+    page.evaluate(
+      (file) =>
+        (window as unknown as { glows: Glows }).glows.flatMap((glow) =>
+          glow.name === file ? [glow.what] : [],
+        ),
+      name,
+    );
+}
+
 test('tries a few pages before converting, then summarises the whole file', async ({ page }) => {
   const events = captureEvents(page);
   await page.goto('/');
@@ -417,6 +457,7 @@ test('added files are brought into view beside "Convert all", glow once and are 
   // Back at the drop zone, two more: they join the end of the list, under the finished card.
   await page.evaluate(() => window.scrollTo(0, 0));
   const pdf = Buffer.from(await makeScannedPdf(page, [PAGES[2] as FixturePage]));
+  const glows = await recordGlows(page);
   await page.setInputFiles('#file', [
     { name: 'second.pdf', mimeType: 'application/pdf', buffer: pdf },
     { name: 'third.pdf', mimeType: 'application/pdf', buffer: pdf },
@@ -426,8 +467,9 @@ test('added files are brought into view beside "Convert all", glow once and are 
   await expect(card('second.pdf')).toBeInViewport();
   // "Convert all" sits with the files it converts, not above the finished one.
   await expect(page.locator('#batch + .job')).toHaveText(/second\.pdf/);
-  await expect(card('second.pdf')).toHaveClass(/\bfresh\b/);
-  await expect(card('second.pdf')).not.toHaveClass(/\bfresh\b/, { timeout: 5_000 }); // only once
+  // It glows once: the glow starts with the card on screen, then ends. (Within 10 s, as the two checks
+  // of its class this replaces had between them.)
+  await expect.poll(() => glows('second.pdf'), { timeout: 10_000 }).toEqual(['started on screen', 'ended']);
   await expect(note).toHaveText('Added 2 files.');
 });
 
