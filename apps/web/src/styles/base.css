@@ -126,13 +126,72 @@ h1 span {
   text-wrap: pretty;
 }
 
+/* Wide screens: the top bar spans the page, and the tool's page sets its headline beside the drop zone,
+   with the facts, the files and the questions in the full width below. The guides keep one column, as
+   wide as is comfortable to read. Narrower windows stack everything, in the same order. */
+@media (min-width: 1024px) {
+  .topbar,
+  main.tool {
+    max-width: 1192px;
+    padding-inline: 32px;
+  }
+  main.tool {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    column-gap: 56px;
+    align-content: start;
+    padding-block: 64px 48px;
+  }
+  main.tool > * {
+    grid-column: 1 / -1;
+  }
+  main.tool > .intro {
+    grid-column: 1;
+    align-self: center;
+  }
+  main.tool > .panel {
+    grid-column: 2;
+  }
+  .tool h1 {
+    font-size: clamp(44px, 4.4vw, 52px);
+  }
+  .tool .lede {
+    margin-bottom: 0;
+    font-size: 18px;
+  }
+}
+
 /* A theme change lands at once (theme.ts turns transitions off for one frame), rather than each
-   control fading its colours on its own schedule. */
+   control fading its colours on its own schedule: the page fades as one picture instead (below). Only
+   the theme button's icon keeps its transitions, as it turns from sun to moon. */
 .theme-switching,
-.theme-switching *,
+.theme-switching :not(.theme-icon, .theme-icon *),
 .theme-switching *::before,
 .theme-switching *::after {
   transition: none !important;
+}
+
+/* The page's crossfade between themes (theme.ts, ADR 58): a view transition of the document. */
+:root.theme-fading {
+  /* A press during the fade goes to the page under the pictures (and see initThemeToggle). */
+  &::view-transition {
+    pointer-events: none;
+  }
+  /* The icon is drawn live, on its own, so it isn't seen twice while the page fades. The icon and not
+     its button: Firefox gives a press on an element drawn this way to its parent. */
+  .theme-icon {
+    view-transition-name: theme-icon;
+  }
+  &::view-transition-old(theme-icon) {
+    display: none;
+  }
+  &::view-transition-new(theme-icon) {
+    animation: none;
+  }
+  /* The cards fade with the page, not part by part (their names are for their own transitions). */
+  :is(.job, .job-icon, .job-body > *) {
+    view-transition-name: none !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

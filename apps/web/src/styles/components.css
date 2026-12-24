@@ -46,58 +46,43 @@
   align-items: center;
   gap: 8px;
 }
-/* The theme picker (ADR 56): a glass button showing the theme's icon and name, with the native select
-   laid over it, transparent, so a click or tap opens the platform's own list and the keyboard works as
-   in any select. */
-/* .btn comes later in this file, so these carry its class too. */
-.btn.theme-picker {
-  position: relative;
-  gap: 6px;
-  padding-inline: 12px 10px;
+/* The theme button (ADR 58). One drawing, set by --dark: in the light theme a small disc with rays; in
+   the dark one the disc grows, the rays turn and draw in, and a bite slides over it to leave a moon.
+   Transitions, so a second press turns it around from where it is. */
+/* .btn comes later in this file, so this carries its class too. */
+.btn.theme-toggle {
+  justify-content: center;
+  width: 36px;
+  padding: 0;
 }
-.theme-picker select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  opacity: 0;
-  border: 0;
-  /* 16px, so iOS doesn't zoom the page when the select takes focus. */
-  font-size: 16px;
-  cursor: pointer;
-  appearance: none;
-}
-.theme-picker:has(select:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.theme-picker .theme-icon {
-  display: none;
+.theme-icon {
   flex: none;
+  overflow: visible;
 }
-.theme-picker .theme-chevron {
-  flex: none;
-  color: var(--ink-3);
+.theme-icon :is(.theme-disc, .theme-rays) {
+  transform-origin: 12px 12px;
 }
-/* Every name in one grid cell, only the current one visible: the button is as wide as the longest,
-   so it doesn't change width, or move the GitHub button, as the theme changes. */
-.theme-names {
-  display: grid;
+.theme-disc {
+  transform: scale(calc(0.5 + 0.5 * var(--dark)));
 }
-.theme-names > span {
-  grid-area: 1 / 1;
-  visibility: hidden;
+.theme-bite {
+  transform: translate(calc(12px * (1 - var(--dark))), calc(-12px * (1 - var(--dark))));
 }
-.theme-picker[data-current='auto'] :is(.theme-icon.auto, [data-name='auto']),
-.theme-picker[data-current='light'] :is(.theme-icon.light, [data-name='light']),
-.theme-picker[data-current='dark'] :is(.theme-icon.dark, [data-name='dark']) {
-  display: block;
-  visibility: visible;
+.theme-rays {
+  opacity: calc(1 - var(--dark));
+  transform: rotate(calc(60deg * var(--dark))) scale(calc(1 - 0.5 * var(--dark)));
+}
+@media (prefers-reduced-motion: no-preference) {
+  .theme-icon :is(.theme-disc, .theme-bite, .theme-rays) {
+    transition:
+      transform var(--dur-enter) var(--ease-out),
+      opacity var(--dur-base) var(--ease-out);
+  }
 }
 /* A finger-sized target on touch screens; the other buttons keep their size. */
 @media (pointer: coarse) {
-  .btn.theme-picker {
+  .btn.theme-toggle {
+    width: 44px;
     height: 44px;
   }
 }
@@ -327,6 +312,25 @@
   flex: none;
   color: var(--accent);
 }
+/* Wide screens (base.css): under the headline and the drop zone, and the zone fills its column. */
+@media (min-width: 1024px) {
+  .tool .panel {
+    display: flex;
+    flex-direction: column;
+  }
+  .tool .drop {
+    flex: 1;
+    align-content: center;
+    padding-block: 56px;
+  }
+  .tool .facts {
+    gap: 16px;
+    margin-top: 40px;
+  }
+  .tool .fact {
+    padding: 16px 18px;
+  }
+}
 @media (max-width: 560px) {
   .facts {
     grid-template-columns: 1fr;
@@ -486,6 +490,27 @@
 @media (hover: hover) and (pointer: fine) {
   .faq summary:hover::after {
     background: var(--accent);
+  }
+}
+
+/* Wide screens (base.css): the heading stays beside the questions, which keep a readable width. */
+@media (min-width: 1024px) {
+  .tool .faq {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr);
+    column-gap: 56px;
+    margin-top: 80px;
+  }
+  .tool .faq h2 {
+    grid-row: 1 / span 50; /* beside every question; rows past the last one are empty */
+    align-self: start;
+    position: sticky;
+    top: 32px;
+    font-size: 28px;
+    line-height: 1.15;
+  }
+  .tool .faq details {
+    grid-column: 2;
   }
 }
 
@@ -1194,6 +1219,7 @@ footer {
 .range-field {
   display: grid;
   gap: 6px;
+  max-width: 560px; /* a few numbers: not the full width of a card on a wide screen */
 }
 .range-label {
   font-size: 13px;
@@ -1223,6 +1249,7 @@ footer {
 .unlock {
   display: grid;
   gap: 6px;
+  max-width: 560px;
   margin-top: 10px;
 }
 .unlock-label {

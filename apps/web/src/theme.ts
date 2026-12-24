@@ -1,4 +1,4 @@
-// The colour theme (ADR 56): follow the system's light or dark, or pick one.
+// The colour theme (ADR 56, 58): the system's light or dark, or the other one for a visitor who picks it.
 // The choice is kept in this browser only, like the other settings, and never sent anywhere.
 // public/theme-boot.js applies a stored choice before the first paint; keep its key and names in step.
 
@@ -8,9 +8,20 @@ export type Theme = (typeof THEMES)[number];
 /** Brand-neutral storage key (invariant 6). */
 export const THEME_KEY = 'ui-theme';
 
-/** A stored or picked value as a theme: anything unknown, or nothing, is `auto`. */
+/** A stored value as a theme: anything unknown, or nothing, is `auto`. */
 export function parseTheme(value: string | null | undefined): Theme {
   return (THEMES as readonly string[]).includes(value ?? '') ? (value as Theme) : 'auto';
+}
+
+/**
+ * The theme after a press of the button: the opposite of what is on screen. Where that is what the
+ * system asks for anyway it is `auto`, so a visitor who switches and switches back follows the system
+ * again instead of being pinned to one theme (ADR 58).
+ */
+export function toggledTheme(theme: Theme, systemDark: boolean): Theme {
+  const dark = theme === 'auto' ? systemDark : theme === 'dark';
+  if (dark !== systemDark) return 'auto';
+  return dark ? 'light' : 'dark';
 }
 
 /**
@@ -68,22 +79,55 @@ function withoutTransitions(change: () => void): void {
   requestAnimationFrame(() => root.classList.remove('theme-switching'));
 }
 
-/** Applies the stored theme and wires the top bar's picker, which is hidden until this runs. */
-export function initThemePicker(select: HTMLSelectElement): void {
-  const picker = select.closest<HTMLElement>('.theme-picker');
-  const show = (theme: Theme): void => {
-    select.value = theme;
-    if (picker) picker.dataset.current = theme;
-  };
-  const theme = storedTheme();
-  applyTheme(theme);
-  show(theme);
-  if (picker) picker.hidden = false;
+/** The fade under way, if any: a second press replaces it, and only the last one clears up. */
+let fade: ViewTransition | null = null;
 
-  select.addEventListener('change', () => {
-    const picked = parseTheme(select.value);
-    storeTheme(picked);
-    withoutTransitions(() => applyTheme(picked));
-    show(picked);
+/**
+ * Runs `change` with the page crossfading from the old theme to the new as one picture. At once where
+ * view transitions are missing or the visitor asked for less motion.
+ */
+function fadeTo(change: () => void): void {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced || !('startViewTransition' in document)) return change();
+  const root = document.documentElement;
+  root.classList.add('theme-fading'); // what fades, and what doesn't (base.css)
+  const transition = document.startViewTransition(change);
+  fade = transition;
+  transition.ready.catch(() => {}); // skipped (a second press, a hidden tab): the theme still changes
+  void transition.finished.finally(() => {
+    if (fade !== transition) return;
+    fade = null;
+    root.classList.remove('theme-fading');
+  });
+}
+
+/** Applies the stored theme and wires the top bar's button, which is hidden until this runs. */
+export function initThemeToggle(button: HTMLButtonElement): void {
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  let theme = storedTheme();
+  /** Names the button for what a press does. Its icon needs nothing: it follows the theme's tokens. */
+  const label = (): void => {
+    const dark = theme === 'auto' ? system.matches : theme === 'dark';
+    button.ariaLabel = button.title = `Switch to ${dark ? 'light' : 'dark'} theme`;
+  };
+  applyTheme(theme);
+  label();
+  button.hidden = false;
+
+  system.addEventListener('change', label);
+  // While the page fades, Chromium and WebKit give a press on it to the root element. One where the button
+  // is counts as pressing it, so a quick second press turns the theme around instead of being lost. Told
+  // by the root as its target, not by a fade under way: a press can begin in one and end after it.
+  document.addEventListener('click', ({ target, clientX: x, clientY: y }) => {
+    if (target !== document.documentElement) return;
+    const { left, right, top, bottom } = button.getBoundingClientRect();
+    if (x >= left && x <= right && y >= top && y <= bottom) button.click();
+  });
+  button.addEventListener('click', () => {
+    const next = toggledTheme(theme, system.matches);
+    theme = next;
+    storeTheme(next);
+    label();
+    fadeTo(() => withoutTransitions(() => applyTheme(next)));
   });
 }
