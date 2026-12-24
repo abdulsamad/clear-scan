@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import bootScript from '../public/theme-boot.js?raw';
-import { parseTheme, THEME_KEY, THEMES } from '../src/theme';
+import { parseTheme, THEME_KEY, THEMES, toggledTheme } from '../src/theme';
 
 describe('parseTheme', () => {
   it('takes each known theme', () => {
@@ -13,6 +13,21 @@ describe('parseTheme', () => {
     expect(parseTheme('crt')).toBe('auto'); // tried and dropped (ADR 56)
     expect(parseTheme('Dark')).toBe('auto');
     expect(parseTheme('toString')).toBe('auto');
+  });
+});
+
+describe('toggledTheme', () => {
+  it('picks the opposite of what the system shows', () => {
+    expect(toggledTheme('auto', false)).toBe('dark');
+    expect(toggledTheme('auto', true)).toBe('light');
+  });
+  it('goes back to following the system when that is what the visitor would see', () => {
+    expect(toggledTheme('dark', false)).toBe('auto');
+    expect(toggledTheme('light', true)).toBe('auto');
+  });
+  it('switches away from a theme the system has since come to match', () => {
+    expect(toggledTheme('dark', true)).toBe('light');
+    expect(toggledTheme('light', false)).toBe('dark');
   });
 });
 
@@ -31,7 +46,7 @@ function boot(stored: string | null | Error): string | undefined {
 }
 
 describe('theme-boot.js', () => {
-  it('applies every stored theme the picker can store, before the app runs', () => {
+  it('applies every theme that can be stored, before the app runs', () => {
     for (const theme of THEMES) expect(boot(theme)).toBe(theme === 'auto' ? undefined : theme);
   });
   it('leaves the system theme for nothing stored or anything unknown', () => {

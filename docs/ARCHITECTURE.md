@@ -68,7 +68,7 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   src/save.ts           download all as a ZIP, save all to a folder: names, limits, streaming (ADR 45)
   src/languages.ts      language picker
   src/usage.ts          anonymous usage counter: the one event, skipped under GPC (ADR 13)
-  src/theme.ts          the top bar's theme picker: Auto, Light, Dark, kept per browser (ADR 56)
+  src/theme.ts          the top bar's sun and moon button: the system's theme or the other one, kept per browser (ADR 56, 58)
   public/theme-boot.js  applies the stored theme before the first paint (ADR 56)
   src/styles/           tokens.css (design tokens), base.css, components.css
   vite/libs.ts          copies workers/wasm/models into versioned /lib/ folders
@@ -434,3 +434,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set on pull requests th
 | [55](adr/0055-faq-answers-grow.md)          | Questions' answers grow and shrink: the one size that animates         |
 | [56](adr/0056-theme-toggle.md)              | A theme picker (Auto, Light, Dark), kept per browser                   |
 | [57](adr/0057-faint-ink-short-turns.md)     | Faint ink read again; short pages tried turned; unread pages flagged   |
+| [58](adr/0058-theme-button.md)              | A sun and moon button instead of the picker; the page crossfades       |

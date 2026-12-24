@@ -1,6 +1,7 @@
 # 56. A light and dark theme picker
 
-Date: 2026-12-12 - Status: accepted
+Date: 2026-12-12 - Status: accepted; the picker itself and the instant switch are replaced by ADR 58.
+How the theme is stored, applied before the first paint and mapped to tokens still holds.
 
 ## Context
 
