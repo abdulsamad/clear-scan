@@ -23,6 +23,8 @@ animates.
 - **The page crossfades** as one picture, with a view transition of the document (`theme-fading`), instead
   of flipping between dark and light at once. The controls' own transitions are still off while it changes
   (ADR 56), and the icon is captured apart so its movement is seen live.
+- **A held key counts once.** Holding Enter repeats a button's press, which would flash the whole page
+  between light and dark many times a second (WCAG 2.3.1 allows three).
 - **Reduced motion, or no view transitions:** the theme changes at once, as before.
 
 ## Considered
@@ -38,6 +40,7 @@ animates.
 - During the fade, browsers disagree on which element gets a press: Firefox gives it to the button only if
   the button itself isn't captured apart, Chromium and WebKit give it to the root element. So the icon is
   captured, not the button, and `initThemeToggle` also takes a press that landed on the root element where the button is.
+  The hover goes the same way, so `theme-hovered` keeps the button's look and the pointer's cursor.
   `e2e/theme.spec.ts` checks quick presses; run it in all three engines after changing this.
 - The cards' `view-transition-name`s are off during the fade, so a card fades with the page.
 - `--dark` must be set in both dark blocks of `tokens.css`, like every dark value (ADR 56).

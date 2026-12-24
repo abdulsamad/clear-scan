@@ -98,6 +98,8 @@ function fadeTo(change: () => void): void {
     if (fade !== transition) return;
     fade = null;
     root.classList.remove('theme-fading');
+    // Browsers find the hovered element again a moment after the fade, or when the pointer next moves.
+    addEventListener('pointermove', () => root.classList.remove('theme-hovered'), { once: true });
   });
 }
 
@@ -123,7 +125,13 @@ export function initThemeToggle(button: HTMLButtonElement): void {
     const { left, right, top, bottom } = button.getBoundingClientRect();
     if (x >= left && x <= right && y >= top && y <= bottom) button.click();
   });
+  // A held Enter presses a button over and over: the page would flash between light and dark.
+  button.addEventListener('keydown', (event) => {
+    if (event.repeat) event.preventDefault();
+  });
   button.addEventListener('click', () => {
+    // The root takes the hover too while the page fades: keep the button looking hovered (components.css).
+    if (button.matches(':hover')) document.documentElement.classList.add('theme-hovered');
     const next = toggledTheme(theme, system.matches);
     theme = next;
     storeTheme(next);

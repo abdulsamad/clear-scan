@@ -42,5 +42,22 @@ test('pressing the theme button again during the fade is not lost', async ({ pag
     await page.waitForTimeout(60);
   }
   await expect.poll(() => page.evaluate(theme)).toBe('dark');
-  await expect(page.locator('html')).not.toHaveClass(/theme-/); // the fade cleared up after itself
+  await expect(page.locator('html')).not.toHaveClass(/theme-(fading|switching)/); // cleared up after itself
+  await page.mouse.move(box.x - 200, box.y + 200);
+  await expect(page.locator('html')).not.toHaveClass(/theme-hovered/);
+});
+
+test('holding Enter on the theme button switches once, instead of flashing the page', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  await page.locator('#theme-toggle').focus();
+  // Down again without coming up is a repeat, as from a held key. An even number of presses, so
+  // counting each would end on the theme it began with.
+  for (let i = 0; i < 6; i++) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect.poll(() => page.evaluate(theme)).toBe('dark');
+  await expect(page.locator('html')).not.toHaveClass(/theme-/);
+  expect(await page.evaluate(theme)).toBe('dark');
+  await page.keyboard.press('Enter'); // a new press still works
+  await expect.poll(() => page.evaluate(theme)).toBe('auto');
 });
