@@ -26,7 +26,7 @@
   "devDependencies": {
     "@playwright/test": "1.65.2",
     "@types/node": "24.19.4",
-    "fflate": "0.8.3",
+    "fflate": "0.8.4",
     "pdf-lib": "1.17.1",
     "pdfjs-dist": "6.5.438",
     "prettier": "3.10.2",
