@@ -48,6 +48,25 @@ test('a finished job sends one coarse event and nothing identifying', async ({ p
   expect(stored.filter((key) => /usage|count/i.test(key))).toEqual([]);
 });
 
+test("a visit from PolyChat's link adds only that site's name", async ({ page }) => {
+  const events = captureEvents(page);
+  await page.goto('/?utm_source=polychat&utm_medium=referral&utm_campaign=someone');
+  await runOneJob(page, 'private-contract-2026.pdf');
+
+  await expect.poll(() => events.length).toBe(1);
+  expect(JSON.parse(events[0] ?? '')).toEqual({
+    outcome: 'done',
+    megabytes: 1,
+    pages: 10,
+    languages: 1,
+    again: 0,
+    tried: 0,
+    low: 0,
+    blank: 0,
+    from: 'polychat',
+  });
+});
+
 test('nothing is sent under Global Privacy Control', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', {
@@ -56,7 +75,7 @@ test('nothing is sent under Global Privacy Control', async ({ page }) => {
     });
   });
   const events = captureEvents(page);
-  await page.goto('/');
+  await page.goto('/?utm_source=polychat');
   await runOneJob(page, 'gpc.pdf');
   await page.waitForTimeout(500);
   expect(events).toEqual([]);

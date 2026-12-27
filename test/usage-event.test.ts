@@ -32,6 +32,17 @@ describe('parseEvent', () => {
     expect(parseEvent(JSON.stringify({ ...old, outcome: 'failed', pages: 0 }))?.pages).toBe(0);
   });
 
+  it('accepts one of our own sites as the source, and nothing else', () => {
+    for (const event of [valid, stopped])
+      expect(parseEvent(JSON.stringify({ ...event, from: 'polychat' }))).toEqual({
+        ...event,
+        from: 'polychat',
+      });
+    for (const from of ['', 'PolyChat', 'polychat-user-42', 'https://example.test/', null, 1, ['polychat']])
+      expect(parseEvent(JSON.stringify({ ...valid, from })), JSON.stringify(from)).toBeNull();
+    expect(parseEvent(JSON.stringify({ ...old, from: 'polychat' }))).toBeNull(); // older pages don't send it
+  });
+
   it('rejects anything that could carry more than a rough count', () => {
     const bad: unknown[] = [
       { ...valid, name: 'scan.pdf' }, // extra field
@@ -95,17 +106,22 @@ describe('POST /api/event', () => {
     return writeDataPoint.mock.calls[0]?.[0] as unknown;
   };
 
-  it('stores only the outcome and the numbers, the first three where they always were', async () => {
+  it('stores only the outcome, the source and the numbers, the first three where they always were', async () => {
     // low, blank, again and tried follow, each plus one: 0 is kept for "not sent".
     expect(await stored(valid)).toEqual({
       indexes: ['done'],
-      blobs: ['done'],
+      blobs: ['done', ''],
       doubles: [12, 40, 1, 3, 1, 1, 2],
     });
     expect(await stored({ ...valid, low: 0, blank: 3, again: 1, tried: 0 })).toEqual({
       indexes: ['done'],
-      blobs: ['done'],
+      blobs: ['done', ''],
       doubles: [12, 40, 1, 1, 4, 2, 1],
+    });
+    expect(await stored({ ...valid, from: 'polychat' })).toEqual({
+      indexes: ['done'],
+      blobs: ['done', 'polychat'],
+      doubles: [12, 40, 1, 3, 1, 1, 2],
     });
     // Nothing to measure is a value of its own: neither "none" (1) nor "not sent" (0).
     expect(await stored({ ...valid, low: 4, blank: 4 })).toMatchObject({ doubles: [12, 40, 1, 5, 5, 1, 2] });
@@ -114,12 +130,12 @@ describe('POST /api/event', () => {
   it('stores what was not sent as 0: by an older page, or of a job that did not finish', async () => {
     expect(await stored(old)).toEqual({
       indexes: ['done'],
-      blobs: ['done'],
+      blobs: ['done', ''],
       doubles: [12, 40, 1, 0, 0, 0, 0],
     });
     expect(await stored(stopped)).toEqual({
       indexes: ['cancelled'],
-      blobs: ['cancelled'],
+      blobs: ['cancelled', ''],
       doubles: [12, 40, 1, 0, 0, 1, 2],
     });
   });

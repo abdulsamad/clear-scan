@@ -2,7 +2,14 @@
 // /api/event. Never a file name, contents, cookie or ID, and nothing is stored on the device for it.
 // Skipped when the browser sends Global Privacy Control.
 import type { OcrResult } from '@clearscan/core';
-import type { Flag, Outcome, Share, UsageEvent } from '../../../functions/api/event';
+import {
+  type Flag,
+  type Outcome,
+  type Share,
+  type Source,
+  SOURCES,
+  type UsageEvent,
+} from '../../../functions/api/event';
 import { LOW_CONFIDENCE } from './confidence';
 
 const globalPrivacyControl = () =>
@@ -41,6 +48,12 @@ export function pageShares(pages: OcrResult['pages']): { low: Share; blank: Shar
   return { low: shareOf(low, read), blank: shareOf(blank, read + blank) };
 }
 
+/** Our own site whose link opened this page (`?utm_source=polychat`). Any other value is ignored. */
+export function linkedFrom(search: string): Source | undefined {
+  const source = new URLSearchParams(search).get('utm_source');
+  return SOURCES.find((known) => known === source);
+}
+
 /** What is known about a job besides how it ended. */
 export interface JobFacts {
   fileBytes: number;
@@ -56,7 +69,7 @@ export interface JobFacts {
 }
 
 /** The one event for a job: every value rounded or put in steps, nothing that names the file. */
-export function usageEvent(outcome: Outcome, facts: JobFacts): UsageEvent {
+export function usageEvent(outcome: Outcome, facts: JobFacts, from?: Source): UsageEvent {
   const flag = (on: boolean): Flag => (on ? 1 : 0);
   return {
     outcome,
@@ -66,6 +79,7 @@ export function usageEvent(outcome: Outcome, facts: JobFacts): UsageEvent {
     again: flag(facts.again),
     tried: flag(facts.tried),
     ...(outcome === 'done' && facts.result ? pageShares(facts.result) : {}),
+    ...(from ? { from } : {}),
   };
 }
 
@@ -73,5 +87,5 @@ export function usageEvent(outcome: Outcome, facts: JobFacts): UsageEvent {
 export function countJob(outcome: Outcome, facts: JobFacts): void {
   if (globalPrivacyControl() || !('sendBeacon' in navigator)) return;
   // A string body goes as text/plain: a simple request, no CORS preflight. The function parses it.
-  navigator.sendBeacon('/api/event', JSON.stringify(usageEvent(outcome, facts)));
+  navigator.sendBeacon('/api/event', JSON.stringify(usageEvent(outcome, facts, linkedFrom(location.search))));
 }

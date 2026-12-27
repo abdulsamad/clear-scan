@@ -1,7 +1,7 @@
 # 13. Anonymous usage counter
 
 Date: 2026-11-28 - Status: accepted (amended 2026-12-24: four coarse fields added, see "How well it
-went")
+went"; 2026-12-27: `from` added, see "Which of our sites linked here")
 
 ## Context
 
@@ -26,7 +26,8 @@ When a job ends, the page sends one event with `navigator.sendBeacon` to the sit
 | `pages`     | page count rounded up to a multiple of 10 |
 | `languages` | how many OCR languages were used (1-4)    |
 
-Since 2026-12-24 it also carries the four fields of "How well it went" below.
+Since 2026-12-24 it also carries the four fields of "How well it went" below, and since
+2026-12-27, for some visits, `from` ("Which of our sites linked here").
 
 Never sent: file names, contents, text, hashes, cookies, or any identifier. Nothing is stored on the
 device for counting (a "first use" flag was considered and dropped: it would be device storage that
@@ -103,6 +104,7 @@ stored and queries already written keep their meaning.
 | Column    | Holds                                                                                         |
 | --------- | --------------------------------------------------------------------------------------------- |
 | `blob1`   | `outcome` (also the index)                                                                    |
+| `blob2`   | `from`; empty if not sent                                                                     |
 | `double1` | `megabytes`                                                                                   |
 | `double2` | `pages`                                                                                       |
 | `double3` | `languages`                                                                                   |
@@ -114,6 +116,22 @@ stored and queries already written keep their meaning.
 The newer columns hold the value plus one because Analytics Engine gives 0 for a column a row doesn't
 have: rows written before the change read 0 there, and so do events from older pages and the steps of
 jobs that didn't finish. 0 therefore always means "not sent", never "none" or "no".
+
+## Which of our sites linked here (2026-12-27)
+
+PolyChat, another of our sites, links here when a file someone adds is a scan. To tell whether that
+link is useful, the event of a job on a page opened from it also has `from: "polychat"`.
+
+- The page reads it from the link's `utm_source` when the job ends and keeps it nowhere. Every other
+  value, and every other `utm_` parameter, is ignored.
+- It is sent only if it is on the fixed list `SOURCES` in `functions/api/event.ts`, and the function
+  rejects anything else, so it cannot carry an ID or free text. Adding a site means adding it there, in
+  the README and in the page's Questions.
+- It may come with any outcome, beside `again` and `tried`; pages cached before those existed never
+  send it. All other visits leave it out.
+- It counts jobs, not visitors: someone who leaves without starting one is not in it.
+
+For the jobs that came from PolyChat, add `AND blob2 = 'polychat'` to the queries below.
 
 ## Reading the totals
 

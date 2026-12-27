@@ -3,12 +3,17 @@
 // When a job ends, the page sends one coarse event: how it ended, its size rounded to a megabyte,
 // its page count rounded up to ten, how many languages were used, whether it was started from "Convert
 // again", whether pages were tried first and, for a finished file, roughly what share of its pages read
-// with low confidence and on what share no text was found (a rough step each). Nothing else: no file
+// with low confidence and on what share no text was found (a rough step each). A visit from a link on one
+// of our own sites adds that site's name, from a fixed list. Nothing else: no file
 // name, no content, no cookie, no ID. This function stores exactly those values in Workers Analytics
 // Engine and nothing about the request (not the IP, not headers), so totals are all anyone can read.
 
 export const OUTCOMES = ['done', 'failed', 'cancelled'] as const;
 export type Outcome = (typeof OUTCOMES)[number];
+
+/** Our own sites that link here. A fixed list, so this field can never carry an ID or free text. */
+export const SOURCES = ['polychat'] as const;
+export type Source = (typeof SOURCES)[number];
 
 /**
  * A share of pages, as a step: 0 none; 1 some, but under 10%; 2 from 10% to under 50%; 3 half or more;
@@ -39,6 +44,8 @@ export interface UsageEvent {
    */
   low?: Share;
   blank?: Share;
+  /** Which of our own sites linked here. Left out for every other visit. */
+  from?: Source;
 }
 
 /** Upper bounds well past anything real; anything outside them is rejected, not clamped. */
@@ -58,7 +65,7 @@ export function parseEvent(body: string): UsageEvent | null {
     return null;
   }
   if (typeof data !== 'object' || data === null || Array.isArray(data)) return null;
-  const { outcome, megabytes, pages, languages, again, tried, low, blank, ...rest } = data as Record<
+  const { outcome, megabytes, pages, languages, again, tried, low, blank, from, ...rest } = data as Record<
     string,
     unknown
   >;
@@ -83,6 +90,10 @@ export function parseEvent(body: string): UsageEvent | null {
     if (!isInt(low, 0, 4) || !isInt(blank, 0, 4)) return null;
     event.low = low as Share;
     event.blank = blank as Share;
+  }
+  if (from !== undefined) {
+    if (!flagged || !SOURCES.includes(from as Source)) return null;
+    event.from = from as Source;
   }
   return event;
 }
@@ -112,12 +123,13 @@ export async function onRequestPost({ request, env }: { request: Request; env: E
   const event = parseEvent(await request.text());
   if (!event) return new Response(null, { status: 400 });
 
-  // blob1 = outcome; double1..3 = megabytes, pages, languages; double4..7 = low, blank, again, tried,
-  // each plus one (0: not sent). Columns are only ever added at the end: the rows already stored keep
-  // theirs. Queries sum them, weighted by _sample_interval (see docs/adr/0013-anonymous-usage-counter.md).
+  // blob1 = outcome; blob2 = from, or empty; double1..3 = megabytes, pages, languages; double4..7 = low,
+  // blank, again, tried, each plus one (0: not sent). Columns are only ever added at the end: the rows
+  // already stored keep theirs. Queries sum them, weighted by _sample_interval (see
+  // docs/adr/0013-anonymous-usage-counter.md).
   env.USAGE?.writeDataPoint({
     indexes: [event.outcome],
-    blobs: [event.outcome],
+    blobs: [event.outcome, event.from ?? ''],
     doubles: [
       event.megabytes,
       event.pages,

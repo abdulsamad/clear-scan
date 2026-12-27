@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parseEvent } from '../../../functions/api/event';
 import { LOW_CONFIDENCE } from '../src/confidence';
 import { summarize } from '../src/summary';
-import { pageShares, shareOf, usageEvent } from '../src/usage';
+import { linkedFrom, pageShares, shareOf, usageEvent } from '../src/usage';
 
 type ResultPage = OcrResult['pages'][number];
 
@@ -88,6 +88,18 @@ describe('pageShares', () => {
   });
 });
 
+describe('linkedFrom', () => {
+  it("names our own site from a link's utm_source", () => {
+    expect(linkedFrom('?utm_source=polychat&utm_medium=referral')).toBe('polychat');
+    expect(linkedFrom('?lang=hin&utm_source=polychat')).toBe('polychat');
+  });
+
+  it('ignores every other address, so nothing from it is sent', () => {
+    for (const search of ['', '?utm_source=', '?utm_source=newsletter', '?utm_source=polychat-user-42'])
+      expect(linkedFrom(search), search).toBeUndefined();
+  });
+});
+
 describe('usageEvent', () => {
   const facts = { fileBytes: 12_345_678, pages: 31, languages: 2, again: false, tried: true };
 
@@ -120,6 +132,15 @@ describe('usageEvent', () => {
     }
     // Even if a result is passed by mistake.
     expect(usageEvent('cancelled', { ...facts, result: [low] })).not.toHaveProperty('low');
+  });
+
+  it('names the site that linked here, whatever became of the job, and the server takes it', () => {
+    for (const outcome of ['done', 'failed', 'cancelled'] as const) {
+      const event = usageEvent(outcome, { ...facts, result: [good] }, 'polychat');
+      expect(event.from).toBe('polychat');
+      expect(parseEvent(JSON.stringify(event))).toEqual(event);
+    }
+    expect(usageEvent('done', { ...facts, result: [good] })).not.toHaveProperty('from');
   });
 
   it('holds only numbers and the outcome, whatever the pages say', () => {
