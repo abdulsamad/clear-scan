@@ -1,6 +1,6 @@
 # 13. Anonymous usage counter
 
-Date: 2026-11-28 - Status: accepted
+Date: 2026-11-28 - Status: accepted, `from` added 2026-12-27
 
 ## Context
 
@@ -24,6 +24,13 @@ When a job ends, the page sends one event with `navigator.sendBeacon` to the sit
 | `megabytes` | file size rounded to the nearest MB, 1+   |
 | `pages`     | page count rounded up to a multiple of 10 |
 | `languages` | how many OCR languages were used (1-4)    |
+| `from`      | `polychat`, or left out                   |
+
+`from` says that a link on one of our own sites opened the page, so we can tell whether that link is
+useful. The page reads it from the link's `utm_source` when the job ends and keeps it nowhere. It is
+sent only if it is on the fixed list `SOURCES` in `functions/api/event.ts`, and the function rejects
+any other value, so it cannot carry an ID or free text. Adding a site means adding it to that list and
+to the README and the home page's answer. Every other `utm_` value is ignored.
 
 Never sent: file names, contents, text, hashes, cookies, or any identifier. Nothing is stored on the
 device for counting (a "first use" flag was considered and dropped: it would be device storage that
@@ -38,8 +45,8 @@ what is sent, and the code is public. (A first version had a footer line and a "
 switch; they were removed to keep the page clean, which also means nothing is stored on the device.)
 
 A Cloudflare Pages Function (`functions/api/event.ts`) accepts only same-origin `POST`s of at most 256
-bytes whose JSON has exactly those four fields in range, and writes them - and nothing about the
-request, not the IP or headers - to the Workers Analytics Engine dataset `ocr_usage`, bound in
+bytes whose JSON has exactly those fields in range (`from` may be missing), and writes them - and nothing
+about the request, not the IP or headers - to the Workers Analytics Engine dataset `ocr_usage`, bound in
 `wrangler.toml`. Anything else gets 400/403/405/413 and is not stored. The same-origin check stops other
 sites posting events; it does not stop someone scripting fake ones, so the totals are indicative.
 
@@ -59,6 +66,10 @@ curl -s "https://api.cloudflare.com/client/v4/accounts/$ACCOUNT_ID/analytics_eng
     WHERE timestamp > NOW() - INTERVAL '30' DAY
     GROUP BY outcome"
 ```
+
+`blob2` is `from`, empty for every other visit and for events from before 2026-12-27. For the jobs that
+came from PolyChat, add `AND blob2 = 'polychat'` to the `WHERE`. Visitors who leave without starting a
+job are not in these totals.
 
 Analytics Engine keeps data for three months.
 

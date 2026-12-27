@@ -15,6 +15,15 @@ describe('parseEvent', () => {
     expect(parseEvent(JSON.stringify({ ...valid, pages: 0 }))?.pages).toBe(0); // never opened
   });
 
+  it('accepts one of our own sites as the source, and nothing else', () => {
+    expect(parseEvent(JSON.stringify({ ...valid, from: 'polychat' }))).toEqual({
+      ...valid,
+      from: 'polychat',
+    });
+    for (const from of ['', 'PolyChat', 'polychat-user-42', 'https://example.test/', null, 1, ['polychat']])
+      expect(parseEvent(JSON.stringify({ ...valid, from })), JSON.stringify(from)).toBeNull();
+  });
+
   it('rejects anything that could carry more than a rough count', () => {
     const bad: unknown[] = [
       { ...valid, name: 'scan.pdf' }, // extra field
@@ -36,7 +45,7 @@ describe('parseEvent', () => {
 });
 
 describe('POST /api/event', () => {
-  it('stores only outcome and the three numbers, and answers 204', async () => {
+  it('stores only outcome, source and the three numbers, and answers 204', async () => {
     const writeDataPoint = vi.fn();
     const response = await onRequestPost({
       request: post(JSON.stringify(valid)),
@@ -45,7 +54,17 @@ describe('POST /api/event', () => {
     expect(response.status).toBe(204);
     expect(writeDataPoint).toHaveBeenCalledWith({
       indexes: ['done'],
-      blobs: ['done'],
+      blobs: ['done', ''],
+      doubles: [12, 40, 1],
+    });
+
+    await onRequestPost({
+      request: post(JSON.stringify({ ...valid, from: 'polychat' })),
+      env: { USAGE: { writeDataPoint } },
+    });
+    expect(writeDataPoint).toHaveBeenLastCalledWith({
+      indexes: ['done'],
+      blobs: ['done', 'polychat'],
       doubles: [12, 40, 1],
     });
   });

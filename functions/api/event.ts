@@ -1,12 +1,17 @@
 // POST /api/event - the anonymous usage counter (ADR 0013).
 //
 // When a job ends, the page sends one coarse event: how it ended, its size rounded to a megabyte,
-// its page count rounded up to ten, and how many languages were used. Nothing else: no file name,
-// no content, no cookie, no ID. This function stores exactly those four values in Workers Analytics
-// Engine and nothing about the request (not the IP, not headers), so totals are all anyone can read.
+// its page count rounded up to ten, how many languages were used and, for a visit from a link on one of
+// our own sites, that site's name from a fixed list. Nothing else: no file name, no content, no cookie,
+// no ID. This function stores exactly those values in Workers Analytics Engine and nothing about the
+// request (not the IP, not headers), so totals are all anyone can read.
 
 export const OUTCOMES = ['done', 'failed', 'cancelled'] as const;
 export type Outcome = (typeof OUTCOMES)[number];
+
+/** Our own sites that link here. A fixed list, so this field can never carry an ID or free text. */
+export const SOURCES = ['polychat'] as const;
+export type Source = (typeof SOURCES)[number];
 
 export interface UsageEvent {
   outcome: Outcome;
@@ -16,6 +21,8 @@ export interface UsageEvent {
   pages: number;
   /** Number of OCR languages used (1-4). */
   languages: number;
+  /** Which of our own sites linked here. Left out for every other visit. */
+  from?: Source;
 }
 
 /** Upper bounds well past anything real; anything outside them is rejected, not clamped. */
@@ -35,13 +42,16 @@ export function parseEvent(body: string): UsageEvent | null {
     return null;
   }
   if (typeof data !== 'object' || data === null || Array.isArray(data)) return null;
-  const { outcome, megabytes, pages, languages, ...rest } = data as Record<string, unknown>;
+  const { outcome, megabytes, pages, languages, from, ...rest } = data as Record<string, unknown>;
   if (Object.keys(rest).length) return null;
   if (!OUTCOMES.includes(outcome as Outcome)) return null;
   if (!isInt(megabytes, 1, LIMITS.megabytes)) return null;
   if (!isInt(pages, 0, LIMITS.pages) || pages % 10 !== 0) return null;
   if (!isInt(languages, 1, LIMITS.languages)) return null;
-  return { outcome: outcome as Outcome, megabytes, pages, languages };
+  if (from !== undefined && !SOURCES.includes(from as Source)) return null;
+  const event: UsageEvent = { outcome: outcome as Outcome, megabytes, pages, languages };
+  if (from !== undefined) event.from = from as Source;
+  return event;
 }
 
 interface AnalyticsEngineDataset {
@@ -63,11 +73,11 @@ export async function onRequestPost({ request, env }: { request: Request; env: E
   const event = parseEvent(await request.text());
   if (!event) return new Response(null, { status: 400 });
 
-  // blob1 = outcome; double1..3 = megabytes, pages, languages. Queries sum them, weighted by
-  // _sample_interval (see docs/adr/0013-anonymous-usage-counter.md).
+  // blob1 = outcome; blob2 = from, or empty; double1..3 = megabytes, pages, languages. Queries sum
+  // them, weighted by _sample_interval (see docs/adr/0013-anonymous-usage-counter.md).
   env.USAGE?.writeDataPoint({
     indexes: [event.outcome],
-    blobs: [event.outcome],
+    blobs: [event.outcome, event.from ?? ''],
     doubles: [event.megabytes, event.pages, event.languages],
   });
   return new Response(null, { status: 204 });
