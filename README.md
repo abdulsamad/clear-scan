@@ -24,9 +24,12 @@ so the document looks exactly like the original.
   Nothing can send a PDF anywhere.
 - **Counts totals, not people** - when a job finishes the site records one anonymous event on its own
   domain: how it ended, the size rounded to a megabyte, the page count rounded up to ten, how many
-  languages were used and, if a link on our own PolyChat brought you here, the word "polychat". No file
-  names, contents, cookies or IDs, and nothing stored on your device. It's skipped if your browser sends
-  Global Privacy Control. See [ADR 13](docs/adr/0013-anonymous-usage-counter.md).
+  languages were used, whether you tried pages first, and whether it came from "Convert again". For a
+  finished file it also says on roughly what share of the pages put through OCR no text was found, and
+  what share of the pages with text found read with low confidence - each only as none, under a tenth,
+  under half, half or more, or nothing to measure. If a link on our own PolyChat brought you here, it adds the
+  word "polychat". No file names, contents, text, cookies or IDs, and nothing stored on your device. It's
+  skipped if your browser sends Global Privacy Control. See [ADR 13](docs/adr/0013-anonymous-usage-counter.md).
 - **Same quality as desktop OCR** - it does what `ocrmypdf --redo-ocr --oversample 300` does, with the
   same Tesseract engine and models ([measured](BENCHMARK.md)).
 - **Crooked scans read straight** - a tilted page (benchmarked up to 3 degrees, tested up to 15) is read

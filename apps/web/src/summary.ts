@@ -2,10 +2,10 @@
 // page, text totals). Computed and drawn entirely in the page; nothing here is sent anywhere.
 
 import type { OcrResult } from '@clearscan/core';
+import { LOW_CONFIDENCE } from './confidence';
 import { formatDuration, formatSize, formatTilt, formatTurn, plural } from './format';
 
-/** Pages below this mean word confidence are worth a manual check. */
-export const LOW_CONFIDENCE = 60;
+export { LOW_CONFIDENCE };
 /** The chart draws at most this many bars; longer files group neighbouring pages into one bar. */
 export const MAX_BARS = 120;
 

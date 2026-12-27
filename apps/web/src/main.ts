@@ -63,6 +63,12 @@ interface Job {
   password: string | null;
   /** The form asking for that password, while the card waits for it. */
   unlock: Unlock | null;
+  /**
+   * For the usage event (ADR 13), as a yes or no each and nothing more: whether the card was made by
+   * "Convert again", and whether a try of some of its pages has finished.
+   */
+  again: boolean;
+  tried: boolean;
 }
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -169,7 +175,7 @@ function addFiles(files: readonly File[], again?: Added): void {
   const inputs = groupInputs(files);
   for (const [index, input] of inputs.entries()) {
     const file = input.kind === 'images' ? (input.files[0] as File) : input.file;
-    const job = createJob(file, index, again ?? addedOf(input));
+    const job = createJob(file, index, again ?? addedOf(input), again !== undefined);
     added.push(job.el);
     if (input.kind === 'other') {
       setState(job, 'error', rejectionText(input.file));
@@ -345,8 +351,11 @@ function announceAdded(files: readonly File[], inputs: readonly Input<File>[]): 
 /** Cards from one drop cascade in; past this many the rest arrive together. */
 const MAX_STAGGER = 6;
 
-/** A card for `file`: a PDF, or the first of the images it stands for until they are made into one. */
-function createJob(file: File, batchIndex: number, added: Added): Job {
+/**
+ * A card for `file`: a PDF, or the first of the images it stands for until they are made into one.
+ * `again`: made by "Convert again", for a file that already has a card.
+ */
+function createJob(file: File, batchIndex: number, added: Added, again: boolean): Job {
   const el = jobTemplate.content.firstElementChild?.cloneNode(true) as HTMLElement;
   el.style.setProperty('--i', String(Math.min(batchIndex, MAX_STAGGER)));
   const q = <T extends Element>(selector: string) => el.querySelector(selector) as T;
@@ -373,6 +382,8 @@ function createJob(file: File, batchIndex: number, added: Added): Job {
     outputs: null,
     password: null,
     unlock: null,
+    again,
+    tried: false,
   };
   job.bar.setAttribute('aria-label', `Progress for ${added.name}`);
   job.bar.value = 0;
@@ -565,7 +576,11 @@ async function showPreview(job: Job): Promise<void> {
       preview,
       stem: stem(job.file),
       workers: () => sampleWorkers(core),
-      runSample: (pdf, onProgress, signal) => runSample(pdf, onProgress, signal, job.password),
+      runSample: async (pdf, onProgress, signal) => {
+        const result = await runSample(pdf, onProgress, signal, job.password);
+        job.tried = true; // all the conversion's usage event says of a try (ADR 13)
+        return result;
+      },
     });
   } catch (error) {
     console.error(error); // the file itself opened fine, so it can still be converted
@@ -695,7 +710,10 @@ function closePreview(): void {
 /** OCR workers a try uses. Beside a running conversion, one: a try should barely slow it down. */
 const sampleWorkers = (core: Core) => (running ? 1 : core.defaultWorkerCount());
 
-/** Try OCR on some pages: the normal pipeline on a small PDF, never saved for resume or counted. */
+/**
+ * Try OCR on some pages: the normal pipeline on a small PDF, never saved for resume. It sends no usage
+ * event; the conversion's own says only that a try came first (ADR 13).
+ */
 async function runSample(
   pdf: Uint8Array,
   onProgress: (progress: OcrProgress) => void,
@@ -1096,7 +1114,14 @@ async function runJob(job: Job): Promise<Outcome> {
         return refreshUnfinished();
       });
     reshape(job, () => finish(job, result, elapsedMs, forgetThenRefresh, summarise));
-    countJob('done', job.file.size, result.pages.length, languages.length);
+    countJob('done', {
+      fileBytes: job.file.size,
+      pages: result.pages.length,
+      languages: languages.length,
+      again: job.again,
+      tried: job.tried,
+      result: result.pages,
+    });
     return 'done';
   } catch (error) {
     ended = true;
@@ -1109,7 +1134,13 @@ async function runJob(job: Job): Promise<Outcome> {
       askForPassword(job, error.code === 'wrong-password');
       return 'locked';
     }
-    countJob(cancelled ? 'cancelled' : 'failed', job.file.size, pageCount, languages.length);
+    countJob(cancelled ? 'cancelled' : 'failed', {
+      fileBytes: job.file.size,
+      pages: pageCount,
+      languages: languages.length,
+      again: job.again,
+      tried: job.tried,
+    });
     if (cancelled) {
       reshape(job, () => {
         setState(job, 'cancelled', 'Cancelled');

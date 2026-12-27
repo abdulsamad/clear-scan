@@ -51,7 +51,8 @@ offered for the visitor's own reader.
 
 - A file of any length opens at once with nothing drawn, and any set of pages can be tried in one go.
 - A large try is in effect a conversion of those pages that is never saved for resume (ADR 14) and
-  never counted, and while it runs the preview's two copies of the file sit beside it. The estimate
+  never counted (it sends no usage event; since 2026-12-24 the conversion's says only that a try came
+  first, ADR 13), and while it runs the preview's two copies of the file sit beside it. The estimate
   makes that a visible choice, and Cancel stops it.
 - What the right side shows is what pdf.js makes of the output. It is the same layer Firefox's viewer
   and other pdf.js readers use; other readers (PDFium, Preview) may join words into lines differently.
