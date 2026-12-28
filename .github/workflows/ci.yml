@@ -9,7 +9,6 @@ on:
 permissions:
   contents: read
 
-# Each push to main gets its own group: the next push must not cancel its benchmark, as it only checks its own commits.
 concurrency:
   group: ci-${{ github.event_name == 'push' && github.sha || github.ref }}
   cancel-in-progress: true
@@ -20,13 +19,13 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read # to tell a merged pull request from a direct push
+      pull-requests: read
     outputs:
       ocr: ${{ steps.ocr.outputs.changed }}
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 2 # a pull request's merge commit and its parents, for the diff below
+          fetch-depth: 2
       # Whether a pull request or a direct push can change what the benchmark reads. A merged pull request
       # already ran it. If git or the lookup fails, it counts as changed.
       - id: ocr
