@@ -255,5 +255,9 @@ and the conversion waits until its copies are released.
 - `pnpm format:check && pnpm typecheck && pnpm test` pass.
 - For app or core changes: `pnpm build && pnpm e2e` (at least Chromium; WebKit for risky changes).
 - For anything that could move OCR output: `pnpm bench` passes or baselines were intentionally updated.
+- For a change to how pages are read, also run the full benchmark on the branch before it reaches `main`
+  (`gh workflow run full-benchmark.yml --ref <branch>`, 30-45 minutes) and put the result in the pull
+  request. The quick set reads only 4 pages per category. This matters most for a direct push to `main`:
+  CI runs no benchmark there and the push deploys, so push the commits to a branch and run it there first.
 - Docs touched by the change (README, ARCHITECTURE, ADRs, this file) are current.
 - Fill in `.github/PULL_REQUEST_TEMPLATE.md` (what and why, how it was tested).
