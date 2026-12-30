@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { pageList, pageListParts } from '../src/format';
 import {
+  barPage,
   chartBars,
   checkPlan,
+  firstBar,
   LOW_CONFIDENCE,
   languageMayBeWrong,
+  pageExcerpt,
   sizeChange,
   summarize,
 } from '../src/summary';
@@ -93,6 +96,16 @@ describe('summarize', () => {
     expect(summary.characters).toBe('Thequickbrownfoxjumpsover'.length + 'Borndigitaltext'.length);
   });
 
+  it("keeps each page's word count and first words, in page order", () => {
+    expect(summary.texts).toEqual([
+      { words: 4, excerpt: 'The quick brown fox' },
+      { words: 2, excerpt: 'jumps over' },
+      { words: 0, excerpt: '' },
+      { words: 3, excerpt: 'Born digital text' },
+      { words: 0, excerpt: '' },
+    ]);
+  });
+
   it('reports sizes before and after', () => {
     expect(summary).toMatchObject({ bytesBefore: 1000, bytesAfter: 800 });
   });
@@ -169,6 +182,46 @@ describe('chartBars', () => {
     );
     expect(bars[0]).toMatchObject({ kind: 'blank', unread: 1 });
     expect(bars[0]?.counts.blank).toBe(2);
+  });
+});
+
+describe('the page shown under the chart', () => {
+  const series = Array.from({ length: 9 }, (_, i) => ({
+    page: i + 1,
+    kind: i === 4 ? ('low' as const) : ('read' as const),
+    confidence: i === 4 ? 40 : 90,
+    skew: 0,
+    rotation: 0,
+    unreadInk: false,
+  }));
+
+  it('starts at the first page worth checking, else at the first page', () => {
+    expect(firstBar(chartBars(series), series)).toBe(4);
+    expect(firstBar(chartBars(series, 3), series)).toBe(1);
+    const good = series.slice(0, 4);
+    expect(firstBar(chartBars(good), good)).toBe(0);
+    const unread = good.map((p) =>
+      p.page === 3 ? { ...p, kind: 'blank' as const, confidence: null, unreadInk: true } : p,
+    );
+    expect(firstBar(chartBars(unread), unread)).toBe(2);
+  });
+
+  it('opens the page worth checking in a bar of several pages, else its first', () => {
+    expect(chartBars(series, 3).map((bar) => barPage(bar, series))).toEqual([1, 5, 7]);
+  });
+});
+
+describe('pageExcerpt', () => {
+  it('puts a short text on one line', () => {
+    expect(pageExcerpt('  Two\n\nlines ')).toBe('Two lines');
+  });
+
+  it('cuts a long text between words', () => {
+    expect(pageExcerpt('one two three four', 12)).toBe('one two...');
+  });
+
+  it('cuts a text without spaces between characters, never inside one', () => {
+    expect(pageExcerpt('\u{20000}\u{20001}\u{20002}', 2)).toBe('\u{20000}\u{20001}...');
   });
 });
 

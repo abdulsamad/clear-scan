@@ -202,9 +202,9 @@ test('reads sideways and upside-down pages turned, and lays their text over the 
     hasText: 'Sideways or upside down, read turned',
   });
   await expect(turnedRow.locator('dd')).toHaveText(/^[23]$/);
-  await page.locator('.job.done details.more summary').click();
-  const chart = page.locator('.job.done .chart');
+  const chart = page.locator('.job.done .chart'); // on the card itself, not in its details (ADR 59)
   await chart.focus();
+  await chart.press('Home');
   await chart.press('ArrowRight');
   await expect(chart).toHaveAttribute('aria-valuetext', /^Page 2: .*read upside down/);
 

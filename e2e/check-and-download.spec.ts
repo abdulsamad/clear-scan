@@ -28,7 +28,12 @@ test('a finished file opens beside its original, page by page, and lets go when 
   // Nothing is low or unread, so the button offers the whole file. It sits beside the downloads.
   const open = card.getByRole('button', { name: 'Compare pages' });
   await expect(open).toBeVisible();
-  await expect(card.locator('.actions .btn')).toHaveText([/Searchable PDF/, /Text file/, /Compare pages/]);
+  await expect(card.locator('.actions .btn')).toHaveText([
+    /Searchable PDF/,
+    /Text file/,
+    /Copy text/,
+    /Compare pages/,
+  ]);
   await expect(card.getByRole('dialog')).toHaveCount(0); // nothing opened until asked
 
   // From the keyboard (a click doesn't focus a button in WebKit), so focus has somewhere to return to.
@@ -99,6 +104,60 @@ test('a finished file opens beside its original, page by page, and lets go when 
   await expect(open).toHaveText('Compare pages');
   await expect(open).not.toHaveAttribute('aria-busy');
   await expect(card.getByRole('link', { name: /searchable pdf/i })).toBeVisible();
+});
+
+test('a finished card shows a page of its chart, opens it, and copies the text (ADR 59)', async ({
+  page,
+}) => {
+  // Clipboard permissions differ per engine, so the write is caught in the page.
+  await page.addInitScript(() => {
+    const w = window as unknown as { copied: string | null; refuse: boolean };
+    w.copied = null;
+    w.refuse = false;
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text: string) => {
+          if (w.refuse) throw new DOMException('no', 'NotAllowedError');
+          w.copied = text;
+        },
+      },
+    });
+  });
+  await page.goto('/');
+  await page.setInputFiles('#file', pdfFile('report.pdf', await makeScannedPdf(page, [FOX, JUGS])));
+  await convertCard(page, 0);
+  const card = page.locator('.job').first();
+
+  // Page 1 at first; a click or an arrow key chooses another, and leaving the chart keeps it.
+  const panel = card.locator('.page-panel');
+  await expect(panel).toContainText('quick brown fox');
+  await card.locator('.bar').nth(1).click();
+  await page.mouse.move(0, 0);
+  await expect(panel).toContainText('five dozen liquor jugs');
+  await expect(card.getByRole('slider')).toHaveAttribute('aria-valuenow', '2');
+
+  const inspect = panel.getByRole('button', { name: 'Inspect page 2' });
+  await inspect.focus();
+  await page.keyboard.press('Enter');
+  await expect(card.getByRole('dialog')).toHaveAccessibleName('Page 2');
+  await page.keyboard.press('Escape');
+  await expect(card.getByRole('dialog')).toHaveCount(0);
+  await expect(inspect).toBeFocused();
+
+  const copy = card.locator('.copy-text');
+  await copy.click();
+  await expect(copy).toHaveText('Copied');
+  const copied = await page.evaluate(() => (window as unknown as { copied: string }).copied);
+  expect(copied).toContain('quick brown fox');
+  expect(copied).toContain('five dozen liquor jugs');
+  await expect(copy).toHaveText('Copy text');
+
+  // Not allowed to: the card says so, and where the text is.
+  await page.evaluate(() => {
+    (window as unknown as { refuse: boolean }).refuse = true;
+  });
+  await copy.click();
+  await expect(card.locator('.copy-note')).toHaveText("Couldn't copy the text. The text file has all of it.");
 });
 
 /** Convert the card's file, waiting for it to finish. */

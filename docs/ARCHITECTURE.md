@@ -64,7 +64,7 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   src/review.ts         pages to try typed as ranges, tried (ADR 14, 36)
   src/compare.ts        the side-by-side dialog: a tried page, or a converted file's, and its find box (ADR 36, 42-44, 49)
   src/find.ts           the find box's matching rules: case, NFKC, spaces, marks, CJK, right-to-left (pure; ADR 49)
-  src/summary.ts        the summary of a finished file: stat tiles, size bars, confidence chart
+  src/summary.ts        the summary of a finished file: figures, confidence chart, chosen page, size bars
   src/save.ts           download all as a ZIP, save all to a folder: names, limits, streaming (ADR 45)
   src/languages.ts      language picker
   src/usage.ts          anonymous usage counter: the one event, skipped under GPC (ADR 13)
@@ -435,3 +435,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set on pull requests th
 | [56](adr/0056-theme-toggle.md)              | A theme picker (Auto, Light, Dark), kept per browser                   |
 | [57](adr/0057-faint-ink-short-turns.md)     | Faint ink read again; short pages tried turned; unread pages flagged   |
 | [58](adr/0058-theme-button.md)              | A sun and moon button instead of the picker; the page crossfades       |
+| [59](adr/0059-result-card.md)               | A finished card: files first, chart with the chosen page, Copy text    |

@@ -703,10 +703,13 @@ ul.jobs > li {
 .actions a.btn + a.btn {
   animation-delay: var(--stagger);
 }
-/* Compare or Check pages (main.ts, ADR 44) arrives with them, after the two downloads. */
-.actions button.check-pages {
+/* Copy text (ADR 59), then Compare or Check pages (ADR 44), arrive with them, after the two downloads. */
+.actions :is(button.copy-text, button.check-pages) {
   animation: arrive var(--dur-enter) var(--ease-out) both;
   animation-delay: calc(2 * var(--stagger));
+}
+.actions button.check-pages {
+  animation-delay: calc(3 * var(--stagger));
 }
 @keyframes arrive {
   from {
@@ -715,8 +718,9 @@ ul.jobs > li {
     filter: blur(4px);
   }
 }
-/* What went wrong opening the pages to compare, beside the buttons. */
-.action-note {
+/* What went wrong opening the pages to compare, or copying the text, beside the buttons. */
+.action-note,
+.copy-note {
   align-self: center;
   font-size: 13px;
   color: var(--err);
@@ -911,7 +915,7 @@ footer {
   }
   .job,
   .job.done .job-icon .check,
-  .actions :is(a.btn, button.check-pages) {
+  .actions :is(a.btn, button.copy-text, button.check-pages) {
     animation-name: fade-in;
   }
   .job.done .job-icon .check path,
@@ -1777,18 +1781,21 @@ footer {
 .summary {
   margin-top: 14px;
 }
+/* One strip of figures, with a line between them (ADR 59). */
 .stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
   margin: 0;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
 }
 .stat {
   min-width: 0;
-  padding: 10px 12px;
-  border-radius: var(--radius-s);
-  border: 1px solid var(--hairline);
-  background: color-mix(in srgb, var(--ink) 3%, transparent);
+  padding: 10px 14px;
+}
+.stat + .stat {
+  border-inline-start: 1px solid var(--hairline);
 }
 .stat dd {
   margin: 0;
@@ -1817,6 +1824,12 @@ footer {
 @media (max-width: 560px) {
   .stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stat:nth-child(odd) {
+    border-inline-start: 0;
+  }
+  .stat:nth-child(n + 3) {
+    border-top: 1px solid var(--hairline);
   }
 }
 
@@ -1862,6 +1875,7 @@ footer {
 .more[open] .more-body {
   animation: fade-in var(--dur-base) var(--ease-out);
 }
+.page-check h4,
 .more-body h4 {
   margin: 16px 0 8px;
   font-size: 12px;
@@ -1964,8 +1978,12 @@ footer {
   outline: 1px dashed var(--chart-low);
   outline-offset: -1px;
 }
-.bar.active {
+.bar:is(.active, .chosen) {
   background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+/* The bar whose page is shown below, also when the pointer is on another. */
+.bar.chosen {
+  box-shadow: 0 2px 0 var(--ink);
 }
 .threshold {
   position: absolute;
@@ -2023,12 +2041,58 @@ footer {
   outline: 1px dashed var(--chart-low);
   outline-offset: -1px;
 }
-.readout {
-  margin: 6px 0 0;
-  min-height: 1.5em;
-  font-size: 12px;
-  color: var(--ink-2);
+/* The chosen page: how it read, its first words, and the way to see it beside the original (ADR 59). */
+.page-panel {
+  display: flex;
+  align-items: center;
+  gap: 12px 16px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-s);
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+.page-panel-body {
+  flex: 1;
+  min-width: 0;
+}
+.page-panel p {
+  margin: 0;
+}
+.page-panel .btn {
+  flex: none;
   font-variant-numeric: tabular-nums;
+}
+.readout {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.page-facts {
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+/* Always two lines tall, so pointing along the chart doesn't move what is below it. */
+.page-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  height: 3em;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+@media (max-width: 560px) {
+  .page-panel {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .page-panel .btn {
+    justify-content: center;
+  }
 }
 
 .totals {
