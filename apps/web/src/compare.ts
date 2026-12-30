@@ -240,17 +240,24 @@ export function createCompare({
 
   /** The original's page shown is known to have no text. */
   let imageOnly = false;
+  /** Until a finger has rested long enough, and until the note shown goes. */
+  let resting: ReturnType<typeof setTimeout> | undefined;
   let hinting: ReturnType<typeof setTimeout> | undefined;
   const hideHint = () => {
+    clearTimeout(resting);
     clearTimeout(hinting);
     hint.classList.remove('shown');
   };
-  /** Say it at the height of the pointer, kept inside the page. */
+  /** Say it at the height of the pointer, kept inside the part of the page on screen. */
   const showHint = (clientY: number) => {
+    clearTimeout(resting);
     clearTimeout(hinting);
-    const { top, height } = originalBox.getBoundingClientRect();
+    const page = originalBox.getBoundingClientRect();
+    const view = pagesBox.getBoundingClientRect();
     const room = hint.offsetHeight / 2 + 8;
-    hint.style.top = `${Math.max(room, Math.min(clientY - top, height - room))}px`;
+    const lowest = Math.min(page.bottom, view.bottom) - room;
+    const y = Math.max(Math.max(page.top, view.top) + room, Math.min(clientY, lowest));
+    hint.style.top = `${y - page.top}px`;
     hint.classList.add('shown');
     hinting = setTimeout(hideHint, HINT_MS);
   };
@@ -729,23 +736,25 @@ export function createCompare({
     },
     listen,
   );
-  // A mouse says it as it is pressed, where a selection would start. A finger may be about to scroll, which
-  // cancels the pointer: it says it on a tap, or once the finger has rested, as a long press selects.
+  // A mouse says it as it is pressed, where a selection would start. A finger or a pen may be about to
+  // scroll, which cancels the pointer: it says it on a tap (a click, which touching the page only to stop
+  // it scrolling isn't), or once it has rested, as a long press selects.
   originalBox.addEventListener(
     'pointerdown',
     (event) => {
       if (!imageOnly || event.button !== 0) return;
       const { clientY } = event;
-      if (event.pointerType !== 'touch') return showHint(clientY);
-      clearTimeout(hinting);
-      hinting = setTimeout(() => showHint(clientY), LONG_PRESS_MS);
+      if (event.pointerType === 'mouse') return showHint(clientY);
+      clearTimeout(resting);
+      resting = setTimeout(() => showHint(clientY), LONG_PRESS_MS);
     },
     listen,
   );
+  originalBox.addEventListener('pointerup', () => clearTimeout(resting), listen);
   originalBox.addEventListener(
-    'pointerup',
+    'click',
     (event) => {
-      if (imageOnly && event.pointerType === 'touch') showHint(event.clientY);
+      if (imageOnly) showHint(event.clientY);
     },
     listen,
   );
