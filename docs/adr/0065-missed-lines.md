@@ -65,8 +65,9 @@ On one Linux arm64 server with 2 cores, the pinned Chromium and SIMD core, `main
 - **Time a page**, two runs each: `clean` 7% more, `chinese` 9%, `urdu` 0%, `letters` 16%, the register scan
   9%. Single runs of the same code differed by up to 15%. `register-columns` took 56% longer: its smeared
   pages are read twice, in vain.
-- **The 21 published categories**, full set on CI, with an earlier version of this change (no empty-line
-  check, a margin of 2 pixels): none worse, `typescripts` 7.93% to 7.77%, `letters` 6.57% to 6.54%.
+- **The 23 categories there were before**, full set on CI, against `main`: none worse, `typescripts` 7.93%
+  to 7.90%, `letters` 6.57% to 6.54%. The new ones there: `register` 4.15%, `register-columns` 11.82%
+  (native Tesseract 6.34% and 3.91%). They raise the figure for all pages from 0.65% (525) to 1.12% (549).
 
 ## Tried and rejected
 
