@@ -510,6 +510,10 @@ body.dropping .drop-frame {
   color: var(--ink-2);
   text-wrap: pretty;
 }
+/* An answer in several paragraphs: the room below is the last one's. */
+.faq .answer > p:not(:last-child) {
+  padding-bottom: 6px;
+}
 .faq a {
   color: var(--accent);
   text-underline-offset: 2px;

@@ -128,7 +128,7 @@ link is useful, the event of a job on a page opened from it also has `from: "pol
   value, and every other `utm_` parameter, is ignored.
 - It is sent only if it is on the fixed list `SOURCES` in `functions/api/event.ts`, and the function
   rejects anything else, so it cannot carry an ID or free text. Adding a site means adding it there, in
-  the README and in the page's Questions.
+  the README and in this record, which the page's Questions link to.
 - It may come with any outcome, beside `again` and `tried`; pages cached before those existed never
   send it. All other visits leave it out.
 - It counts jobs, not visitors: someone who leaves without starting one is not in it.
@@ -183,3 +183,5 @@ Analytics Engine keeps data for three months.
   nothing that identifies a file or its contents (invariant 1): a step is shared by every file whose
   pages read about as well, and no page, word or count is in it. The README, the page's Questions and
   the guides were changed in the same commit to say so.
+- Since 2026-12-31 the page's Questions give a short summary in plain words and link here for the full
+  list, which was too dense to read there. What is sent did not change.
