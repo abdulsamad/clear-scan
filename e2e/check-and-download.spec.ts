@@ -122,26 +122,40 @@ test('trying to select on an original that is only an image says why nothing hap
   const hint = original.locator('.compare-hint');
   await expect(original.locator('figcaption')).toHaveText('Original - no text to select');
   await expect(hint).toBeHidden();
+  // Asked once, not until it is true: the note goes by itself, so waiting would hide one shown wrongly.
+  const shown = () => hint.evaluate((el) => el.classList.contains('shown'));
 
   // Not on the searchable side, where the text can be selected.
   await expect(result.locator('.textLayer')).toContainText('quick brown fox');
   await result.locator('.compare-page').click();
-  await expect(hint).toBeHidden();
+  expect(await shown()).toBe(false);
 
   await original.locator('.compare-page').click();
   await expect(hint).toBeVisible();
   await expect(hint).toHaveText('This page is only an image, so there is no text to select here.');
   await expect(hint).toBeHidden({ timeout: 10_000 }); // it goes by itself
 
+  // A finger that starts to scroll (the browser cancels its pointer) doesn't bring it; one that rests does.
+  const touch = { pointerType: 'touch', button: 0 };
+  const box = original.locator('.compare-page');
+  await box.dispatchEvent('pointerdown', touch);
+  await box.dispatchEvent('pointercancel', touch);
+  await page.waitForTimeout(800);
+  expect(await shown()).toBe(false);
+  await box.dispatchEvent('pointerdown', touch);
+  await expect(hint).toBeVisible();
+  await box.dispatchEvent('pointerup', touch);
+  expect(await shown()).toBe(true); // it stays to be read
+
   // A page with text of its own, even a wrong old layer, has something to select.
   await original.locator('.compare-page').click();
   await expect(hint).toBeVisible();
   await compare.getByRole('button', { name: 'Next', exact: true }).click();
-  await expect(hint).toBeHidden();
+  expect(await shown()).toBe(false);
   await expect(original.locator('.textLayer')).toContainText(OLD_PAGE_TEXT);
   await expect(original.locator('figcaption')).toHaveText('Original');
   await original.locator('.compare-page').click();
-  await expect(hint).toBeHidden();
+  expect(await shown()).toBe(false);
 });
 
 test('a finished card shows a page of its chart, opens it, and copies the text (ADR 59)', async ({
