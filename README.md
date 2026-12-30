@@ -39,8 +39,8 @@ so the document looks exactly like the original.
   downloaded once on first use, fingerprint-checked and cached. Mix up to 4 per document. Japanese and
   Traditional Chinese also read vertical columns (their vertical models load with them, hosted too).
 - **Big files** - tested on a 1,244-page, 116 MB scanned journal.
-- **Try pages first** - a dropped file waits for you to type the pages to try, as in a print dialog
-  (`3-5, 71-75`). Each tried page is then shown as scanned beside its searchable version, where you can
+- **Try pages first** - a file of six pages or more waits for you to type the pages to try, as in a print
+  dialog (`3-5, 71-75`). Each tried page is then shown as scanned beside its searchable version, where you can
   select, copy and find the text, with its confidence - and you can download them as a small searchable
   PDF to test in your own reader - before committing to the whole file.
 - **Batch** - drop several PDFs at once and convert them all; each gets a searchable PDF and a `.txt`

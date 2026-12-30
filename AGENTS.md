@@ -156,7 +156,7 @@ Recognition produces plain data (`PageResult`); only assembly edits the PDF. Kee
 what makes resume, a future CLI and a second engine possible.
 
 Images added together are first made into one PDF (`imagesToPdf`, ADR 50), which is then handled like
-any other. Before any of this, a dropped file waits on a review card (ADR 14). Trying a few pages runs the same
+any other. Before any of this, a dropped file waits on a review card (ADR 14). Trying a few pages, offered from six pages (ADR 64), runs the same
 `ocrPdf` on a small PDF cut from the file, with `resume: false`; it is never saved and sends no usage
 event (the conversion's event says only that a try came first, ADR 13). Only one
 file's preview is open at a time (each holds two copies of the file); starting a conversion closes it,

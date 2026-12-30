@@ -322,7 +322,7 @@ test('an English page read in English gets no language hint', async ({ page }) =
 test('a try with low confidence says so, and changing the language clears it', async ({ page }) => {
   test.slow();
   await page.goto('/');
-  await page.setInputFiles('#file', file('russian.pdf', await pdfOf(page, 2, RUSSIAN)));
+  await page.setInputFiles('#file', file('russian.pdf', await pdfOf(page, 6, RUSSIAN)));
   await page.locator('.review .try').click(); // the first card's pages open on their own
   const status = page.locator('.sample-status');
   await expect(status).toContainText('Sample ready - average confidence', { timeout: 120_000 });

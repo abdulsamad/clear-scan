@@ -441,4 +441,5 @@ that touch OCR, not again after a merge; e2e in all three browsers when started 
 | [60](adr/0060-calmer-page.md)               | A still backdrop, a top bar that stays, facts as one quiet row           |
 | [61](adr/0061-first-screen.md)              | The tool fills the first screen; the questions start below it            |
 | [62](adr/0062-guides-layout.md)             | The guides look like the tool's page: intro, example, facts, two columns |
-| [63](adr/0063-sample.md)                    | "Try a sample": three real scanned pages, never counted or saved         |
+| [63](adr/0063-sample.md)                    | "Try a sample": six real scanned pages, never counted or saved           |
+| [64](adr/0064-try-longer-files.md)          | Trying pages first is offered from six pages; shorter files just convert |

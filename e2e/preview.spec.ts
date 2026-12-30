@@ -233,6 +233,20 @@ test('tries a few pages before converting, then summarises the whole file', asyn
   expect(Number(words?.replace(/,/g, ''))).toBeGreaterThan(20);
 });
 
+test('a file of five pages or fewer is only converted: there is nothing to try first (ADR 64)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await drop(page, 'short.pdf', await makeScannedPdf(page, PAGES.slice(0, 5)));
+  const card = page.locator('.job');
+  await expect(card.locator('.job-status')).toHaveText('Ready - 5 pages');
+  await expect(card.getByRole('button', { name: 'Convert all 5 pages' })).toBeVisible();
+  await expect(card.locator('.review')).toHaveCount(0);
+  await expect(card.locator('.preview')).toBeHidden();
+  await expect(card.locator('.job-detail')).toBeHidden();
+  await expect(card.getByRole('button', { name: 'Remove' })).toBeVisible();
+});
+
 test('an encrypted PDF is reported before anything is converted', async ({ page }) => {
   await page.goto('/');
   const doc = await PDFDocument.create();
@@ -299,7 +313,7 @@ test('a PDF that needs a password asks for it, says when it is wrong, and opens 
   await expect(card).not.toHaveClass(/locked/);
   await expect(card.locator('.unlock')).toHaveCount(0);
   await expect(card.locator('.convert')).toBeVisible();
-  await expect(card.getByRole('textbox', { name: 'Pages to try' })).toBeVisible();
+  await expect(card.locator('.preview')).toBeHidden(); // one page: nothing to try first (ADR 64)
   // The password never left the page.
   expect(requests.filter((r) => /wrong|user\b/.test(r.split(' ').slice(1).join(' ')))).toEqual([]);
 });
@@ -418,21 +432,27 @@ test('a damaged page list: every page viewers show is converted, each with its o
 
 test('several files wait together: one preview at a time, and convert them all at once', async ({ page }) => {
   await page.goto('/');
-  const one = await makeScannedPdf(page, [PAGES[1] as FixturePage]);
-  const two = await makeScannedPdf(page, [PAGES[2] as FixturePage, PAGES[3] as FixturePage]);
+  const long = await makeScannedPdf(page, PAGES);
+  const short = await makeScannedPdf(page, [PAGES[2] as FixturePage, PAGES[3] as FixturePage]);
   await page.setInputFiles('#file', [
-    { name: 'one.pdf', mimeType: 'application/pdf', buffer: Buffer.from(one) },
-    { name: 'two.pdf', mimeType: 'application/pdf', buffer: Buffer.from(two) },
+    { name: 'long.pdf', mimeType: 'application/pdf', buffer: Buffer.from(long) },
+    { name: 'short.pdf', mimeType: 'application/pdf', buffer: Buffer.from(short) },
   ]);
   const [first, second] = [page.locator('.job').nth(0), page.locator('.job').nth(1)];
   const pagesToTry = { name: 'Pages to try' };
-  await expect(first.getByRole('textbox', pagesToTry)).toHaveValue('1'); // the first file opens straight away
+  await expect(first.getByRole('textbox', pagesToTry)).toHaveValue('2, 4-5'); // the first file opens straight away
   await expect(second.getByRole('textbox', pagesToTry)).toHaveCount(0);
 
+  // The second's length isn't known until it is opened. Asked for, its pages show though it is short.
   await second.getByRole('button', { name: 'Try pages' }).click();
   await expect(second.getByRole('textbox', pagesToTry)).toHaveValue('1-2');
   await expect(first.getByRole('textbox', pagesToTry)).toHaveCount(0); // its preview closed
   await expect(first.getByRole('button', { name: 'Try pages' })).toBeVisible();
+  // Back to the first: the second, now known to be short, no longer offers a try (ADR 64).
+  await first.getByRole('button', { name: 'Try pages' }).click();
+  await expect(first.getByRole('textbox', pagesToTry)).toHaveValue('2, 4-5');
+  await expect(second.getByRole('button', { name: 'Convert all 2 pages' })).toBeVisible();
+  await expect(second.locator('.preview')).toBeHidden();
 
   await page.getByRole('button', { name: 'Convert all 2 files' }).click();
   await expect(page.locator('#batch')).toBeHidden();
@@ -555,8 +575,10 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
 test('an original page without any text says so beside its searchable copy (ADR 42)', async ({ page }) => {
   await page.goto('/');
   const clean = { ...(PAGES[1] as FixturePage), imageOnly: true };
-  await drop(page, 'clean-scan.pdf', await makeScannedPdf(page, [clean]));
+  const six = Array.from({ length: 6 }, () => clean);
+  await drop(page, 'clean-scan.pdf', await makeScannedPdf(page, six));
   const card = page.locator('.job');
+  await card.getByRole('textbox', { name: 'Pages to try' }).fill('1');
   await card.getByRole('button', { name: 'Try 1 page' }).click();
   const compare = card.getByRole('dialog');
   await expect(compare).toBeVisible({ timeout: 120_000 });
@@ -576,9 +598,9 @@ test('a one-page try opens its comparison with focus on Close, as there is no pa
   page,
 }) => {
   await page.goto('/');
-  await drop(page, 'single.pdf', await makeScannedPdf(page, [PAGES[1] as FixturePage]));
+  await drop(page, 'single.pdf', await makeScannedPdf(page, PAGES));
   const card = page.locator('.job');
-  await expect(card.getByRole('textbox', { name: 'Pages to try' })).toHaveValue('1');
+  await card.getByRole('textbox', { name: 'Pages to try' }).fill('2');
   await card.getByRole('button', { name: 'Try 1 page' }).click();
   const compare = card.getByRole('dialog');
   await expect(compare).toBeVisible({ timeout: 120_000 });
@@ -589,7 +611,7 @@ test('a one-page try opens its comparison with focus on Close, as there is no pa
 test('a waiting file can be removed', async ({ page }) => {
   await page.goto('/');
   await drop(page, 'unwanted.pdf', await makeScannedPdf(page, [PAGES[1] as FixturePage]));
-  await expect(page.getByRole('textbox', { name: 'Pages to try' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Convert 1 page' })).toBeVisible();
   // From the keyboard: focus is on Remove, and must not be lost when its card goes. (A mouse click
   // doesn't focus a button in WebKit, so there is no focus to keep there.)
   await page.getByRole('button', { name: 'Remove' }).focus();
