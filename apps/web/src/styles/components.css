@@ -2073,6 +2073,11 @@ footer {
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
+/* Why the page couldn't be opened, where it was asked for. */
+.page-note {
+  font-size: 13px;
+  color: var(--err);
+}
 /* Always two lines tall, so pointing along the chart doesn't move what is below it. */
 .page-excerpt {
   display: -webkit-box;

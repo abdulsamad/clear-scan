@@ -8,6 +8,7 @@ import {
   LOW_CONFIDENCE,
   languageMayBeWrong,
   pageExcerpt,
+  pagesFrom,
   sizeChange,
   summarize,
 } from '../src/summary';
@@ -326,6 +327,13 @@ describe('checkPlan', () => {
   it('agrees with what summarize reports', () => {
     const summary = summarize(result, { inputBytes: 1, elapsedMs: 1, workMs: 1, languages: [] });
     expect(checkPlan(summary)).toEqual({ pages: [2, 5], label: 'Check 2 pages' });
+  });
+});
+
+describe('pagesFrom', () => {
+  it('steps through the plan from a page in it, else through the whole file (ADR 59)', () => {
+    expect(pagesFrom({ pages: [2, 4] }, 4, 5)).toEqual([2, 4]);
+    expect(pagesFrom({ pages: [2, 4] }, 3, 5)).toEqual([1, 2, 3, 4, 5]);
   });
 });
 

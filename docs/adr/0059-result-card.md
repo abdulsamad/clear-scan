@@ -26,6 +26,8 @@ demo in React with simulated results, so only the layout was taken.
   its first page, and the panel names that page.
 - **Inspecting a page outside ADR 44's plan steps through the whole file**; a page in the plan steps
   through the plan, as before.
+- **"Inspect page" says what it is doing itself:** "Opening page 7" while the file opens, and a line in
+  the panel if it can't be. The buttons above may be off a phone's screen.
 - **"Copy text"** copies what the text file holds. It counts as having the file for the "Leave site?"
   prompt, like either download, but does not drop the pages saved for resume: only the PDF does.
 

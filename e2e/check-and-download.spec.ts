@@ -158,6 +158,15 @@ test('a finished card shows a page of its chart, opens it, and copies the text (
   });
   await copy.click();
   await expect(card.locator('.copy-note')).toHaveText("Couldn't copy the text. The text file has all of it.");
+
+  // A page that can't be opened says so beside its own button, which is ready to press again.
+  await page.evaluate(() => {
+    File.prototype.arrayBuffer = () => Promise.reject(new Error('unreadable'));
+  });
+  await inspect.click();
+  await expect(panel.locator('.page-note')).toContainText("Couldn't open the pages to compare.");
+  await expect(inspect).not.toHaveAttribute('aria-busy');
+  await expect(card.locator('.action-note')).toBeEmpty();
 });
 
 /** Convert the card's file, waiting for it to finish. */
