@@ -15,7 +15,9 @@ the one thing to do there. Portrait tablets had the same.
   screen at any window size. Where the tool needs more height, as on most phones, it takes it.
 - **`svh`, not `vh` or `dvh`:** the section fits with a phone's address bar showing, and doesn't change
   height as the bar slides away.
-- **The drop zone keeps a wide 3:2 shape,** and spare height goes around the parts. Stretching the zone to
+- **The drop zone keeps a wide shape,** 3:2 beside the headline and 2:1 in one column, and spare height goes
+  around the parts. On wide screens they keep together, a little above the middle, and stay where they are
+  when a file is added: only the space below them goes. Stretching the zone to
   fill the height was tried first: beside the headline it came out square, and looked too big.
 - **With a file added, or unfinished work from earlier (ADR 47), the section is only as tall as what is
   in it,** so those sit right under the drop zone and not a window further down.

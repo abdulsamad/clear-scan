@@ -127,13 +127,17 @@ fileInput.addEventListener('change', () => {
 });
 
 // Files can be dropped anywhere on the page (ADR 61), but not behind an open dialog.
-/** Something of the page's own is being dragged, such as a page's picture: not a file to add. */
-let draggingOwn = false;
-addEventListener('dragstart', () => (draggingOwn = true));
-addEventListener('dragend', () => (draggingOwn = false));
+/**
+ * What of the page's own is being dragged, such as a page's picture: not a file to add. If it is removed
+ * from the page meanwhile, `dragend` never gets here, so it only counts while it is still there.
+ */
+let ownDrag: Node | null = null;
+addEventListener('dragstart', (event) => (ownDrag = event.target as Node));
+addEventListener('dragend', () => (ownDrag = null));
 
 function takesDrop({ dataTransfer }: DragEvent): boolean {
-  return !draggingOwn && !!dataTransfer?.types.includes('Files') && !document.querySelector('dialog[open]');
+  if (ownDrag?.isConnected || document.querySelector('dialog[open]')) return false;
+  return !!dataTransfer?.types.includes('Files');
 }
 function showDropTarget(on: boolean): void {
   dropZone.classList.toggle('over', on);

@@ -154,15 +154,12 @@ main.tool {
 .first-screen > .panel {
   flex: none;
   width: 100%;
-  aspect-ratio: 3 / 2;
+  aspect-ratio: 2 / 1;
 }
 /* Files, or unfinished work from earlier, come right under the tool, not a window further down. */
 main.tool:has(.job, .unfinished:not([hidden])) .first-screen {
   min-height: 0;
   padding-bottom: 0;
-  > .panel {
-    aspect-ratio: auto;
-  }
 }
 
 /* Wide screens: the top bar spans the page, and the tool's page sets its headline beside the drop zone,
@@ -185,10 +182,16 @@ main.tool:has(.job, .unfinished:not([hidden])) .first-screen {
   }
   .first-screen {
     display: grid;
-    grid-template: 1fr auto / minmax(0, 1.1fr) minmax(0, 1fr);
+    grid-template: auto auto / minmax(0, 1.1fr) minmax(0, 1fr);
+    align-content: start;
     justify-content: normal;
     column-gap: 56px;
-    padding-top: 64px;
+    /* A little above the middle of a tall window. Set from the top, not by centring, so that nothing
+       moves when a file is added and the space below goes. 620px: the bar, the parts, their padding. */
+    padding-top: max(64px, (100svh - 620px) * 0.45);
+  }
+  .first-screen > .panel {
+    aspect-ratio: 3 / 2;
   }
   .first-screen > :is(.intro, .panel) {
     align-self: center;
