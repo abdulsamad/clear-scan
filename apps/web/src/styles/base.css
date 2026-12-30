@@ -163,14 +163,14 @@ main.tool:has(.job, .unfinished:not([hidden])) .first-screen {
 }
 
 /* Wide screens: the top bar spans the page, and the tool's page sets its headline beside the drop zone,
-   with the facts, the files and the questions in the full width below. The guides keep one column, as
-   wide as is comfortable to read. Narrower windows stack everything, in the same order. */
+   with the facts, the files and the questions in the full width below. The guides are laid out alike
+   (guide.css, ADR 62). Narrower windows stack everything, in the same order. */
 @media (min-width: 1024px) {
   .topbar {
     --page: 1192px;
     --gutter: 32px;
   }
-  main.tool {
+  main:is(.tool, .guide) {
     max-width: 1192px;
     padding-inline: 32px;
   }

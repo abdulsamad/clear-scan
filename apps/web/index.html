@@ -25,20 +25,7 @@
       <!-- Fills the window while there are no files, so the questions start below it (ADR 61). -->
       <div class="first-screen" id="first-screen">
         <div class="intro">
-          <div class="eyebrow glass">
-            <span class="dot"
-              ><svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
-                <path
-                  d="M2.5 6.5l2.2 2.2L9.5 3.8"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                /></svg
-            ></span>
-            Private and open source - runs entirely in your browser
-          </div>
+          <!-- partial:eyebrow -->
           <h1>%BRAND_TAGLINE_MARKED%<br /><span>Copy, paste, done.</span></h1>
           <p class="lede">
             Drop in a scanned PDF and get the same PDF back with a fresh, accurate text layer. The pages look
@@ -87,65 +74,7 @@
           </label>
         </section>
 
-        <div class="facts">
-          <div class="fact">
-            <b
-              ><svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="4" y="11" width="16" height="10" rx="2" />
-                <path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg
-              >Never uploaded</b
-            >
-            Files stay on this device.
-          </div>
-          <div class="fact">
-            <b
-              ><svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="9" />
-                <path d="M12 7v5l3 2" /></svg
-              >1-2 sec per page</b
-            >
-            About 15-40 min per 1,000 pages.
-          </div>
-          <div class="fact">
-            <b
-              ><svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="9" />
-                <path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18" /></svg
-              >123 languages</b
-            >
-            Mix up to 4 in one document.
-          </div>
-        </div>
+        <!-- partial:facts -->
       </div>
 
       <!-- Saved progress from earlier visits, with what to do about it (main.ts, ADR 47). -->

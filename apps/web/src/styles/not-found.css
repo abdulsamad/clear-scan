@@ -2,3 +2,14 @@
 @import './tokens.css';
 @import './base.css';
 @import './components.css';
+
+/* In the middle of the window, which is otherwise empty. */
+.missing {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+}
+.missing .lede {
+  margin-bottom: 24px;
+}
