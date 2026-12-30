@@ -15,9 +15,13 @@ the one thing to do there. Portrait tablets had the same.
   screen at any window size. Where the tool needs more height, as on most phones, it takes it.
 - **`svh`, not `vh` or `dvh`:** the section fits with a phone's address bar showing, and doesn't change
   height as the bar slides away.
-- **The drop zone takes up spare height,** to a point; past that the parts are centred.
+- **The drop zone keeps a wide 3:2 shape,** and spare height goes around the parts. Stretching the zone to
+  fill the height was tried first: beside the headline it came out square, and looked too big.
 - **With a file added, or unfinished work from earlier (ADR 47), the section is only as tall as what is
   in it,** so those sit right under the drop zone and not a window further down.
+- **A file can be dropped anywhere on the page,** not only on the drop zone: a frame round the window says
+  so while one is dragged over it. Not while a dialog is open, as the file would land behind it, and not
+  for something dragged from the page itself, such as a page's picture.
 
 ## Consequences
 

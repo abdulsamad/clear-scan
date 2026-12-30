@@ -490,6 +490,38 @@ test('with reduced motion, the page jumps to an added file instead of gliding', 
   await expect(page.locator('.job')).toBeInViewport();
 });
 
+test('a file can be dropped anywhere on the page, but not behind a dialog (ADR 61)', async ({ page }) => {
+  await page.goto('/');
+  const pdf = Buffer.from(await makeScannedPdf(page, [PAGES[1] as FixturePage])).toString('base64');
+  const drag = (type: 'dragover' | 'drop') =>
+    page.evaluate(
+      ([base64, type]) => {
+        const data = new DataTransfer();
+        const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+        data.items.add(new File([bytes], 'anywhere.pdf', { type: 'application/pdf' }));
+        const event = new DragEvent(type, { dataTransfer: data, bubbles: true, cancelable: true });
+        document.querySelector('h1')?.dispatchEvent(event);
+      },
+      [pdf, type] as const,
+    );
+  const frame = page.locator('.drop-frame');
+
+  await page.locator('#langs-change').click();
+  await expect(page.locator('#langs-dialog')).toBeVisible();
+  await drag('dragover');
+  await expect(frame).toBeHidden();
+  await drag('drop');
+  await expect(page.locator('.job')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#langs-dialog')).toBeHidden();
+
+  await drag('dragover');
+  await expect(frame).toBeVisible();
+  await drag('drop');
+  await expect(frame).toBeHidden();
+  await expect(page.locator('.job')).toHaveCount(1);
+});
+
 test('an original page without any text says so beside its searchable copy (ADR 42)', async ({ page }) => {
   await page.goto('/');
   const clean = { ...(PAGES[1] as FixturePage), imageOnly: true };

@@ -147,17 +147,22 @@ main.tool {
   flex-direction: column;
   justify-content: center;
   min-height: calc(100svh - var(--bar));
-  padding-block: 40px 24px;
+  padding-block: 40px clamp(40px, 8svh, 96px); /* room under the facts, more in a taller window */
 }
-/* The drop zone takes up spare height, to a point; past that, everything sits in the middle. */
+/* The drop zone keeps a wide shape, taller only if its text needs it. Spare height goes around the
+   parts, not into the zone. */
 .first-screen > .panel {
-  flex: 1 0 auto;
-  max-height: 460px;
+  flex: none;
+  width: 100%;
+  aspect-ratio: 3 / 2;
 }
 /* Files, or unfinished work from earlier, come right under the tool, not a window further down. */
 main.tool:has(.job, .unfinished:not([hidden])) .first-screen {
   min-height: 0;
   padding-bottom: 0;
+  > .panel {
+    aspect-ratio: auto;
+  }
 }
 
 /* Wide screens: the top bar spans the page, and the tool's page sets its headline beside the drop zone,
@@ -188,15 +193,8 @@ main.tool:has(.job, .unfinished:not([hidden])) .first-screen {
   .first-screen > :is(.intro, .panel) {
     align-self: center;
   }
-  .first-screen > .panel {
-    min-height: min(52svh, 540px);
-    max-height: none;
-  }
   .first-screen > .facts {
     grid-column: 1 / -1;
-  }
-  main.tool:has(.job, .unfinished:not([hidden])) .first-screen > .panel {
-    min-height: 0;
   }
   .tool h1 {
     font-size: clamp(44px, 4.4vw, 52px);
