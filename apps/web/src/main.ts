@@ -187,14 +187,17 @@ sampleButton.addEventListener('click', () => {
     .finally(() => sampleButton.removeAttribute('aria-disabled'));
 });
 
-/** On the sample's card: the scan as it is, to check in any PDF reader. */
-function sampleLink(): HTMLAnchorElement {
+/** Under the converted sample's downloads: the scan as it was, to check in any PDF reader. */
+function sampleNote(): HTMLElement {
   const link = document.createElement('a');
-  link.className = 'link accent sample-link';
+  link.className = 'link accent';
   link.href = `/${SAMPLE_FILE}`;
   link.download = SAMPLE_FILE;
   link.textContent = 'Download original (not searchable)'; // so nobody takes it for the result
-  return link;
+  const note = document.createElement('p');
+  note.className = 'job-note';
+  note.append('Still not convinced? ', link);
+  return note;
 }
 
 // PDFs and images opened from the file manager ("Open with" ClearScan, once installed; ADR 46, 50) arrive
@@ -428,7 +431,6 @@ function createJob(file: File, batchIndex: number, added: Added, again: boolean)
   name.textContent = added.name;
   name.title = added.title;
   q<HTMLElement>('.job-meta').textContent = formatSize(added.size);
-  if (added.sample) q('.job-status').after(sampleLink());
 
   const job: Job = {
     file,
@@ -1295,6 +1297,7 @@ function finish(
   } catch (error) {
     console.error(error);
   }
+  if (job.added.sample) job.actions.after(sampleNote()); // between the downloads and the summary (ADR 63)
   // Just above the downloads, which it is about (ADR 53).
   if (job.password) {
     const note = document.createElement('p');
