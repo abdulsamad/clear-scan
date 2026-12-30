@@ -187,6 +187,16 @@ sampleButton.addEventListener('click', () => {
     .finally(() => sampleButton.removeAttribute('aria-disabled'));
 });
 
+/** On the sample's card: the scan as it is, to open elsewhere and compare with what comes out. */
+function sampleLink(): HTMLAnchorElement {
+  const link = document.createElement('a');
+  link.className = 'link accent sample-link';
+  link.href = `/${SAMPLE_FILE}`;
+  link.download = SAMPLE_FILE;
+  link.textContent = 'Download the original scan to compare';
+  return link;
+}
+
 // PDFs and images opened from the file manager ("Open with" ClearScan, once installed; ADR 46, 50) arrive
 // through launchQueue, which TypeScript's DOM types don't know yet, and are added as a drop is. The
 // manifest's launch_handler hands them to a window that is already open, mid-conversion or not.
@@ -418,6 +428,7 @@ function createJob(file: File, batchIndex: number, added: Added, again: boolean)
   name.textContent = added.name;
   name.title = added.title;
   q<HTMLElement>('.job-meta').textContent = formatSize(added.size);
+  if (added.sample) q('.job-status').after(sampleLink());
 
   const job: Job = {
     file,
