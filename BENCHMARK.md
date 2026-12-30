@@ -102,7 +102,8 @@ There are two runs in CI:
 - **Quick set, automatic** (the first 4 pages of each category): on every pull request, and every commit
   pushed straight to `main`, that can change what is read (the OCR code, the benchmark, dependencies).
   Merging a pull request doesn't run it again: the pull request already did.
-- **Full set, by hand only:** nothing starts it by itself.
+- **Full set, weekly:** every Sunday night (UTC) on `main`, and by hand on a branch that changes how pages
+  are read.
 
 The quick set fails if any category's OCR or copy-paste CER rises by more than 0.1 percentage points over
 the committed baseline.
@@ -125,7 +126,7 @@ To accept an intended change, refresh both baselines and commit them with the ch
 
   Check that `platform` in the copied file is `linux` and that only the categories you expected moved.
 
-The full set is gated the same way: by hand in CI (`.github/workflows/full-benchmark.yml`) against
+The full set is gated the same way: in CI (`.github/workflows/full-benchmark.yml`) against
 `tools/bench/baseline-full-linux.json`, and on macOS against `tools/bench/baseline-full-darwin.json`.
 When a change moves the scores, refresh these too:
 
