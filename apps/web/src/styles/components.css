@@ -15,11 +15,27 @@
 }
 
 /* ---- Top bar ------------------------------------------------------------ */
+/* Stays at the top while the page scrolls (ADR 60). The bar spans the window; its padding keeps what is
+   in it as wide as the page below (--page and --gutter, set in base.css with the page's own width). */
 .topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-block: 20px 0;
+  padding-block: 12px;
+  padding-inline: max(var(--gutter), calc((100% - var(--page)) / 2 + var(--gutter)));
+  border-bottom: 1px solid var(--hairline);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+/* A phone on its side has no height to spare. */
+@media (max-height: 480px) {
+  .topbar {
+    position: relative;
+  }
 }
 .wordmark {
   display: inline-flex;
@@ -290,19 +306,20 @@
   font-size: 14px;
 }
 
-/* ---- Facts ---------------------------------------------------------------- */
+/* ---- Facts: one quiet row, a line between them (ADR 60) ------------------------------------- */
 .facts {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin-top: 8px;
+  margin-top: 16px;
 }
 .fact {
-  padding: 14px;
-  border-radius: var(--radius-m);
+  padding: 4px 14px;
   font-size: 13px;
   line-height: 1.4;
   color: var(--ink-2);
+}
+.fact + .fact {
+  border-inline-start: 1px solid var(--hairline);
 }
 .fact b {
   display: flex;
@@ -329,16 +346,22 @@
     padding-block: 56px;
   }
   .tool .facts {
-    gap: 16px;
-    margin-top: 40px;
+    margin-block: 32px 16px;
   }
   .tool .fact {
-    padding: 16px 18px;
+    padding: 4px 24px;
+  }
+  .tool .fact:first-child {
+    padding-inline-start: 0;
   }
 }
 @media (max-width: 560px) {
   .facts {
     grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .fact + .fact {
+    border-inline-start: 0;
   }
 }
 
@@ -510,7 +533,7 @@
     grid-row: 1 / span 50; /* beside every question; rows past the last one are empty */
     align-self: start;
     position: sticky;
-    top: 32px;
+    top: 92px; /* clear of the top bar */
     font-size: 28px;
     line-height: 1.15;
   }

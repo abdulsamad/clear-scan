@@ -880,8 +880,8 @@ const stem = (file: File) => stemOf(file.name);
  */
 const progressNote = (job: Job) =>
   job.password
-    ? "Keep this tab open. Progress isn't saved for files with a password."
-    : `Progress is saved: if this tab closes, ${addAgain(job)} to continue.`;
+    ? "Keep this tab open and visible: hidden tabs run much slower. Progress isn't saved for files with a password."
+    : `Keep this tab visible: hidden tabs run much slower. Progress is saved: if this tab closes, ${addAgain(job)} to continue.`;
 
 /** How to pick up saved progress: the same file again, or the same images together (ADR 50). */
 const addAgain = ({ added }: Job) =>

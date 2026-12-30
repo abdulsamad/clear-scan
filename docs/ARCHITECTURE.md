@@ -436,3 +436,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set on pull requests th
 | [57](adr/0057-faint-ink-short-turns.md)     | Faint ink read again; short pages tried turned; unread pages flagged   |
 | [58](adr/0058-theme-button.md)              | A sun and moon button instead of the picker; the page crossfades       |
 | [59](adr/0059-result-card.md)               | A finished card: files first, chart with the chosen page, Copy text    |
+| [60](adr/0060-calmer-page.md)               | A still backdrop, a top bar that stays, facts as one quiet row         |

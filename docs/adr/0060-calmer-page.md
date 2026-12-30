@@ -1,0 +1,38 @@
+# 60. A calmer page around the tool
+
+Date: 2026-12-30 - Status: accepted
+
+## Context
+
+The page sat on three large blurred colours that drifted all the time, against ADR 39's rule that
+nothing moves for decoration. Three glass cards of facts stood between the drop zone and the files, one
+of them advice ("Keep it visible") that only matters while a file converts. The maintainer's redesign
+(see ADR 59) had a quieter page, and that is what this takes from it.
+
+## Decision
+
+- **The backdrop is still:** one glow at the top over a faint grid of dots, drawn as two CSS gradients
+  from the tokens `--glow` and `--dots`. It is the same on the guides and the 404 page.
+- **The top bar stays on screen** on every page, except in windows under 480px tall. The root's
+  `scroll-padding-top` is the bar's height, so a card scrolled to or a control reached with Tab is never
+  hidden under it.
+- **The headline marks one word** as selected text, which is what the tool makes possible. The word is
+  `taglineMark` in `brand.json`; the build wraps it in `<mark>`, so the headline is still one line of
+  real text for search engines and screen readers.
+- **The facts are one row without cards:** never uploaded, time per page, languages.
+- **"Keep this tab visible" is said on the converting card,** with the note on saved progress. The
+  warning after the tab was hidden stays.
+
+## Considered
+
+- **A blinking caret after the marked word,** as in the redesign: decoration that never stops.
+- **Web fonts,** as in the redesign: the CSP allows none from other sites, and system fonts cost nothing.
+- **Category filters on the Questions:** nine questions don't need them, and the section has no script.
+- **A notice above the files while converting:** it would push the cards down just as one is clicked.
+
+## Consequences
+
+- Changing the bar's height means changing `scroll-padding-top` in `base.css` and the Questions
+  heading's `top` in `components.css` too.
+- The README's screenshots and the social card still show the old backdrop until they are made again
+  (`docs/RENAMING.md`); that needs a browser.

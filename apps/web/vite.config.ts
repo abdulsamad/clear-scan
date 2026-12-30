@@ -5,6 +5,9 @@ import { pagesPlugin } from './vite/pages.ts';
 import { seoPlugin } from './vite/seo.ts';
 import { swPlugin } from './vite/sw.ts';
 
+const escapeHtml = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
 /** Replaces `%BRAND_NAME%`, `%BRAND_DESCRIPTION%` etc. in the HTML pages from brand.json. */
 function brandPlugin(): Plugin {
   const values: Record<string, string> = {
@@ -20,9 +23,14 @@ function brandPlugin(): Plugin {
     name: 'clearscan-brand',
     transformIndexHtml(html) {
       return html.replace(/%(BRAND_[A-Z_]+)%/g, (match, key: string) => {
+        // The tagline with its marked word in <mark>: the one value that is markup (ADR 60).
+        if (key === 'BRAND_TAGLINE_MARKED') {
+          const word = escapeHtml(brand.taglineMark);
+          return escapeHtml(brand.tagline).replace(word, () => `<mark>${word}</mark>`);
+        }
         const value = values[key];
         if (value === undefined) throw new Error(`Unknown brand placeholder ${match} in an HTML page`);
-        return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+        return escapeHtml(value);
       });
     },
   };
