@@ -173,6 +173,26 @@ h1 mark::after {
   }
 }
 
+/* The tool has the first screen to itself: the questions start below it (ADR 61). Only while there is
+   nothing else to show: files, or unfinished work from earlier, move up under the drop zone instead. The
+   lengths taken off are what else is on that screen: top bar, padding, facts, space above the questions. */
+@media (min-width: 1024px) {
+  main.tool:not(:has(.job, .unfinished:not([hidden]))) {
+    grid-template-rows: minmax(calc(100svh - 296px), auto);
+    > .panel {
+      align-self: center;
+      min-height: min(52svh, 540px);
+    }
+  }
+}
+/* One column (tablets): the drop zone takes up the height. A phone's first screen is already full. */
+@media (min-width: 561px) and (max-width: 1023.98px) {
+  main.tool:not(:has(.job, .unfinished:not([hidden]))) .drop {
+    align-content: center;
+    min-height: calc(100svh - 540px);
+  }
+}
+
 /* A theme change lands at once (theme.ts turns transitions off for one frame), rather than each
    control fading its colours on its own schedule: the page fades as one picture instead (below). Only
    the theme button's icon keeps its transitions, as it turns from sun to moon. */
