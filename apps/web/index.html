@@ -132,22 +132,18 @@
         <details class="glass">
           <summary>Are my files uploaded?</summary>
           <div class="answer">
+            <p>No. Your files never leave your device. All the reading happens in your browser.</p>
             <p>
-              No. All the reading happens in your browser, and nothing on the page can send a PDF anywhere.
-              When a job finishes, the site counts
+              After each file, the site counts a few rough numbers, such as its size, its page count and how
+              well it read. That never includes the file, its name, its text or anything about who you are.
+            </p>
+            <p>
               <a
                 href="%BRAND_REPO_URL%/blob/main/docs/adr/0013-anonymous-usage-counter.md"
                 target="_blank"
                 rel="noopener"
-                >one anonymous event</a
-              >
-              on its own domain: how it ended, the size rounded to a megabyte, the page count rounded up to
-              ten, how many languages were used, whether you tried pages first, and whether it came from
-              "Convert again". For a finished file it also says on roughly what share of the pages put through
-              OCR no text was found, and what share of the pages with text found read with low confidence -
-              each only as none, under a tenth, under half, half or more, or nothing to measure. If a link on
-              our own PolyChat brought you here, it adds the word "polychat". It holds no file names,
-              contents, text, cookies or IDs, and it is skipped if your browser sends Global Privacy Control.
+                >See everything that is counted</a
+              >. If your browser sends the Global Privacy Control signal, nothing is.
             </p>
           </div>
         </details>
