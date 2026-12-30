@@ -448,3 +448,4 @@ that touch OCR, not again after a merge; e2e in all three browsers when started 
 | [62](adr/0062-guides-layout.md)             | The guides look like the tool's page: intro, example, facts, two columns |
 | [63](adr/0063-sample.md)                    | "Try a sample": six real scanned pages, never counted or saved           |
 | [64](adr/0064-try-longer-files.md)          | Trying pages first is offered from six pages; shorter files just convert |
+| [66](adr/0066-compare-on-a-phone.md)        | On a phone the comparison shows one side at a time, the result first     |
