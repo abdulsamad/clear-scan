@@ -522,6 +522,36 @@ test('a file can be dropped anywhere on the page, but not behind a dialog (ADR 6
   await expect(page.locator('.job')).toHaveCount(1);
 });
 
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  test(`the page ${reducedMotion === 'reduce' ? 'does not glide' : 'glides'} to make room for a file, reduced motion: ${reducedMotion} (ADR 61)`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    // Note what the page itself animates, and which properties.
+    await page.evaluate(() => {
+      const glides: string[] = [];
+      Object.assign(window, { glides });
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, options) {
+        const properties = Object.keys((frames as Keyframe[])[0] ?? {}).join();
+        glides.push(`${this.classList[0]}: ${properties}`);
+        return animate.call(this, frames, options);
+      };
+    });
+    const glides = () => page.evaluate(() => (window as unknown as { glides: string[] }).glides);
+    const pdf = Buffer.from(await makeScannedPdf(page, [PAGES[1] as FixturePage]));
+    await page.setInputFiles('#file', { name: 'glide.pdf', mimeType: 'application/pdf', buffer: pdf });
+    await expect(page.locator('.job')).toBeInViewport();
+    if (reducedMotion === 'reduce') {
+      expect(await glides()).toEqual([]);
+    } else {
+      await expect.poll(glides).toEqual(expect.arrayContaining(['facts: transform', 'jobs: transform']));
+    }
+  });
+}
+
 test('an original page without any text says so beside its searchable copy (ADR 42)', async ({ page }) => {
   await page.goto('/');
   const clean = { ...(PAGES[1] as FixturePage), imageOnly: true };

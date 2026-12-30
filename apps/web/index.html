@@ -19,11 +19,11 @@
     <!-- partial:topbar -->
 
     <!-- Shown over the page while a file is dragged across it (main.ts, ADR 61). -->
-    <div class="drop-frame" aria-hidden="true"><span>Drop it anywhere here</span></div>
+    <div class="drop-frame" aria-hidden="true"><span>Drop PDFs or images anywhere</span></div>
 
     <main class="tool">
       <!-- Fills the window while there are no files, so the questions start below it (ADR 61). -->
-      <div class="first-screen">
+      <div class="first-screen" id="first-screen">
         <div class="intro">
           <div class="eyebrow glass">
             <span class="dot"

@@ -227,35 +227,42 @@
     box-shadow var(--dur-base) var(--ease-out),
     transform var(--dur-base) var(--ease-out);
 }
-/* Dragging a file over: the zone leans in and its ring tightens. */
-.drop.over {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
-  transform: scale(0.99);
-}
-/* A file dragged anywhere over the page: a frame round the window says it can be let go (ADR 61). */
+/* A file dragged over the page: the whole window becomes the drop zone, and covers the page so that the
+   zone on it isn't a second one to aim for (ADR 61). */
 .drop-frame {
-  display: none;
+  display: grid;
+  place-items: center;
   position: fixed;
-  inset: 8px;
+  inset: 0;
   z-index: 100;
+  padding: 24px;
+  text-align: center;
   pointer-events: none;
-  border: 2px dashed var(--accent);
-  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--bg) 95%, transparent);
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    visibility var(--dur-fast);
 }
 body.dropping .drop-frame {
-  display: grid;
-  place-items: end center;
+  visibility: visible;
+  opacity: 1;
+}
+.drop-frame::before {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius-xl);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
 }
 .drop-frame span {
-  margin-bottom: 24px;
-  padding: 10px 20px;
-  border-radius: 999px;
+  position: relative;
+  font-size: 24px;
   font-weight: 600;
+  letter-spacing: -0.02em;
   color: var(--ink);
-  background: var(--bg);
-  border: 1px solid var(--accent);
 }
 /* Files dropped or picked: the zone takes them in with one soft press. */
 .drop.absorb {
@@ -310,9 +317,6 @@ body.dropping .drop-frame {
     0 6px 16px -4px color-mix(in srgb, var(--accent) 60%, transparent),
     inset 0 1px 0 rgb(255 255 255 / 0.3);
   transition: transform var(--dur-enter) var(--ease-out);
-}
-.drop.over .drop-icon {
-  transform: translateY(-3px);
 }
 @media (hover: hover) and (pointer: fine) {
   .drop:hover .drop-icon {
@@ -971,8 +975,6 @@ footer {
   .drop.absorb .drop-icon {
     animation: none;
   }
-  .drop.over,
-  .drop.over .drop-icon,
   .drop:hover .drop-icon,
   .drop:active,
   .btn:active {
