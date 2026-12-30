@@ -166,6 +166,14 @@ export function checkPlan(
 }
 
 /**
+ * The pages the comparison steps through when opened at `page`: the plan's, or the whole file when the
+ * page isn't one of them (chosen in the chart, ADR 59).
+ */
+export function pagesFrom(plan: Pick<CheckPlan, 'pages'>, page: number, total: number): number[] {
+  return plan.pages.includes(page) ? plan.pages : Array.from({ length: total }, (_, i) => i + 1);
+}
+
+/**
  * Whether the document's language may have been chosen wrong (the hint that follows a try or a
  * conversion): half or more of the pages read by OCR with text came out below LOW_CONFIDENCE. Kept,
  * blank and failed pages say nothing about the language, so they are not counted.
@@ -386,13 +394,19 @@ function describeBar(bar: Bar, series: readonly PagePoint[]): string {
   return `Pages ${bar.from}-${bar.to}: ${parts.join(', ')}`;
 }
 
+/**
+ * Opens a page (1-based) beside its original. Settles once it is open or couldn't be opened; what went
+ * wrong is written in `note`.
+ */
+export type InspectPage = (page: number, note: HTMLElement) => Promise<void>;
+
 interface PagePanel {
   element: HTMLElement;
   show(bar: Bar): void;
 }
 
 /** What was read on the chosen page, and the button that opens it beside the original. */
-function pagePanel(summary: Summary, onInspect: (page: number) => void): PagePanel {
+function pagePanel(summary: Summary, onInspect: InspectPage): PagePanel {
   const element = el('div', 'page-panel');
   const body = el('div', 'page-panel-body');
   const readout = el('p', 'readout');
@@ -401,9 +415,30 @@ function pagePanel(summary: Summary, onInspect: (page: number) => void): PagePan
   excerpt.dir = 'auto'; // Arabic and Urdu read from the right, whatever the page around them does
   const inspect = el('button', 'btn inspect-page');
   inspect.type = 'button';
+  const note = el('p', 'page-note');
+  note.setAttribute('role', 'status');
   let page = 1;
-  inspect.addEventListener('click', () => onInspect(page));
-  body.append(readout, facts, excerpt);
+  // Opening a large file takes seconds, so the button pressed says so, whichever bar is pointed at then.
+  let opening = 0;
+  const label = () => {
+    inspect.textContent = opening
+      ? `Opening page ${opening.toLocaleString()}`
+      : `Inspect page ${page.toLocaleString()}`;
+    if (opening) inspect.setAttribute('aria-busy', 'true');
+    else inspect.removeAttribute('aria-busy');
+  };
+  inspect.addEventListener('click', async () => {
+    if (opening) return;
+    opening = page;
+    label();
+    try {
+      await onInspect(page, note);
+    } finally {
+      opening = 0;
+      label();
+    }
+  });
+  body.append(readout, facts, excerpt, note);
   element.append(body, inspect);
   return {
     element,
@@ -415,13 +450,13 @@ function pagePanel(summary: Summary, onInspect: (page: number) => void): PagePan
       // A bar of several pages shows one of them: say which.
       facts.textContent = bar.from === bar.to ? words : `Page ${page.toLocaleString()}: ${words}`;
       excerpt.textContent = text?.excerpt ?? '';
-      inspect.textContent = `Inspect page ${page.toLocaleString()}`;
+      label();
     },
   };
 }
 
 /** The chart and the chosen page under it. A file of one page has no chart: there is nothing to choose. */
-function pageCheck(summary: Summary, onInspect: (page: number) => void): HTMLElement {
+function pageCheck(summary: Summary, onInspect: InspectPage): HTMLElement {
   const section = el('div', 'page-check');
   const bars = chartBars(summary.series);
   const panel = pagePanel(summary, onInspect);
@@ -552,12 +587,8 @@ function textTotals(summary: Summary): HTMLElement {
   return list;
 }
 
-/** The summary block for a finished file. `onInspect` opens a page (1-based) beside its original. */
-export function renderSummary(
-  summary: Summary,
-  fileName: string,
-  onInspect: (page: number) => void,
-): HTMLElement {
+/** The summary block for a finished file. */
+export function renderSummary(summary: Summary, fileName: string, onInspect: InspectPage): HTMLElement {
   const section = el('section', 'summary');
   section.setAttribute('aria-label', `Summary of ${fileName}`);
   const details = el('details', 'more');

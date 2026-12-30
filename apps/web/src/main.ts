@@ -13,7 +13,7 @@ import { initLanguagePicker, languageName, openLanguagePicker, selectedLanguages
 // Loaded with the pipeline once a file arrives, so the page itself stays small.
 import type { Compare } from './compare';
 import type { Review } from './review';
-import type { CheckPlan, Summary } from './summary';
+import type { CheckPlan, InspectPage, Summary } from './summary';
 import { finishedTitle, titleStage, type TitleStage, workingTitle } from './tabtitle';
 import { initThemeToggle } from './theme';
 import { createUnlock, type Unlock } from './unlock';
@@ -1095,7 +1095,7 @@ async function runJob(job: Job): Promise<Outcome> {
     logPageFailures(result.failures);
     if (result.jobKey) finishedKeys.add(result.jobKey); // its saved pages wait for the download (see below)
     const summaryModule = await views;
-    const summarise = (onInspect: (page: number) => void) => {
+    const summarise = (onInspect: InspectPage) => {
       if (!summaryModule) throw new Error('Summary unavailable');
       const { checkPlan, renderSummary, summarize } = summaryModule;
       const summary = summarize(result, {
@@ -1161,7 +1161,7 @@ function finish(
   result: OcrResult,
   elapsedMs: number,
   forgetJob: (key: string) => Promise<void>,
-  summarise: (onInspect: (page: number) => void) => {
+  summarise: (onInspect: InspectPage) => {
     summary: Summary;
     view: HTMLElement;
     plan: CheckPlan | null;
@@ -1210,7 +1210,9 @@ function finish(
   // The summary comes last: if drawing it fails, the files are still there to download.
   try {
     let check: CheckView | null = null;
-    const { summary, view, plan } = summarise((page) => check && void checkPages(check, page));
+    const { summary, view, plan } = summarise(async (page, note) => {
+      if (check) await checkPages(check, page, note);
+    });
     check = plan && addCheck(job, summary, plan);
     showQuality(job, summary, check);
     showLanguageHint(job, summary);
@@ -1361,10 +1363,10 @@ function addCheck(job: Job, summary: Summary, plan: CheckPlan): CheckView {
  * Open the comparison of a finished file at a page (1-based). It steps through the plan's pages, or
  * through the whole file when the page isn't one of them (chosen in the chart, ADR 59). Reads the file
  * and the result's Blob only now and lets both go when the dialog closes. While opening, the button says
- * so and keeps focus.
+ * so and keeps focus. What goes wrong is said in `note`, beside whatever was pressed.
  */
-async function checkPages(view: CheckView, page: number): Promise<void> {
-  const { job, summary, plan, button, note } = view;
+async function checkPages(view: CheckView, page: number, note = view.note): Promise<void> {
+  const { job, summary, plan, button } = view;
   const { outputs } = job;
   if (!outputs || checking?.view.job === job) return; // opening or open already
   closeCheck(); // another card's, still opening
@@ -1377,11 +1379,16 @@ async function checkPages(view: CheckView, page: number): Promise<void> {
     abort: new AbortController(),
   };
   checking = current;
+  view.note.textContent = '';
   note.textContent = '';
   button.textContent = 'Opening pages';
   button.setAttribute('aria-busy', 'true');
   try {
-    const [core, views] = await Promise.all([import('@clearscan/core'), import('./compare')]);
+    const [core, views, { pagesFrom }] = await Promise.all([
+      import('@clearscan/core'),
+      import('./compare'),
+      import('./summary'),
+    ]);
     await released; // a preview closed just now may still be letting go of its copies of a file
     if (checking !== current) return;
     // The same way a try opens them, so the pages are drawn the same way.
@@ -1400,7 +1407,7 @@ async function checkPages(view: CheckView, page: number): Promise<void> {
     if (checking !== current) return;
     if (result.pageCount !== preview.pageCount) throw new Error('The result has a different number of pages');
     // A converted file keeps its pages in place, so page n of the file is page n of the result.
-    const pages = plan.pages.includes(page) ? plan.pages : summary.series.map((point) => point.page);
+    const pages = pagesFrom(plan, page, summary.pages);
     const steps = pages.map((n) => ({
       original: n - 1,
       result: n - 1,
