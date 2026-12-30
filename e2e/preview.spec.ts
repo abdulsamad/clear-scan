@@ -542,6 +542,29 @@ test('a file can be dropped anywhere on the page, but not behind a dialog (ADR 6
   await expect(page.locator('.job')).toHaveCount(1);
 });
 
+test('with a mouse, the drop zone says files can be dropped anywhere (ADR 61)', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('Drop PDFs or images anywhere').last()).toBeVisible();
+  await expect(page.locator('#file')).toHaveAccessibleDescription(
+    'or click here to choose. Images added together make one PDF.',
+  );
+  await expect(page.getByText('Choose PDFs or images')).toBeHidden();
+});
+
+test.describe('on a phone', () => {
+  test.skip(({ browserName }) => browserName !== 'chromium', 'only Chromium emulates a touch screen here');
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('the drop zone says to choose files, not to drop them (ADR 61)', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByText('Choose PDFs or images')).toBeVisible();
+    await expect(page.locator('#file')).toHaveAccessibleDescription(
+      'Tap here to start. Images added together make one PDF.',
+    );
+    await expect(page.locator('.drop .for-mouse').first()).toBeHidden();
+  });
+});
+
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   test(`the page ${reducedMotion === 'reduce' ? 'does not glide' : 'glides'} to make room for a file, reduced motion: ${reducedMotion} (ADR 61)`, async ({
     page,

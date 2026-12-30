@@ -27,6 +27,10 @@ the one thing to do there. Portrait tablets had the same.
 - **A file can be dropped anywhere on the page,** not only on the drop zone: while one is dragged over it
   the whole window becomes the drop zone and covers the page, so there aren't two to choose from. Not while a dialog is open, as the file would land behind it, and not
   for something dragged from the page itself, such as a page's picture.
+- **The drop zone's words say so once:** "Drop PDFs or images anywhere, or click here to choose." They said
+  "here, or anywhere on this page", two answers to one question. On a touch screen, where nobody drags a
+  file, they are "Choose PDFs or images. Tap here to start." CSS picks (`hover` and `pointer`), so only the
+  words shown are read out.
 
 ## Consequences
 

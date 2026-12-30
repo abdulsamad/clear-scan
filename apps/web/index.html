@@ -58,9 +58,14 @@
                 <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
               </svg>
             </span>
-            <strong>Drop PDFs or images here</strong>
+            <!-- Nobody drags a file on a phone, so touch screens get their own words (components.css). -->
+            <strong
+              ><span class="for-mouse">Drop PDFs or images anywhere</span
+              ><span class="for-touch">Choose PDFs or images</span></strong
+            >
             <span class="sub" id="drop-sub"
-              >or anywhere on this page, or click to choose. Images added together make one PDF.</span
+              ><span class="for-mouse">or click here to choose.</span
+              ><span class="for-touch">Tap here to start.</span> Images added together make one PDF.</span
             >
           </label>
           <div class="langs">
