@@ -76,6 +76,8 @@ export interface Added {
   size: number;
   /** How many images make its PDF; 0 for a PDF added as one. */
   images: number;
+  /** The site's own sample (ADR 63), not a visitor's file: never counted, saved or asked about. */
+  sample?: true;
 }
 
 /** What the card made of `input` stands for. */

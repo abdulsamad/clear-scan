@@ -1,0 +1,35 @@
+# 63. A sample to try
+
+Date: 2026-12-30 - Status: accepted
+
+## Context
+
+A visitor without a scan at hand can't see what the tool does, and some won't hand a private document
+to a site they have just met, whatever it says about privacy.
+
+## Decision
+
+- **"No scan? Try a sample"** sits at the end of the language row under the drop zone, so the panel is no
+  taller. It adds three pages as if they had been dropped: the pages show, and the visitor converts them.
+  Nothing converts by itself, as for any file (ADR 14).
+- **A real scan:** pages 36, 6 and 86 of _The Mummy_, Volume 1 (1827), from the benchmark's
+  `historical-1827` category. Public domain, on yellowed paper, with no text layer. Three pages, so the
+  finished card has its chart (ADR 59). `scripts/sample-pdf.ts` makes the file.
+- **Downloaded only when asked for** (1.2 MB) and not stored for offline use (ADR 46): someone offline
+  has the tool already.
+- **Not counted** (ADR 13). The totals are of people's own files. That holds for "Convert again" on it
+  too. The sample downloaded and then dropped by hand is a file like any other.
+- **Not saved for resuming, and no question on leaving:** it is a click away.
+
+## Considered
+
+- **A page drawn for the purpose:** cleaner than anything people scan, so it would promise too much.
+- **Showing a finished result without converting:** quicker, but it wouldn't show the tool working on
+  the visitor's own computer.
+
+## Consequences
+
+- It is English. With another language chosen it reads worse, and the card's language hint says so, as
+  for any file.
+- Tests: `e2e/usage.spec.ts` (added, converted, not counted, nothing saved, no question on leaving) and
+  `scripts/check-dist.ts` (the file is in the build).

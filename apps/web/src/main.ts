@@ -86,6 +86,9 @@ const jobTemplate = byId<HTMLTemplateElement>('job-tpl');
 const hiddenWarning = byId('hidden-warn');
 const fileInput = byId<HTMLInputElement>('file');
 const dropZone = byId('drop');
+const sampleButton = byId<HTMLButtonElement>('try-sample');
+const SAMPLE_FILE = 'sample-book-1827.pdf';
+const SAMPLE_LABEL = sampleButton.textContent;
 const forceOcr = byId<HTMLInputElement>('force-ocr');
 const batchBar = byId('batch');
 const convertAllButton = byId<HTMLButtonElement>('convert-all');
@@ -165,6 +168,25 @@ dropZone.addEventListener('animationend', (event) => {
   if (event.target === dropZone) dropZone.classList.remove('absorb');
 });
 
+// "Try a sample" (ADR 63): three scanned pages from this site, added as a dropped file is.
+sampleButton.addEventListener('click', () => {
+  if (sampleButton.getAttribute('aria-disabled') === 'true') return;
+  sampleButton.setAttribute('aria-disabled', 'true'); // not `disabled`, which would drop keyboard focus
+  sampleButton.textContent = 'Opening the sample';
+  fetch(`/${SAMPLE_FILE}`)
+    .then(async (response) => {
+      if (!response.ok) throw new Error(`${SAMPLE_FILE}: ${response.status}`);
+      const file = new File([await response.arrayBuffer()], SAMPLE_FILE, { type: 'application/pdf' });
+      addFiles([file], { ...addedOf({ kind: 'pdf', file }), sample: true });
+      sampleButton.textContent = SAMPLE_LABEL;
+    })
+    .catch((error: unknown) => {
+      logError(error);
+      sampleButton.textContent = "Couldn't open the sample. Try again";
+    })
+    .finally(() => sampleButton.removeAttribute('aria-disabled'));
+});
+
 // PDFs and images opened from the file manager ("Open with" ClearScan, once installed; ADR 46, 50) arrive
 // through launchQueue, which TypeScript's DOM types don't know yet, and are added as a drop is. The
 // manifest's launch_handler hands them to a window that is already open, mid-conversion or not.
@@ -184,7 +206,7 @@ function openLaunchedFiles({ files }: LaunchParams): void {
 }
 if ('launchQueue' in window) (window.launchQueue as LaunchQueue).setConsumer(openLaunchedFiles);
 
-/** Add files as cards. `again`: what the one file stands for, when a card's PDF is added again. */
+/** Add files as cards. `again`: what the one file stands for, for a card's PDF added again or the sample. */
 function addFiles(files: readonly File[], again?: Added): void {
   if (!files.length) return;
   absorb();
@@ -893,14 +915,21 @@ cancelAllButton.addEventListener('click', cancelAll);
 
 const stem = (file: File) => stemOf(file.name);
 
+/** Count a job that ended (ADR 13), unless it was the sample: the totals are of people's own files. */
+const count = (job: Job, ...event: Parameters<typeof countJob>) => {
+  if (!job.added.sample) countJob(...event);
+};
+
 /**
  * What the card says while pages are read: how to pick up where it stops, or, for a file with a
  * password, whose pages are never saved (ADR 53), to keep the tab open.
  */
 const progressNote = (job: Job) =>
-  job.password
-    ? "Keep this tab open and visible: hidden tabs run much slower. Progress isn't saved for files with a password."
-    : `Keep this tab visible: hidden tabs run much slower. Progress is saved: if this tab closes, ${addAgain(job)} to continue.`;
+  job.added.sample
+    ? 'Keep this tab visible: hidden tabs run much slower.'
+    : job.password
+      ? "Keep this tab open and visible: hidden tabs run much slower. Progress isn't saved for files with a password."
+      : `Keep this tab visible: hidden tabs run much slower. Progress is saved: if this tab closes, ${addAgain(job)} to continue.`;
 
 /** How to pick up saved progress: the same file again, or the same images together (ADR 50). */
 const addAgain = ({ added }: Job) =>
@@ -1108,6 +1137,7 @@ async function runJob(job: Job): Promise<Outcome> {
       forceOcr: forceOcr.checked,
       fileName: job.added.name, // kept with the saved pages, on this device only (ADR 47)
       password: job.password ?? undefined, // then nothing is saved (ADR 53)
+      resume: !job.added.sample, // nor for the sample, which is a click away
     });
     const finishedAt = performance.now();
     const elapsedMs = finishedAt - startedAt;
@@ -1133,7 +1163,7 @@ async function runJob(job: Job): Promise<Outcome> {
         return refreshUnfinished();
       });
     reshape(job, () => finish(job, result, elapsedMs, forgetThenRefresh, summarise));
-    countJob('done', {
+    count(job, 'done', {
       fileBytes: job.file.size,
       pages: result.pages.length,
       languages: languages.length,
@@ -1153,7 +1183,7 @@ async function runJob(job: Job): Promise<Outcome> {
       askForPassword(job, error.code === 'wrong-password');
       return 'locked';
     }
-    countJob(cancelled ? 'cancelled' : 'failed', {
+    count(job, cancelled ? 'cancelled' : 'failed', {
       fileBytes: job.file.size,
       pages: pageCount,
       languages: languages.length,
@@ -1165,7 +1195,8 @@ async function runJob(job: Job): Promise<Outcome> {
         setState(job, 'cancelled', 'Cancelled');
         // Pages read so far stay saved, so the same file picks up where it stopped. (After a failure
         // there is no such hint: the same file fails the same way.)
-        if (pagesDone && !job.password) showDetail(job, `Progress is saved: ${addAgain(job)} to continue.`);
+        if (pagesDone && !job.password && !job.added.sample)
+          showDetail(job, `Progress is saved: ${addAgain(job)} to continue.`);
       });
     } else {
       logError(error);
@@ -1223,7 +1254,7 @@ function finish(
   job.actions.append(pdfLink, textLink);
   if (result.text.trim()) addCopy(job, result.text);
   finished.add(job);
-  untaken.add(job);
+  if (!job.added.sample) untaken.add(job);
   updateResults();
 
   // The summary comes last: if drawing it fails, the files are still there to download.
