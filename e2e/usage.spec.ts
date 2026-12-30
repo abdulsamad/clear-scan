@@ -93,6 +93,39 @@ test('the sample opens and converts like any file, but is not counted, saved or 
   await expect(page.locator('#unfinished')).toBeHidden();
 });
 
+for (const [width, height] of [
+  [1440, 900],
+  [1920, 1080],
+  [390, 844],
+] as const) {
+  test(`the page scrolls to just above the sample's card, even while it glides, at ${width} x ${height}`, async ({
+    page,
+  }) => {
+    // Glides far slower than the pages take to open, so the second scroll always comes in the middle of one.
+    await page.addInitScript(() => {
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (frames, options) {
+        return animate.call(this, frames, { ...(options as KeyframeAnimationOptions), duration: 6000 });
+      };
+    });
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await page.locator('#try-sample').click();
+    const card = page.locator('.job');
+    await expect(card.locator('.review')).toBeVisible({ timeout: 30_000 });
+    // At rest: every glide over, and the card's top below the top bar, near the top of the window.
+    await page.evaluate(() =>
+      Promise.all(
+        [...document.querySelectorAll('main *')].flatMap((el) => el.getAnimations()).map((a) => a.finished),
+      ),
+    );
+    const bar = await page.locator('.topbar').evaluate((el) => el.getBoundingClientRect().bottom);
+    const top = () => card.evaluate((el) => el.getBoundingClientRect().top);
+    await expect.poll(top).toBeGreaterThanOrEqual(bar);
+    await expect.poll(top).toBeLessThanOrEqual(bar + 40);
+  });
+}
+
 test('a sample that cannot be fetched says so, and can be tried again', async ({ page }) => {
   await page.goto('/');
   await page.route('**/sample-book-1827.pdf', (route) => route.abort());
