@@ -77,6 +77,28 @@ test('robots.txt and sitemap.xml are served with the site address in them', asyn
   expect(xml).not.toContain('lastmod');
 });
 
+test('the questions start below the first screen, whatever its size (ADR 61)', async ({ page }) => {
+  await page.goto('/');
+  const faq = page.getByRole('region', { name: 'Questions' });
+  const sizes = [
+    [390, 844], // phone
+    [820, 1180], // tablet
+    [1280, 720],
+    [1440, 900],
+    [1920, 1080],
+    [2560, 1440],
+  ] as const;
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    const top = await faq.evaluate((el) => el.getBoundingClientRect().top);
+    expect(top, `${width} x ${height}`).toBeGreaterThanOrEqual(height);
+    // Below it, not far below: the drop zone and the facts are all on the first screen but a phone's.
+    if (width < 561) continue;
+    const facts = await page.locator('.facts').evaluate((el) => el.getBoundingClientRect().bottom);
+    expect(facts, `facts at ${width} x ${height}`).toBeLessThanOrEqual(height);
+  }
+});
+
 test('the Questions section opens from the keyboard and shows its answer', async ({ page }) => {
   await page.goto('/');
   const faq = page.getByRole('region', { name: 'Questions' });

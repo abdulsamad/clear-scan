@@ -437,3 +437,4 @@ typecheck, unit, build, e2e in Chromium, benchmark quick set on pull requests th
 | [58](adr/0058-theme-button.md)              | A sun and moon button instead of the picker; the page crossfades       |
 | [59](adr/0059-result-card.md)               | A finished card: files first, chart with the chosen page, Copy text    |
 | [60](adr/0060-calmer-page.md)               | A still backdrop, a top bar that stays, facts as one quiet row         |
+| [61](adr/0061-first-screen.md)              | The tool fills the first screen; the questions start below it          |
