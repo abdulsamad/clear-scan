@@ -68,6 +68,7 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   src/save.ts           download all as a ZIP, save all to a folder: names, limits, streaming (ADR 45)
   src/languages.ts      language picker
   src/usage.ts          anonymous usage counter: the one event, skipped under GPC (ADR 13)
+  src/firstscreen.ts    glides the page when the first screen shrinks to make room for files (ADR 61)
   src/theme.ts          the top bar's sun and moon button: the system's theme or the other one, kept per browser (ADR 56, 58)
   public/theme-boot.js  applies the stored theme before the first paint (ADR 56)
   src/styles/           tokens.css (design tokens), base.css, components.css

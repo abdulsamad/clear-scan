@@ -7,6 +7,7 @@ import type { UnfinishedJob } from '@clearscan/core/resume';
 import { assets, createCanvas } from './assets';
 import { downloadLink, outputName, saveBlob } from './download';
 import { CONVERT_FAILED, IMAGES_FAILED, isOcrError, logError, logPageFailures, userMessage } from './errors';
+import { initFirstScreen } from './firstscreen';
 import { formatDuration, formatSize, pageList, pageListParts, plural } from './format';
 import { type Added, addedOf, groupInputs, type Input, rejectionText, stemOf } from './inputs';
 import { initLanguagePicker, languageName, openLanguagePicker, selectedLanguages } from './languages';
@@ -78,6 +79,7 @@ function byId<T extends HTMLElement>(id: string): T {
 }
 
 initThemeToggle(byId<HTMLButtonElement>('theme-toggle'));
+initFirstScreen(byId('first-screen'));
 
 const jobsList = byId<HTMLUListElement>('jobs');
 const jobTemplate = byId<HTMLTemplateElement>('job-tpl');
@@ -140,7 +142,6 @@ function takesDrop({ dataTransfer }: DragEvent): boolean {
   return !!dataTransfer?.types.includes('Files');
 }
 function showDropTarget(on: boolean): void {
-  dropZone.classList.toggle('over', on);
   document.body.classList.toggle('dropping', on);
 }
 for (const type of ['dragenter', 'dragover'] as const) {
