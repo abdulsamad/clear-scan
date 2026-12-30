@@ -234,6 +234,29 @@
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
   transform: scale(0.99);
 }
+/* A file dragged anywhere over the page: a frame round the window says it can be let go (ADR 61). */
+.drop-frame {
+  display: none;
+  position: fixed;
+  inset: 8px;
+  z-index: 100;
+  pointer-events: none;
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius-xl);
+}
+body.dropping .drop-frame {
+  display: grid;
+  place-items: end center;
+}
+.drop-frame span {
+  margin-bottom: 24px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--bg);
+  border: 1px solid var(--accent);
+}
 /* Files dropped or picked: the zone takes them in with one soft press. */
 .drop.absorb {
   animation: absorb 420ms var(--ease-out);

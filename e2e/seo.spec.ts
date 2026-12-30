@@ -95,7 +95,13 @@ test('the questions start below the first screen, whatever its size (ADR 61)', a
     // Below it, not far below: the drop zone and the facts are all on the first screen but a phone's.
     if (width < 561) continue;
     const facts = await page.locator('.facts').evaluate((el) => el.getBoundingClientRect().bottom);
-    expect(facts, `facts at ${width} x ${height}`).toBeLessThanOrEqual(height);
+    expect(facts, `facts at ${width} x ${height}`).toBeLessThanOrEqual(height - 40);
+    // The drop zone's panel stays clearly wider than it is tall.
+    const shape = await page.locator('.first-screen > .panel').evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return box.width / box.height;
+    });
+    expect(shape, `panel at ${width} x ${height}`).toBeGreaterThan(1.3);
   }
 });
 

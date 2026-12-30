@@ -126,25 +126,39 @@ fileInput.addEventListener('change', () => {
   fileInput.value = '';
 });
 
+// Files can be dropped anywhere on the page (ADR 61), but not behind an open dialog.
+/** Something of the page's own is being dragged, such as a page's picture: not a file to add. */
+let draggingOwn = false;
+addEventListener('dragstart', () => (draggingOwn = true));
+addEventListener('dragend', () => (draggingOwn = false));
+
+function takesDrop({ dataTransfer }: DragEvent): boolean {
+  return !draggingOwn && !!dataTransfer?.types.includes('Files') && !document.querySelector('dialog[open]');
+}
+function showDropTarget(on: boolean): void {
+  dropZone.classList.toggle('over', on);
+  document.body.classList.toggle('dropping', on);
+}
 for (const type of ['dragenter', 'dragover'] as const) {
-  dropZone.addEventListener(type, (event) => {
+  addEventListener(type, (event) => {
+    // Even a drop that isn't taken must not navigate away and lose running work.
     event.preventDefault();
-    dropZone.classList.add('over');
+    const takes = takesDrop(event);
+    if (event.dataTransfer) event.dataTransfer.dropEffect = takes ? 'copy' : 'none';
+    showDropTarget(takes);
   });
 }
-for (const type of ['dragleave', 'drop'] as const) {
-  dropZone.addEventListener(type, () => dropZone.classList.remove('over'));
-}
-dropZone.addEventListener('drop', (event) => {
+addEventListener('dragleave', (event) => {
+  if (!event.relatedTarget) showDropTarget(false); // left the window, not just one element for the next
+});
+addEventListener('drop', (event) => {
   event.preventDefault();
-  if (event.dataTransfer) addFiles([...event.dataTransfer.files]);
+  showDropTarget(false);
+  if (event.dataTransfer && takesDrop(event)) addFiles([...event.dataTransfer.files]);
 });
 dropZone.addEventListener('animationend', (event) => {
   if (event.target === dropZone) dropZone.classList.remove('absorb');
 });
-// Dropping outside the box must not navigate away and lose running work.
-window.addEventListener('dragover', (event) => event.preventDefault());
-window.addEventListener('drop', (event) => event.preventDefault());
 
 // PDFs and images opened from the file manager ("Open with" ClearScan, once installed; ADR 46, 50) arrive
 // through launchQueue, which TypeScript's DOM types don't know yet, and are added as a drop is. The
