@@ -67,6 +67,44 @@ test("a visit from PolyChat's link adds only that site's name", async ({ page })
   });
 });
 
+test('the sample opens and converts like any file, but is not counted, saved or asked about (ADR 63)', async ({
+  page,
+}) => {
+  const events = captureEvents(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Try a sample' }).click();
+  const card = page.locator('.job');
+  await expect(card).toContainText('sample-book-1827.pdf');
+  await expect(page.locator('#try-sample')).toHaveText('No scan? Try a sample');
+  await convert(page);
+  await expect(page.locator('.job.done')).toBeVisible({ timeout: 120_000 });
+  await page.waitForTimeout(500);
+  expect(events).toEqual([]);
+
+  // Nothing was downloaded, and leaving still doesn't ask; back again, nothing is listed as unfinished.
+  let asked = false;
+  page.on('dialog', (dialog) => {
+    asked = true;
+    void dialog.accept();
+  });
+  await page.reload();
+  expect(asked).toBe(false);
+  await expect(page.locator('#langs-chosen')).toHaveText('English');
+  await expect(page.locator('#unfinished')).toBeHidden();
+});
+
+test('a sample that cannot be fetched says so, and can be tried again', async ({ page }) => {
+  await page.goto('/');
+  await page.route('**/sample-book-1827.pdf', (route) => route.abort());
+  const button = page.locator('#try-sample');
+  await button.click();
+  await expect(button).toHaveText("Couldn't open the sample. Try again");
+  await expect(page.locator('.job')).toHaveCount(0);
+  await page.unroute('**/sample-book-1827.pdf');
+  await button.click();
+  await expect(page.locator('.job')).toHaveCount(1);
+});
+
 test('nothing is sent under Global Privacy Control', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', {

@@ -1015,6 +1015,10 @@ footer {
   color: var(--accent);
   font-weight: 500;
 }
+/* At the end of the row, which costs the panel no height (ADR 63). */
+.try-sample {
+  margin-inline-start: auto;
+}
 @media (hover: hover) and (pointer: fine) {
   .link.accent:hover {
     color: var(--accent-2);

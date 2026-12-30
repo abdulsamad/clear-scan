@@ -33,6 +33,8 @@ Never sent: file names, contents, text, hashes, cookies, or any identifier. Noth
 device for counting (a "first use" flag was considered and dropped: it would be device storage that
 exists only for analytics, and the zone analytics already estimate visitors).
 
+Not sent for the site's own sample (ADR 63), so the totals are of people's own files.
+
 Not sent at all when the browser sends Global Privacy Control: one check, no UI. Do Not Track is not
 checked: browsers have deprecated it and it was never binding.
 
