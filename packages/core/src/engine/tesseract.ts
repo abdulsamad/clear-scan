@@ -45,6 +45,8 @@ export type TesseractWorker = Tesseract.Worker;
 interface Reading extends Recognition {
   /** Where each word is, in the straightened copy Tesseract read; null when it did not say. */
   words: { x0: number; y0: number; x1: number; y1: number }[] | null;
+  /** Layout analysis found lines there that came out without a word: a sign of dropped ones. */
+  emptyLines: boolean;
 }
 
 // Tiny WebAssembly modules that only validate where the instruction set exists. Same probes, and
@@ -209,6 +211,12 @@ const TURN_TEST_DPI = 150;
  */
 const MIN_MARKS_MISSED = 25;
 const MIN_SHARE_MISSED = 0.05;
+/**
+ * Ink this close to a word that was read, as a share of the word's height, belongs to it: Tesseract's boxes
+ * leave out parts of Chinese characters and the dots of Nastaliq. Under half a line, so a dropped line's
+ * ink isn't taken for its neighbour's.
+ */
+const WORD_MARGIN = 0.4;
 /** The block reading is kept only if it leaves at most this share of those marks unread... */
 const MAX_STILL_MISSED = 0.5;
 /**
@@ -232,7 +240,11 @@ export async function recognize(
   dpi: number,
 ): Promise<Recognition> {
   const upright = await readUpright(worker, image, dpi);
-  const { words: _, ...recognition } = await readMissedLines(worker, upright.image, dpi, upright.reading);
+  const {
+    words: _words,
+    emptyLines: _emptyLines,
+    ...recognition
+  } = await readMissedLines(worker, upright.image, dpi, upright.reading);
   return recognition;
 }
 
@@ -271,7 +283,8 @@ async function readMissedLines(
   first: Reading,
 ): Promise<Reading> {
   const pixels = renderedPixels(image);
-  if (!pixels || !first.words || wordCount(first.text) < FEW_WORDS) return first;
+  // Most pages have no such line, and pay nothing more.
+  if (!pixels || !first.emptyLines || wordCount(first.text) < FEW_WORDS) return first;
   const missed = (reading: Reading) => marksOfWriting(pixels, dpi, yieldToMain, inWords(reading, pixels));
   try {
     const before = await missed(first);
@@ -290,15 +303,19 @@ async function readMissedLines(
   }
 }
 
-/** Whether a point of the page image is in one of the reading's words, or within 2 pixels of it. */
+/** Whether a point of the page image is in one of the reading's words, or beside it (WORD_MARGIN). */
 function inWords({ words, skew }: Reading, { width, height }: { width: number; height: number }) {
   // The words are where they are in the copy turned straight, around the image's centre.
   const angle = (skew * Math.PI) / 180;
   const [cx, cy, cos, sin] = [width / 2, height / 2, Math.cos(angle), Math.sin(angle)];
+  const grown = (words ?? []).map(({ x0, y0, x1, y1 }) => {
+    const margin = Math.max(2, WORD_MARGIN * (y1 - y0));
+    return { x0: x0 - margin, y0: y0 - margin, x1: x1 + margin, y1: y1 + margin };
+  });
   return (x: number, y: number) => {
     const u = cx + (x - cx) * cos - (y - cy) * sin;
     const v = cy + (x - cx) * sin + (y - cy) * cos;
-    return (words ?? []).some((w) => u >= w.x0 - 2 && u <= w.x1 + 2 && v >= w.y0 - 2 && v <= w.y1 + 2);
+    return grown.some((w) => u >= w.x0 && u <= w.x1 && v >= w.y0 && v <= w.y1);
   };
 }
 
@@ -428,7 +445,7 @@ async function read(worker: TesseractWorker, image: ArrayBuffer, rotation: Strai
   const { data } = await worker.recognize(
     image as unknown as Tesseract.ImageLike,
     { pdfTextOnly: true, ...rotation },
-    { text: true, pdf: true, blocks: true },
+    { text: true, pdf: true, tsv: true },
   );
   if (!data.pdf) throw new Error('Tesseract returned no text layer');
   const text = data.text ?? '';
@@ -441,11 +458,31 @@ async function read(worker: TesseractWorker, image: ArrayBuffer, rotation: Strai
     skew: ((data.rotateRadians ?? 0) * 180) / Math.PI,
     rotation: 0,
     unreadInk: false,
-    words:
-      data.blocks?.flatMap((block) =>
-        block.paragraphs.flatMap((p) => p.lines.flatMap((line) => line.words.map((word) => word.bbox))),
-      ) ?? null,
+    ...wordBoxes(data.tsv),
   };
+}
+
+/**
+ * Where the words are, from Tesseract's tab-separated output: half the cost of tesseract.js's `blocks`, which
+ * lists every character and its alternatives too. A row's columns: level (5 is a word), page, block,
+ * paragraph, line, word, left, top, width, height, confidence, text. A line that came out empty is listed
+ * as a word of spaces as large as the line, or as several lines: not a word, but a sign of missed ones.
+ */
+function wordBoxes(tsv: string | null): Pick<Reading, 'words' | 'emptyLines'> {
+  if (!tsv) return { words: null, emptyLines: false };
+  const words: NonNullable<Reading['words']> = [];
+  let emptyLines = false;
+  for (const row of tsv.split('\n')) {
+    if (!row.startsWith('5\t')) continue;
+    const columns = row.split('\t');
+    if (!columns.slice(11).join('').trim()) {
+      emptyLines = true;
+      continue;
+    }
+    const [x0 = 0, y0 = 0, width = 0, height = 0] = columns.slice(6, 10).map(Number);
+    words.push({ x0, y0, x1: x0 + width, y1: y0 + height });
+  }
+  return { words, emptyLines };
 }
 
 const wordCount = (text: string) => text.split(/\s+/).filter(Boolean).length;

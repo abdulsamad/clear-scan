@@ -115,7 +115,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `engine/tesseract.ts`        | Everything Tesseract-specific: core build, workers, PSM 3, Sauvola, deskew, faint ink, turned pages (ADR 1, 7, 40, 52, 57)    |
 | `engine/layer.ts`            | Tesseract's layer with right-to-left words in visual order, as other PDFs write them (ADR 30)                                 |
 | `skew.ts`                    | A page's tilt measured from its pixels (Leptonica's method), for tilts Tesseract misses (ADR 16)                              |
-| `clean.ts`                   | Tesseract's copy cleaned before reading: specks, gaps in 1-bit strokes (ADR 52); counts marks of writing (ADR 57)             |
+| `clean.ts`                   | Tesseract's copy cleaned before reading: specks, gaps in 1-bit strokes (ADR 52); counts marks of writing (ADR 57, 65)         |
 | `render.ts`                  | pdf.js page -> RGB image at the scan's resolution or 300 dpi (ADR 38, form fields left out); turning, halving; yields ~15 ms  |
 | `classify.ts`                | Does the page already have real text? (>= 50 visible glyphs, < 50% images; or OCR repeats it, ADR 12, 29)                     |
 | `strip/`                     | Content-stream tokenizer that removes old hidden text (mode 3, mode 7, under a full-page image), in forms and annotations too |

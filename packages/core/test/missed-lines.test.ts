@@ -39,9 +39,9 @@ function fakeWorker(auto: ReturnType<typeof reading>, block: ReturnType<typeof r
   const calls = vi.fn(async () => {
     const asBlock = parameters.tessedit_pageseg_mode === '6';
     const { ids, confidence } = asBlock ? block : auto;
-    const words = ids.map((i) => {
+    const rows = ids.map((i) => {
       const { x, y } = place(i);
-      return { bbox: { x0: x, y0: y, x1: x + 40, y1: y + 12 } };
+      return [5, 1, 1, 1, 1, i, x, y, 40, 12, confidence, `word${i}`].join('\t');
     });
     return {
       data: {
@@ -49,7 +49,13 @@ function fakeWorker(auto: ReturnType<typeof reading>, block: ReturnType<typeof r
         pdf: [asBlock ? 2 : 1],
         confidence,
         rotateRadians: 0,
-        blocks: [{ paragraphs: [{ lines: [{ words }] }] }],
+        // The whole page, then the words, then the empty line Tesseract lists where it dropped some: as
+        // large as the page here, so counted as a word it would hide everything missed.
+        tsv: [
+          '1\t1\t0\t0\t0\t0\t0\t0\t600\t600\t-1\t',
+          ...rows,
+          '5\t1\t2\t1\t1\t1\t0\t0\t600\t600\t95\t  ',
+        ].join('\n'),
       },
     };
   });
@@ -82,6 +88,42 @@ describe('recognize on a page with lines missed', () => {
     const result = await recognize(worker, pageOf(96), DPI);
     expect(calls).toHaveBeenCalledTimes(2);
     expect([...result.layerPdf]).toEqual([1]);
+  });
+
+  it('takes ink beside a word for part of it, as the dots of Nastaliq are', async () => {
+    // Every word was read; under each, a mark 4 pixels tall lies outside its box.
+    const image = pageOf(96);
+    const pixels = new Uint8Array(image);
+    const header = pixels.length - WIDTH * HEIGHT * 3;
+    for (let i = 0; i < 96; i++) {
+      const { x, y } = place(i);
+      for (let row = y + 13; row < y + 19; row++) {
+        const start = header + (row * WIDTH + x + 10) * 3;
+        pixels.fill(20, start, start + 8 * 3);
+      }
+    }
+    const { worker, calls } = fakeWorker(reading(upTo(96)), reading(upTo(96)));
+    await recognize(worker, image, DPI);
+    expect(calls).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not read again a page without word positions', async () => {
+    const { worker, calls } = fakeWorker(reading(upTo(48)), reading(upTo(96)));
+    const read = calls.getMockImplementation() as () => Promise<{ data: object }>;
+    calls.mockImplementation((async () => ({ data: { ...(await read()).data, tsv: null } })) as never);
+    await recognize(worker, pageOf(96), DPI);
+    expect(calls).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not read again a page where no line came out empty', async () => {
+    const { worker, calls } = fakeWorker(reading(upTo(48)), reading(upTo(96)));
+    const read = calls.getMockImplementation() as () => Promise<{ data: { tsv: string } }>;
+    calls.mockImplementation((async () => {
+      const { data } = await read();
+      return { data: { ...data, tsv: data.tsv.split('\n').slice(0, -1).join('\n') } };
+    }) as never);
+    await recognize(worker, pageOf(96), DPI);
+    expect(calls).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the first reading when the block runs columns together', async () => {

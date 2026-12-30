@@ -180,6 +180,10 @@ Key details:
   quarter turn and in full in the one Tesseract trusts most, kept if it reads better (ADR 7); a page of
   fewer than 20 words only if Tesseract trusts that reading outright, at 50 or more (ADR 57). The layer
   of a page read turned `rotation` degrees clockwise is placed as if the page had that much more `/Rotate`.
+  Last, if a line came out empty, the marks of writing outside every word read are counted: with 25 or more,
+  and 5% of the page's, layout analysis has dropped lines (smeared print does that), and the page is read
+  once more as one block of text. That reading is kept only if it has at least half of them and the first
+  reading's words in their order, which columns read as one block don't (ADR 65).
   Tesseract writes right-to-left words mirrored, which viewers copy backwards; `engine/layer.ts` writes
   them in visual order over the same boxes, as other PDFs do (ADR 30).
 - **Stripping** (`strip/tokenizer.ts`) is a small PDF content-stream tokenizer: it drops `Tj`, `TJ`, `'`
@@ -302,6 +306,7 @@ that touch OCR, not again after a merge; e2e in all three browsers when started 
 | Steeply tilted pages (ADR 16 retry)           | one extra recognition plus measuring the tilt; pages with text unchanged                  | ADR 16      |
 | Pages that read as empty (ADR 57)             | blank: counting marks only; with writing on them: one extra recognition                   | ADR 57      |
 | Sideways or upside-down pages of a few words  | four quick readings and one in full, as for full pages (ADR 7)                            | ADR 57      |
+| Pages with missed lines                       | one extra recognition; pages without an empty line only list their words' positions       | ADR 65      |
 | Peak memory, 116 MB / 1,244-page PDF          | Chromium 1.05 GB, Firefox 1.76 GB, WebKit 1.96 GB (assembly, whole browser)               | ADR 8       |
 | Peak memory, 385 MB / 792-page PDF            | Chromium 1.64 GB, Firefox 2.03 GB, WebKit 3.34 GB                                         | ADR 8       |
 | Saving page results to IndexedDB              | 0.24-1.1 ms per page (<0.2% of runtime)                                                   | ADR 4       |
