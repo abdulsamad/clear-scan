@@ -151,11 +151,13 @@ export async function cleanForReading(
  * line of it dozens; a blank page has next to none, whatever its grain, specks, show-through, punch
  * holes, dark edges, shadows or ruled lines. Photos and drawings can have many. 0 for a page that is
  * not print at all (a halftone, noise: MIN_PIXELS_PER_RUN). `pause` as in `cleanForReading`.
+ * Marks whose middle `skip` says yes to are left out: those in the words already read (ADR 65).
  */
 export async function marksOfWriting(
   image: PixelImage,
   dpi: number,
   pause: () => Promise<void> = async () => {},
+  skip: (x: number, y: number) => boolean = () => false,
 ): Promise<number> {
   const { width, height } = image;
   // Each pixel's grey, then in its place whether it is ink (0) or paper (255).
@@ -229,8 +231,9 @@ export async function marksOfWriting(
     if (runs.parent[r] !== r) continue;
     const tall = (bottom[r] ?? 0) - (runs.row[r] ?? 0) + 1;
     const wide = (right[r] ?? 0) - (left[r] ?? 0);
-    if (tall >= minHeight && tall <= MARK_MAX_HEIGHT_INCHES * dpi && wide <= MARK_MAX_WIDTH_INCHES * dpi)
-      marks++;
+    if (tall < minHeight || tall > MARK_MAX_HEIGHT_INCHES * dpi || wide > MARK_MAX_WIDTH_INCHES * dpi)
+      continue;
+    if (!skip((left[r] ?? 0) + wide / 2, (runs.row[r] ?? 0) + tall / 2)) marks++;
   }
   return marks;
 }

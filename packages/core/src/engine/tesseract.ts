@@ -41,6 +41,12 @@ export interface Recognition {
 
 export type TesseractWorker = Tesseract.Worker;
 
+/** A recognition while it is still being chosen, with what that needs to know. */
+interface Reading extends Recognition {
+  /** Where each word is, in the straightened copy Tesseract read; null when it did not say. */
+  words: { x0: number; y0: number; x1: number; y1: number }[] | null;
+}
+
 // Tiny WebAssembly modules that only validate where the instruction set exists. Same probes, and
 // the same choice below, as tesseract.js makes inside its worker (via wasm-feature-detect,
 // Apache-2.0), made here instead so the file can be downloaded - and preloaded - ahead of time.
@@ -109,6 +115,8 @@ export function startWorkers(
         textord_noise_rejrows: '0',
         thresholding_method: '2',
         thresholding_kfactor: INK_KFACTOR,
+        // In small thin print a 1 reads as a "|", which documents hardly ever print (ADR 65).
+        tessedit_char_blacklist: '|',
       });
       return worker;
     }),
@@ -193,29 +201,132 @@ const TURN_BELOW_CONFIDENCE = 50;
 const TURN_SURE_WORDS = 20;
 /** The orientation is chosen from quicker readings at about this resolution. */
 const TURN_TEST_DPI = 150;
+/**
+ * A page is read again as one block of text when at least this many marks the size of writing, and at
+ * least this share of all of them, lie outside every word that was read (ADR 65): layout analysis
+ * dropped lines, as it does where print is smeared. Measured: 5-23% on such pages, 3% at most on
+ * others but a few letters with handwriting on them.
+ */
+const MIN_MARKS_MISSED = 25;
+const MIN_SHARE_MISSED = 0.05;
+/** The block reading is kept only if it leaves at most this share of those marks unread... */
+const MAX_STILL_MISSED = 0.5;
+/**
+ * ...and has at least this share of the first reading's words, in the same order. Read as one block,
+ * columns are run together line by line: 0.42-0.55 of the words were in order there, 0.8 or more on
+ * pages of one column.
+ */
+const MIN_WORDS_IN_ORDER = 0.7;
 
 /**
  * Read a page image (the PPM from `renderPage`). A page whose reading looks like a turned page's is
  * also read at 150 dpi in each quarter turn, and read again at full resolution in the turn Tesseract
  * trusts most; that reading is kept if Tesseract trusts it more than the first (ADR 7). A page of a
  * few words is tried the same way (a title page, a divider, a caption: ADR 57), and its turned
- * reading kept only if Tesseract trusts it outright.
+ * reading kept only if Tesseract trusts it outright. Last, a page on which much writing was missed is
+ * read once more as one block of text (ADR 65).
  */
 export async function recognize(
   worker: TesseractWorker,
   image: ArrayBuffer,
   dpi: number,
 ): Promise<Recognition> {
+  const upright = await readUpright(worker, image, dpi);
+  const { words: _, ...recognition } = await readMissedLines(worker, upright.image, dpi, upright.reading);
+  return recognition;
+}
+
+/** The page's best reading in any quarter turn, and the image, so turned, that it was read from. */
+async function readUpright(
+  worker: TesseractWorker,
+  image: ArrayBuffer,
+  dpi: number,
+): Promise<{ reading: Reading; image: ArrayBuffer }> {
   const first = await readStraightened(worker, image, dpi);
+  const asIs = { reading: first, image };
   const words = wordCount(first.text);
-  if (first.confidence >= TURN_BELOW_CONFIDENCE || words === 0) return first;
+  if (first.confidence >= TURN_BELOW_CONFIDENCE || words === 0) return asIs;
   const rotation = await likelyRotation(worker, image, dpi);
-  if (rotation === 0) return first;
-  const turned = await readStraightened(worker, await turnImage(image, rotation), dpi);
+  if (rotation === 0) return asIs;
+  const turnedImage = await turnImage(image, rotation);
+  const turned = await readStraightened(worker, turnedImage, dpi);
   // Tesseract gives a reading without words a confidence too (95): that is not a better reading.
-  if (!wordCount(turned.text)) return first;
+  if (!wordCount(turned.text)) return asIs;
   const trusted = words >= TURN_SURE_WORDS || turned.confidence >= MIN_RETRY_CONFIDENCE;
-  return trusted && turned.confidence > first.confidence ? { ...turned, rotation } : first;
+  return trusted && turned.confidence > first.confidence
+    ? { reading: { ...turned, rotation }, image: turnedImage }
+    : asIs;
+}
+
+/**
+ * `first`, or a reading of the page as one block of text if `first` missed much of its writing and the
+ * block reading has it (ADR 65). Tesseract's layout analysis drops whole lines where print is smeared
+ * or doubled, though it can read them; a single block has no layout to analyse. Not the first choice:
+ * it runs columns together (ADR 10).
+ */
+async function readMissedLines(
+  worker: TesseractWorker,
+  image: ArrayBuffer,
+  dpi: number,
+  first: Reading,
+): Promise<Reading> {
+  const pixels = renderedPixels(image);
+  if (!pixels || !first.words || wordCount(first.text) < FEW_WORDS) return first;
+  const missed = (reading: Reading) => marksOfWriting(pixels, dpi, yieldToMain, inWords(reading, pixels));
+  try {
+    const before = await missed(first);
+    if (before < MIN_MARKS_MISSED) return first;
+    if (before < MIN_SHARE_MISSED * (await marksOfWriting(pixels, dpi, yieldToMain))) return first;
+    const block = await readAsBlock(worker, image, first.skew);
+    const kept =
+      block.confidence >= MIN_RETRY_CONFIDENCE &&
+      wordsInOrder(first.text, block.text) >= MIN_WORDS_IN_ORDER &&
+      (await missed(block)) <= MAX_STILL_MISSED * before;
+    return kept ? { ...block, rotation: first.rotation } : first;
+  } catch (error) {
+    // Looking again only helps: a page it fails on is left as read, unless the worker is gone.
+    if (stopped.has(worker)) throw error;
+    return first;
+  }
+}
+
+/** Whether a point of the page image is in one of the reading's words, or within 2 pixels of it. */
+function inWords({ words, skew }: Reading, { width, height }: { width: number; height: number }) {
+  // The words are where they are in the copy turned straight, around the image's centre.
+  const angle = (skew * Math.PI) / 180;
+  const [cx, cy, cos, sin] = [width / 2, height / 2, Math.cos(angle), Math.sin(angle)];
+  return (x: number, y: number) => {
+    const u = cx + (x - cx) * cos - (y - cy) * sin;
+    const v = cy + (x - cx) * sin + (y - cy) * cos;
+    return (words ?? []).some((w) => u >= w.x0 - 2 && u <= w.x1 + 2 && v >= w.y0 - 2 && v <= w.y1 + 2);
+  };
+}
+
+/** `read`, taking the page for one block of text, straightened by the tilt already measured. */
+async function readAsBlock(worker: TesseractWorker, image: ArrayBuffer, skew: number): Promise<Reading> {
+  throwIfStopped(worker);
+  await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM.SINGLE_BLOCK });
+  try {
+    return await read(worker, image, skew ? { rotateRadians: (skew * Math.PI) / 180 } : { rotateAuto: true });
+  } finally {
+    // For this page only. A worker stopped meanwhile takes no more calls.
+    if (!stopped.has(worker)) await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM.AUTO });
+  }
+}
+
+/** The share of `first`'s words that `second` has too, in the same order (longest common subsequence). */
+export function wordsInOrder(first: string, second: string): number {
+  const [a, b] = [first, second].map((text) => text.split(/\s+/).filter(Boolean)) as [string[], string[]];
+  if (!a.length) return 1;
+  let previous = new Uint32Array(b.length + 1);
+  let current = new Uint32Array(b.length + 1);
+  for (const word of a) {
+    for (let j = 1; j <= b.length; j++)
+      current[j] =
+        word === b[j - 1] ? (previous[j - 1] ?? 0) + 1 : Math.max(previous[j] ?? 0, current[j - 1] ?? 0);
+    [previous, current] = [current, previous];
+  }
+  return (previous[b.length] ?? 0) / a.length;
 }
 
 /** The quarter turn (clockwise) in which Tesseract trusts a quick reading of the page most. */
@@ -238,11 +349,7 @@ async function likelyRotation(worker: TesseractWorker, image: ArrayBuffer, dpi: 
 }
 
 /** Read the page as it is, straightened when its text is tilted (ADR 6, ADR 16). */
-async function readStraightened(
-  worker: TesseractWorker,
-  image: ArrayBuffer,
-  dpi: number,
-): Promise<Recognition> {
+async function readStraightened(worker: TesseractWorker, image: ArrayBuffer, dpi: number): Promise<Reading> {
   // Each check and the call after it happen in one go: nothing can stop the worker in between.
   throwIfStopped(worker);
   // Tell Tesseract the real resolution: it sizes the text layer and tunes layout analysis by it.
@@ -291,7 +398,7 @@ async function readStraightened(
 type Straightening = { rotateAuto: true } | { rotateRadians: number };
 
 /** A second reading replaces the one before it only with more words that Tesseract trusts (ADR 16). */
-const better = (second: Recognition, first: Recognition): Recognition =>
+const better = (second: Reading, first: Reading): Reading =>
   wordCount(second.text) > wordCount(first.text) && second.confidence >= MIN_RETRY_CONFIDENCE
     ? second
     : first;
@@ -301,7 +408,7 @@ async function readFaintInk(
   worker: TesseractWorker,
   image: ArrayBuffer,
   rotation: Straightening,
-): Promise<Recognition> {
+): Promise<Reading> {
   throwIfStopped(worker);
   await worker.setParameters({ thresholding_kfactor: FAINT_INK_KFACTOR });
   try {
@@ -312,11 +419,7 @@ async function readFaintInk(
   }
 }
 
-async function read(
-  worker: TesseractWorker,
-  image: ArrayBuffer,
-  rotation: Straightening,
-): Promise<Recognition> {
+async function read(worker: TesseractWorker, image: ArrayBuffer, rotation: Straightening): Promise<Reading> {
   // The worker may have been stopped while this page waited (e.g. while its tilt was measured).
   throwIfStopped(worker);
   // Tesseract.js wraps an ArrayBuffer as is (its typings omit it), then copies it to its worker, so
@@ -325,7 +428,7 @@ async function read(
   const { data } = await worker.recognize(
     image as unknown as Tesseract.ImageLike,
     { pdfTextOnly: true, ...rotation },
-    { text: true, pdf: true },
+    { text: true, pdf: true, blocks: true },
   );
   if (!data.pdf) throw new Error('Tesseract returned no text layer');
   const text = data.text ?? '';
@@ -338,6 +441,10 @@ async function read(
     skew: ((data.rotateRadians ?? 0) * 180) / Math.PI,
     rotation: 0,
     unreadInk: false,
+    words:
+      data.blocks?.flatMap((block) =>
+        block.paragraphs.flatMap((p) => p.lines.flatMap((line) => line.words.map((word) => word.bbox))),
+      ) ?? null,
   };
 }
 

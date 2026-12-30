@@ -40,6 +40,13 @@ export interface Category {
    * turn, with no /Rotate to put it right (ADR 7, 57).
    */
   turned?: true;
+  /** Made-up entries of a register instead of prose: labels, numbers, codes, e-mails (register.ts). */
+  register?: true;
+  /**
+   * Every second page moved while it was scanned: the left of it is doubled sideways, unevenly, as a
+   * sheet that doesn't lie still leaves it. Holes are punched in the margin.
+   */
+  smeared?: true;
 }
 
 export const CORPUS_VERSION = 1;
@@ -201,5 +208,32 @@ export const CATEGORIES: Category[] = [
     pages: 12,
     words: 12,
     turned: true,
+  },
+  {
+    ...base,
+    id: 'register',
+    description: 'Register entries (codes, e-mails) in 7 pt, every second page smeared, 220 dpi scan',
+    dpi: 220,
+    fontPt: 7,
+    noise: 0,
+    blur: 0.8,
+    encoding: 0.6,
+    pages: 12,
+    register: true,
+    smeared: true,
+  },
+  {
+    ...base,
+    id: 'register-columns',
+    description: 'The same register entries in two columns',
+    dpi: 220,
+    fontPt: 7,
+    noise: 0,
+    blur: 0.8,
+    encoding: 0.6,
+    columns: 2,
+    pages: 12,
+    register: true,
+    smeared: true,
   },
 ];

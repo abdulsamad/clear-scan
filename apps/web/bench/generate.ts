@@ -22,6 +22,8 @@ import naskhUrl from '../../../tools/bench/fonts/NotoNaskhArabic-Regular.ttf?url
 import nastaliqUrl from '../../../tools/bench/fonts/NotoNastaliqUrdu-Regular.ttf?url';
 import arabicSansUrl from '../../../tools/bench/fonts/NotoSansArabic-Regular.ttf?url';
 import devanagariSansUrl from '../../../tools/bench/fonts/NotoSansDevanagari-Regular.ttf?url';
+import timesBoldUrl from '../../../tools/bench/fonts/LiberationSerif-Bold.ttf?url';
+import timesUrl from '../../../tools/bench/fonts/LiberationSerif-Regular.ttf?url';
 import sansUrl from '../../../tools/bench/fonts/NotoSans-Regular.ttf?url';
 import chineseSansUrl from '../../../tools/bench/fonts/NotoSansSC-Regular.subset.ttf?url';
 import devanagariSerifUrl from '../../../tools/bench/fonts/NotoSerifDevanagari-Regular.ttf?url';
@@ -37,6 +39,7 @@ import por from '../../../tools/bench/text/paragraphs.por.json';
 import spa from '../../../tools/bench/text/paragraphs.spa.json';
 import urd from '../../../tools/bench/text/paragraphs.urd.json';
 import { CATEGORIES, type Category, CORPUS_VERSION, PAGES_PER_CATEGORY } from './categories';
+import { registerEntry } from './register';
 
 const TEXT: Record<string, readonly string[]> = {
   eng: eng.paragraphs,
@@ -60,6 +63,7 @@ const FONTS = {
   BenchArabicSans: arabicSansUrl,
   BenchChineseSerif: chineseSerifUrl,
   BenchChineseSans: chineseSansUrl,
+  BenchTimes: timesUrl,
 };
 
 /** How a language's text is set (ADR 51). */
@@ -75,6 +79,7 @@ interface Setting {
   latinJunk?: true;
 }
 const LATIN: Setting = { fonts: ['BenchSerif', 'BenchSans'], lineHeight: 1.35 };
+const REGISTER: Setting = { fonts: ['BenchTimes', 'BenchTimes'], lineHeight: 1.15 };
 const SETTINGS: Record<string, Setting> = {
   hin: { fonts: ['BenchDevanagariSerif', 'BenchDevanagariSans'], lineHeight: 1.6, latinJunk: true },
   urd: { fonts: ['BenchNastaliq', 'BenchNastaliq'], lineHeight: 2.2, rtl: true, latinJunk: true },
@@ -86,7 +91,8 @@ const SETTINGS: Record<string, Setting> = {
     latinJunk: true,
   },
 };
-const settingOf = (category: Category) => SETTINGS[category.language] ?? LATIN;
+const settingOf = (category: Category) =>
+  category.register ? REGISTER : (SETTINGS[category.language] ?? LATIN);
 
 /**
  * Chinese text as the pieces a line can break between: one character or a run of Latin letters and
@@ -98,6 +104,9 @@ const breakable = (text: string) =>
 const PAGE_PT = { width: 612, height: 792 };
 const MARGIN_PT = 72;
 const COLUMN_GAP_PT = 28;
+/** A register is set closer to the edge of the sheet than a book. */
+const REGISTER_MARGIN_PT = 54;
+const LOGO_PT = 40;
 const FIXED_DATE = new Date(Date.UTC(2026, 0, 1));
 
 function rng(seed: number): () => number {
@@ -118,6 +127,8 @@ function loadFonts(): Promise<void> {
       const face = new FontFace(family, `url(${url})`);
       document.fonts.add(await face.load());
     }
+    // Only the register pages print in bold.
+    document.fonts.add(await new FontFace('BenchTimes', `url(${timesBoldUrl})`, { weight: '700' }).load());
   })();
   return fontsReady;
 }
@@ -129,6 +140,107 @@ interface Line {
   y: number;
   /** The column's width in points (a right-to-left line is drawn from its right end). */
   width: number;
+  /** This many characters at the start are bold (a register entry's label). */
+  bold?: number;
+  /** A picture of LOGO_PT a side, its top left at (x, y), instead of text. */
+  logo?: true;
+}
+
+/** Draw a line, or only measure it (without `at`), its first `bold` characters in bold. */
+function setLine(
+  ctx: CanvasRenderingContext2D,
+  font: string,
+  text: string,
+  bold: number,
+  at?: { x: number; y: number },
+): number {
+  ctx.font = `bold ${font}`;
+  const label = text.slice(0, bold);
+  const labelWidth = ctx.measureText(label).width;
+  if (at) ctx.fillText(label, at.x, at.y);
+  ctx.font = font;
+  const rest = text.slice(bold);
+  if (at) ctx.fillText(rest, at.x + labelWidth, at.y);
+  return labelWidth + ctx.measureText(rest).width;
+}
+
+/** Fill the text area with register entries, a blank line between them, one or two columns. */
+function layoutRegister(
+  ctx: CanvasRenderingContext2D,
+  category: Category,
+  family: string,
+  random: () => number,
+) {
+  const font = `${category.fontPt}px ${family}`;
+  const lineHeight = category.fontPt * REGISTER.lineHeight;
+  const bottom = PAGE_PT.height - REGISTER_MARGIN_PT;
+  const columnWidth =
+    (PAGE_PT.width - 2 * REGISTER_MARGIN_PT - (category.columns - 1) * COLUMN_GAP_PT) / category.columns;
+  const lines: Line[] = [];
+  for (let column = 0; column < category.columns; column++) {
+    const x = REGISTER_MARGIN_PT + column * (columnWidth + COLUMN_GAP_PT);
+    let y = REGISTER_MARGIN_PT + category.fontPt;
+    while (y <= bottom) {
+      for (const { label, text, logo } of registerEntry(random)) {
+        if (logo) {
+          if (y + LOGO_PT <= bottom)
+            lines.push({ text: '', x, y: y - lineHeight * 0.6, width: LOGO_PT, logo });
+          y += LOGO_PT + lineHeight * 0.6;
+          continue;
+        }
+        let bold = label.length;
+        let current = label;
+        const flush = () => {
+          if (y <= bottom) lines.push({ text: current, x, y, width: columnWidth, bold });
+          y += lineHeight;
+          bold = 0;
+        };
+        for (const word of text.split(' ').filter(Boolean)) {
+          const candidate = `${current} ${word}`;
+          if (setLine(ctx, font, candidate, bold) > columnWidth) {
+            flush();
+            current = word;
+          } else {
+            current = candidate;
+          }
+        }
+        flush();
+      }
+      y += lineHeight;
+    }
+  }
+  return {
+    lines,
+    truth: lines
+      .filter((l) => !l.logo)
+      .map((l) => l.text)
+      .join('\n'),
+  };
+}
+
+/** A round emblem: a coloured ring, a dark middle and light strokes across it. No words to read. */
+function drawLogo(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, random: () => number) {
+  const [cx, cy, r] = [x + size / 2, y + size / 2, size / 2];
+  const disc = (radius: number, colour: string) => {
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, 2 * Math.PI);
+    ctx.fill();
+  };
+  ctx.save();
+  disc(r, '#d8502f');
+  disc(r * 0.75, '#fff');
+  disc(r * 0.68, '#3b3a36');
+  ctx.strokeStyle = '#c9c2b4';
+  ctx.lineWidth = size * 0.05;
+  for (let stroke = 0; stroke < 6; stroke++) {
+    const [from, to] = [random() * 2 * Math.PI, random() * 2 * Math.PI];
+    ctx.beginPath();
+    ctx.moveTo(cx + r * 0.6 * Math.cos(from), cy + r * 0.6 * Math.sin(from));
+    ctx.lineTo(cx + r * 0.6 * Math.cos(to), cy + r * 0.6 * Math.sin(to));
+    ctx.stroke();
+  }
+  ctx.restore();
 }
 
 /** Fill the text area with whole paragraphs (cut at the bottom), one or two columns. */
@@ -184,7 +296,13 @@ function layout(ctx: CanvasRenderingContext2D, category: Category, family: strin
   return { lines, truth: lines.map((l) => l.text).join('\n') };
 }
 
-function renderImage(category: Category, lines: Line[], family: string, random: () => number) {
+function renderImage(
+  category: Category,
+  lines: Line[],
+  family: string,
+  random: () => number,
+  smeared: boolean,
+) {
   const scale = category.dpi / 72;
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(PAGE_PT.width * scale);
@@ -206,7 +324,14 @@ function renderImage(category: Category, lines: Line[], family: string, random: 
     ctx.textAlign = 'right';
   }
   for (const line of lines) {
-    ctx.fillText(line.text, (rtl ? line.x + line.width : line.x) * scale, line.y * scale);
+    if (line.logo) drawLogo(ctx, line.x * scale, line.y * scale, LOGO_PT * scale, random);
+    else if (line.bold === undefined)
+      ctx.fillText(line.text, (rtl ? line.x + line.width : line.x) * scale, line.y * scale);
+    else
+      setLine(ctx, `${category.fontPt * scale}px ${family}`, line.text, line.bold, {
+        x: line.x * scale,
+        y: line.y * scale,
+      });
   }
   ctx.restore();
 
@@ -219,6 +344,7 @@ function renderImage(category: Category, lines: Line[], family: string, random: 
     octx.filter = `blur(${category.blur}px)`;
     octx.drawImage(canvas, 0, 0);
   }
+  if (smeared) smear(out, scale, random);
   if (category.noise) {
     const octx = out.getContext('2d') as CanvasRenderingContext2D;
     const image = octx.getImageData(0, 0, out.width, out.height);
@@ -235,6 +361,50 @@ function renderImage(category: Category, lines: Line[], family: string, random: 
   if (category.photo) lightLikeAPhoto(out, random);
   if (category.bitonal) blackAndWhite(out);
   return { canvas: out, skew };
+}
+
+/**
+ * Double the left of a page sideways, as when the sheet moves under the scanner: each row is mixed
+ * with itself shifted by up to 5 pixels at the left edge and none from the middle on, more in some
+ * bands of rows than others. Then punch three ragged holes in the margin.
+ */
+function smear(canvas: HTMLCanvasElement, scale: number, random: () => number) {
+  const ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
+  const { width: w, height: h } = canvas;
+  const source = ctx.getImageData(0, 0, w, h);
+  const image = ctx.createImageData(source);
+  image.data.set(source.data);
+  const reach = (0.45 + 0.15 * random()) * w;
+  const [phase, period] = [random() * 2 * Math.PI, (0.15 + 0.15 * random()) * h];
+  for (let y = 0; y < h; y++) {
+    const strength = 3.5 + Math.sin(phase + (2 * Math.PI * y) / period);
+    for (let x = 0; x < reach; x++) {
+      const shift = Math.round(strength * (1 - x / reach));
+      const [i, j] = [(y * w + x) * 4, (y * w + Math.min(w - 1, x + shift)) * 4];
+      for (let c = 0; c < 3; c++)
+        image.data[i + c] = ((source.data[i + c] ?? 0) + (source.data[j + c] ?? 0)) / 2;
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  // The far corner lifts off the glass and scans grey.
+  ctx.save();
+  ctx.globalCompositeOperation = 'multiply';
+  const lifted = ctx.createRadialGradient(w, 0, 0, w, 0, 0.45 * w);
+  lifted.addColorStop(0, 'rgb(190,196,206)');
+  lifted.addColorStop(1, 'rgb(255,255,255)');
+  ctx.fillStyle = lifted;
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+  ctx.fillStyle = '#3a3a3a';
+  for (const down of [0.15, 0.5, 0.9]) {
+    ctx.beginPath();
+    for (let step = 0; step < 24; step++) {
+      const angle = (step / 24) * 2 * Math.PI;
+      const radius = (6 + 2 * random()) * scale;
+      ctx.lineTo(24 * scale + radius * Math.cos(angle), down * h + radius * Math.sin(angle));
+    }
+    ctx.fill();
+  }
 }
 
 /** Every pixel black or white, split at mid-grey, as a scanner's 1-bit mode does. */
@@ -367,8 +537,11 @@ async function generate(categoryId: string) {
     const setting = settingOf(category);
     const family = setting.fonts[i % 2] as string;
     const firstParagraph = (categoryIndex * 97 + i * 13) % (TEXT[category.language]?.length ?? 1);
-    const { lines, truth: pageTruth } = layout(measure, category, family, firstParagraph);
-    const { canvas, skew } = renderImage(category, lines, family, random);
+    const { lines, truth: pageTruth } = category.register
+      ? layoutRegister(measure, category, family, random)
+      : layout(measure, category, family, firstParagraph);
+    const smeared = Boolean(category.smeared) && i % 2 === 1;
+    const { canvas, skew } = renderImage(category, lines, family, random, smeared);
     const bytes = await encode(canvas, category.encoding);
     const image = category.encoding === 'png' ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
 

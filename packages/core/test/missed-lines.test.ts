@@ -1,0 +1,121 @@
+// Pages on which layout analysis dropped lines (ADR 65): read once more as one block of text, and that
+// reading kept only if it has the missing writing and the first reading's words in their order.
+import { describe, expect, it, vi } from 'vitest';
+import { recognize, type TesseractWorker, wordsInOrder } from '../src/engine/tesseract';
+
+const DPI = 200;
+const [WIDTH, HEIGHT] = [600, 600];
+const COLUMNS = 8;
+
+/** Where word `i` is: eight to a line, the lines 40 pixels apart. */
+const place = (i: number) => ({ x: 30 + (i % COLUMNS) * 68, y: 40 + Math.floor(i / COLUMNS) * 40 });
+
+/** A white page with `words` word-sized marks, as a PPM. */
+function pageOf(words: number): ArrayBuffer {
+  const header = new TextEncoder().encode(`P6\n${WIDTH} ${HEIGHT}\n255\n`);
+  const bytes = new Uint8Array(header.length + WIDTH * HEIGHT * 3).fill(255);
+  bytes.set(header);
+  for (let i = 0; i < words; i++) {
+    const { x, y } = place(i);
+    for (let row = y; row < y + 12; row++) {
+      const start = header.length + (row * WIDTH + x) * 3;
+      bytes.fill(20, start, start + 40 * 3);
+    }
+  }
+  return bytes.buffer;
+}
+
+/** The words `ids` in that order, each where it is on the page. */
+const reading = (ids: number[], confidence = 90) => ({ ids, confidence });
+const upTo = (count: number, from = 0) => Array.from({ length: count - from }, (_, i) => from + i);
+
+/** A stand-in for Tesseract: `auto` with its own layout analysis, `block` for one block of text. */
+function fakeWorker(auto: ReturnType<typeof reading>, block: ReturnType<typeof reading>) {
+  const parameters: Record<string, string> = {};
+  const setParameters = vi.fn(async (values: Record<string, string>) => {
+    Object.assign(parameters, values);
+    return {};
+  });
+  const calls = vi.fn(async () => {
+    const asBlock = parameters.tessedit_pageseg_mode === '6';
+    const { ids, confidence } = asBlock ? block : auto;
+    const words = ids.map((i) => {
+      const { x, y } = place(i);
+      return { bbox: { x0: x, y0: y, x1: x + 40, y1: y + 12 } };
+    });
+    return {
+      data: {
+        text: ids.map((i) => `word${i}`).join(' '),
+        pdf: [asBlock ? 2 : 1],
+        confidence,
+        rotateRadians: 0,
+        blocks: [{ paragraphs: [{ lines: [{ words }] }] }],
+      },
+    };
+  });
+  const worker = { setParameters, recognize: calls, terminate: async () => ({}) };
+  const modes = () => setParameters.mock.calls.flatMap(([values]) => values.tessedit_pageseg_mode ?? []);
+  return { worker: worker as unknown as TesseractWorker, calls, modes };
+}
+
+describe('recognize on a page with lines missed', () => {
+  it('reads it again as one block, and keeps that reading', async () => {
+    const { worker, calls, modes } = fakeWorker(reading(upTo(48)), reading(upTo(96)));
+    const result = await recognize(worker, pageOf(96), DPI);
+    expect(result.text).toContain('word95');
+    expect([...result.layerPdf]).toEqual([2]);
+    expect(calls).toHaveBeenCalledTimes(2);
+    // Back to automatic layout for the next page.
+    expect(modes()).toEqual(['6', '3']);
+    // Saved results hold no more than the pipeline needs (store.ts).
+    expect(result).not.toHaveProperty('words');
+  });
+
+  it('reads a page once when next to nothing was missed', async () => {
+    const { worker, calls } = fakeWorker(reading(upTo(90)), reading(upTo(96)));
+    await recognize(worker, pageOf(96), DPI);
+    expect(calls).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the first reading when the block has as little of the writing', async () => {
+    const { worker, calls } = fakeWorker(reading(upTo(48)), reading(upTo(60)));
+    const result = await recognize(worker, pageOf(96), DPI);
+    expect(calls).toHaveBeenCalledTimes(2);
+    expect([...result.layerPdf]).toEqual([1]);
+  });
+
+  it('keeps the first reading when the block runs columns together', async () => {
+    // Read column by column first, then straight across both.
+    const left = upTo(96).filter((i) => i % COLUMNS < 4);
+    const right = upTo(96).filter((i) => i % COLUMNS >= 4);
+    const { worker, calls } = fakeWorker(
+      reading([...left.slice(0, 26), ...right.slice(0, 26)]),
+      reading(upTo(96)),
+    );
+    const result = await recognize(worker, pageOf(96), DPI);
+    expect(calls).toHaveBeenCalledTimes(2);
+    expect([...result.layerPdf]).toEqual([1]);
+  });
+
+  it('keeps the first reading when Tesseract does not trust the block', async () => {
+    const { worker } = fakeWorker(reading(upTo(48)), reading(upTo(96), 30));
+    expect([...(await recognize(worker, pageOf(96), DPI)).layerPdf]).toEqual([1]);
+  });
+
+  it('keeps the first reading, and automatic layout, when the second one fails', async () => {
+    const { worker, calls, modes } = fakeWorker(reading(upTo(48)), reading(upTo(96)));
+    const first = calls.getMockImplementation();
+    calls.mockImplementationOnce(first as never).mockRejectedValueOnce(new Error('out of memory'));
+    expect([...(await recognize(worker, pageOf(96), DPI)).layerPdf]).toEqual([1]);
+    expect(modes()).toEqual(['6', '3']);
+  });
+});
+
+describe('wordsInOrder', () => {
+  it('is the share of the first text found in the second, in order', () => {
+    expect(wordsInOrder('a b c d', 'a x b c y d')).toBe(1);
+    expect(wordsInOrder('a b c d', 'c d a b')).toBe(0.5);
+    expect(wordsInOrder('a b', '')).toBe(0);
+    expect(wordsInOrder('', 'a b')).toBe(1);
+  });
+});
