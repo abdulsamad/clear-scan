@@ -80,9 +80,12 @@ test('the sample opens and converts like any file, but is not counted, saved or 
   await convert(page);
   await expect(page.locator('.job.done')).toBeVisible({ timeout: 120_000 });
   // Once there is a result, the original scan can be downloaded too.
-  await expect(card).toContainText('Still not convinced? Download original (not searchable)');
+  // It is the last thing on the card, under Details.
+  await expect(card.locator('.job-body > :last-child')).toHaveText(
+    'Still not convinced? Download original PDF (not converted, not searchable), then compare and verify it yourself.',
+  );
   const downloading = page.waitForEvent('download');
-  await card.getByRole('link', { name: 'Download original (not searchable)' }).click();
+  await card.getByRole('link', { name: 'Download original PDF' }).click();
   expect((await downloading).suggestedFilename()).toBe('sample-book-1827.pdf');
   await page.waitForTimeout(500);
   expect(events).toEqual([]);

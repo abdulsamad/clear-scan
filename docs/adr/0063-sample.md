@@ -15,8 +15,8 @@ to a site they have just met, whatever it says about privacy.
 - **A real scan:** pages 36, 6 and 86 of _The Mummy_, Volume 1 (1827), from the benchmark's
   `historical-1827` category. Public domain, on yellowed paper, with no text layer. Three pages, so the
   finished card has its chart (ADR 59). `scripts/sample-pdf.ts` makes the file.
-- **"Still not convinced?"** Once it is converted, its card links to the original scan, under the
-  downloads. Anyone can open it in their own reader, see that search finds nothing, and compare it
+- **"Still not convinced?"** Once it is converted, its card ends with a link to the original scan,
+  under Details and away from the downloads. Anyone can open it in their own reader, see that search finds nothing, and compare it
   with what came out, without taking our word. Before that there is nothing to compare it with, and it
   could be taken for the result.
 - **Downloaded only when asked for** (1.2 MB) and not stored for offline use (ADR 46): someone offline

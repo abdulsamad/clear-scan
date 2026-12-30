@@ -187,16 +187,17 @@ sampleButton.addEventListener('click', () => {
     .finally(() => sampleButton.removeAttribute('aria-disabled'));
 });
 
-/** Under the converted sample's downloads: the scan as it was, to check in any PDF reader. */
+/** At the foot of the converted sample's card: the scan as it was, to check in any PDF reader. */
 function sampleNote(): HTMLElement {
   const link = document.createElement('a');
   link.className = 'link accent';
   link.href = `/${SAMPLE_FILE}`;
   link.download = SAMPLE_FILE;
-  link.textContent = 'Download original (not searchable)'; // so nobody takes it for the result
+  // Says what it is not, so nobody takes it for the result.
+  link.textContent = 'Download original PDF (not converted, not searchable)';
   const note = document.createElement('p');
   note.className = 'job-note';
-  note.append('Still not convinced? ', link);
+  note.append('Still not convinced? ', link, ', then compare and verify it yourself.');
   return note;
 }
 
@@ -1297,7 +1298,7 @@ function finish(
   } catch (error) {
     console.error(error);
   }
-  if (job.added.sample) job.actions.after(sampleNote()); // between the downloads and the summary (ADR 63)
+  if (job.added.sample) job.actions.parentElement?.append(sampleNote()); // last, under Details (ADR 63)
   // Just above the downloads, which it is about (ADR 53).
   if (job.password) {
     const note = document.createElement('p');
