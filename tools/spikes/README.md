@@ -9,5 +9,9 @@ pnpm exec playwright test -c tools/spikes resume      # or: csp, skew, orientati
 SPIKE_PDF=/path/to/large-scan.pdf pnpm exec playwright test -c tools/spikes memory
 ```
 
+`speed` has no script: it is run by hand, as its numbers only mean something on a real computer in an
+everyday browser. Run `pnpm dev`, open http://localhost:5173/spikes/speed.html and press Start. It times
+drawing, cleaning and OCR at several worker counts.
+
 Spikes that need a real scanned PDF read its path from `SPIKE_PDF`. Never commit such PDFs; results
 contain only aggregate numbers.

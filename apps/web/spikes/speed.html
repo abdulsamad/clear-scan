@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>spike: speed</title>
+    <script type="module" src="./speed.ts"></script>
+  </head>
+  <body>
+    <h1>ClearScan speed test</h1>
+    <p>
+      Pick a scanned PDF, or leave it empty to use the sample book. Close other heavy apps, plug a laptop in,
+      and keep this tab visible until it says Done. Nothing is uploaded.
+    </p>
+    <p>
+      <input type="file" id="file" accept="application/pdf" />
+      <button type="button" id="start">Start</button>
+      <button type="button" id="copy" disabled>Copy results</button>
+    </p>
+    <p id="status" role="status"></p>
+    <pre id="out"></pre>
+  </body>
+</html>
