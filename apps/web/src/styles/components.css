@@ -253,7 +253,7 @@ body.dropping .drop-frame {
   padding: 10px 20px;
   border-radius: 999px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--ink);
   background: var(--bg);
   border: 1px solid var(--accent);
 }
