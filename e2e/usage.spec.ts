@@ -78,9 +78,9 @@ test('the sample opens and converts like any file, but is not counted, saved or 
   await expect(page.locator('#try-sample')).toHaveText('No scan? Try a sample');
   await convert(page);
   await expect(page.locator('.job.done')).toBeVisible({ timeout: 120_000 });
-  // The original scan can be downloaded, to compare with the result.
+  // The original scan can be downloaded too.
   const downloading = page.waitForEvent('download');
-  await card.getByRole('link', { name: 'Download the original scan to compare' }).click();
+  await card.getByRole('link', { name: 'Download original' }).click();
   expect((await downloading).suggestedFilename()).toBe('sample-book-1827.pdf');
   await page.waitForTimeout(500);
   expect(events).toEqual([]);
