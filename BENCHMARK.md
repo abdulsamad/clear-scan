@@ -99,11 +99,12 @@ Rates are micro-averaged: total edits divided by total reference length across a
 
 There are two runs in CI:
 
-- **Quick set, automatic** (the first 4 pages of each category): on every pull request, and every commit
-  pushed straight to `main`, that can change what is read (the OCR code, the benchmark, dependencies).
+- **Quick set, automatic** (the first 4 pages of each category): on every pull request, and every direct
+  push to `main`, that can change what is read (the OCR code, the benchmark, dependencies).
   Merging a pull request doesn't run it again: the pull request already did.
 - **Full set, weekly:** every Sunday night (UTC) on `main`, and by hand on a branch that changes how pages
-  are read.
+  are read. GitHub stops the weekly run after 60 days without activity in the repository; turn it back on
+  in the Actions tab.
 
 The quick set fails if any category's OCR or copy-paste CER rises by more than 0.1 percentage points over
 the committed baseline.
