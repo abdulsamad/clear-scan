@@ -14,7 +14,7 @@
     <script type="module" src="./src/main.ts"></script>
   </head>
   <body>
-    <div class="backdrop" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="backdrop" aria-hidden="true"></div>
 
     <!-- partial:topbar -->
 
@@ -34,7 +34,7 @@
           ></span>
           Private and open source - runs entirely in your browser
         </div>
-        <h1>%BRAND_TAGLINE%<br /><span>Copy, paste, done.</span></h1>
+        <h1>%BRAND_TAGLINE_MARKED%<br /><span>Copy, paste, done.</span></h1>
         <p class="lede">
           Drop in a scanned PDF and get the same PDF back with a fresh, accurate text layer. The pages look
           exactly the same. Photos and scans saved as images become a searchable PDF too.
@@ -83,7 +83,7 @@
       </section>
 
       <div class="facts">
-        <div class="fact glass">
+        <div class="fact">
           <b
             ><svg
               width="14"
@@ -102,26 +102,7 @@
           >
           Files stay on this computer.
         </div>
-        <div class="fact glass">
-          <b
-            ><svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
-              <circle cx="12" cy="12" r="3" /></svg
-            >Keep it visible</b
-          >
-          Hidden or minimized tabs run much slower.
-        </div>
-        <div class="fact glass">
+        <div class="fact">
           <b
             ><svg
               width="14"
@@ -139,6 +120,25 @@
             >1-2 sec per page</b
           >
           About 15-40 min per 1,000 pages.
+        </div>
+        <div class="fact">
+          <b
+            ><svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="9" />
+              <path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18" /></svg
+            >123 languages</b
+          >
+          Mix up to 4 in one document.
         </div>
       </div>
 

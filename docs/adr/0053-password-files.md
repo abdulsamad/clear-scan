@@ -52,8 +52,8 @@ a password, and files that mix scanned and digital pages.
   removed. It is never stored, logged or sent, and core's errors never contain it.
 - **Nothing saved part-way.** `ocrPdf` never opens the page store (ADR 4) for a file opened with a
   password, whatever its caller asks: the pages' text would sit unprotected in the browser's storage, and
-  in the unfinished list (ADR 47). While its pages are read, the card says "Keep this tab open. Progress
-  isn't saved for files with a password." instead of "Progress is saved".
+  in the unfinished list (ADR 47). While its pages are read, the card says "Progress isn't saved for
+  files with a password." and to keep the tab open, instead of "Progress is saved".
 - **The text file has no password.** It is offered as for any file; a line just above the downloads says
   "The searchable PDF opens with the same password. The text file has none."
 - **Cancel wins.** A conversion cancelled while the file was being opened ends "Cancelled", even if the

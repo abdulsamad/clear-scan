@@ -4,6 +4,8 @@ The product name and links live in one file: [`brand.json`](../brand.json).
 The page title, header, footer, meta tags and source links all read from it, so changing
 `brand.json` and rebuilding renames everything the site shows.
 
+`taglineMark` is the word of `tagline` that the home page's headline highlights; change the two together.
+
 Colours, radii and motion live in [`apps/web/src/styles/tokens.css`](../apps/web/src/styles/tokens.css).
 
 The sitemap, `robots.txt`, the page's structured data (JSON-LD) and the canonical and `og:` URLs are generated

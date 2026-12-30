@@ -43,10 +43,9 @@
   --chart-low: #8a4b00;
   --chart-muted: rgb(17 18 22 / 0.2);
 
-  /* Backdrop colour field */
-  --blob-1: #9db8ff;
-  --blob-2: #f6b8d1;
-  --blob-3: #b8f0e0;
+  /* Backdrop: one glow behind the headline, over a grid of dots (ADR 60) */
+  --glow: rgb(53 110 246 / 0.13);
+  --dots: rgb(17 18 22 / 0.07);
 
   /* Shape */
   --radius-xl: 24px;
@@ -95,9 +94,8 @@
     --warn-ink: #ffc66d;
     --chart-low: #d98a1f;
     --chart-muted: rgb(255 255 255 / 0.24);
-    --blob-1: #2a49b8;
-    --blob-2: #6e2557;
-    --blob-3: #155b50;
+    --glow: rgb(91 140 255 / 0.17);
+    --dots: rgb(255 255 255 / 0.06);
   }
 }
 
@@ -130,7 +128,6 @@
   --warn-ink: #ffc66d;
   --chart-low: #d98a1f;
   --chart-muted: rgb(255 255 255 / 0.24);
-  --blob-1: #2a49b8;
-  --blob-2: #6e2557;
-  --blob-3: #155b50;
+  --glow: rgb(91 140 255 / 0.17);
+  --dots: rgb(255 255 255 / 0.06);
 }

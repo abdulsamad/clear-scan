@@ -4,6 +4,19 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* The top bar stays on screen (components.css): what is scrolled or focused to lands below it. */
+  scroll-padding-top: 61px;
+}
+/* The bar is taller where its theme button is finger-sized. */
+@media (pointer: coarse) {
+  html {
+    scroll-padding-top: 69px;
+  }
+}
+@media (max-height: 480px) {
+  html {
+    scroll-padding-top: 0;
+  }
 }
 
 body {
@@ -47,51 +60,22 @@ body {
   outline-offset: 2px;
 }
 
-/* Soft colour field behind the glass. Drifts slowly; static under reduced motion. */
+/* Behind everything: one still glow at the top, over a faint grid of dots (ADR 60). */
 .backdrop {
   position: fixed;
   inset: 0;
-  overflow: hidden;
   pointer-events: none;
   z-index: 0;
-}
-.backdrop i {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.55;
-  animation: drift 28s var(--ease-in-out) infinite alternate;
-}
-.backdrop i:nth-child(1) {
-  width: 46vmax;
-  height: 46vmax;
-  left: -12vmax;
-  top: -16vmax;
-  background: var(--blob-1);
-}
-.backdrop i:nth-child(2) {
-  width: 38vmax;
-  height: 38vmax;
-  right: -14vmax;
-  top: 8vmax;
-  background: var(--blob-2);
-  animation-duration: 34s;
-}
-.backdrop i:nth-child(3) {
-  width: 34vmax;
-  height: 34vmax;
-  left: 18vmax;
-  bottom: -20vmax;
-  background: var(--blob-3);
-  animation-duration: 40s;
-}
-@keyframes drift {
-  to {
-    transform: translate3d(4vmax, 3vmax, 0) scale(1.08);
-  }
+  background:
+    radial-gradient(ellipse 65% 440px at 50% -40px, var(--glow), transparent) no-repeat,
+    radial-gradient(var(--dots) 1px, transparent 1px) center top / 24px 24px;
 }
 
-.topbar,
+.topbar {
+  --page: 680px;
+  --gutter: 16px;
+}
+
 main,
 footer {
   position: relative;
@@ -117,6 +101,31 @@ h1 {
 h1 span {
   color: var(--ink-3);
 }
+/* The headline's word, selected as a scan's text can be once it is searchable: a tint and two handles. */
+h1 mark {
+  position: relative;
+  padding: 0 0.06em;
+  border-radius: 0.12em;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+h1 mark::before,
+h1 mark::after {
+  content: '';
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+h1 mark::before {
+  top: -4px;
+  left: -4px;
+}
+h1 mark::after {
+  right: -4px;
+  bottom: -4px;
+}
 
 .lede {
   margin: 0 0 32px;
@@ -130,7 +139,10 @@ h1 span {
    with the facts, the files and the questions in the full width below. The guides keep one column, as
    wide as is comfortable to read. Narrower windows stack everything, in the same order. */
 @media (min-width: 1024px) {
-  .topbar,
+  .topbar {
+    --page: 1192px;
+    --gutter: 32px;
+  }
   main.tool {
     max-width: 1192px;
     padding-inline: 32px;
@@ -191,11 +203,5 @@ h1 span {
   /* The cards fade with the page, not part by part (their names are for their own transitions). */
   :is(.job, .job-icon, .job-body > *) {
     view-transition-name: none !important;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .backdrop i {
-    animation: none;
   }
 }
