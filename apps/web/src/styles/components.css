@@ -339,6 +339,7 @@ body.dropping .drop-frame {
   padding: 4px 14px;
   font-size: 13px;
   line-height: 1.4;
+  text-align: center;
   color: var(--ink-2);
 }
 .fact + .fact {
@@ -347,6 +348,7 @@ body.dropping .drop-frame {
 .fact b {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   margin-bottom: 2px;
   color: var(--ink);
@@ -376,9 +378,6 @@ body.dropping .drop-frame {
   }
   .tool .fact {
     padding: 4px 24px;
-  }
-  .tool .fact:first-child {
-    padding-inline-start: 0;
   }
 }
 @media (max-width: 560px) {
