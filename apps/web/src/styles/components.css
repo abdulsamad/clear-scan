@@ -1019,6 +1019,13 @@ footer {
 .try-sample {
   margin-inline-start: auto;
 }
+/* On the sample's card, a line of its own under the status. */
+.sample-link {
+  display: block;
+  width: fit-content;
+  margin-top: 4px;
+  text-underline-offset: 2px;
+}
 @media (hover: hover) and (pointer: fine) {
   .link.accent:hover {
     color: var(--accent-2);

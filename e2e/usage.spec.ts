@@ -78,10 +78,14 @@ test('the sample opens and converts like any file, but is not counted, saved or 
   await expect(page.locator('#try-sample')).toHaveText('No scan? Try a sample');
   await convert(page);
   await expect(page.locator('.job.done')).toBeVisible({ timeout: 120_000 });
+  // The original scan can be downloaded, to compare with the result.
+  const downloading = page.waitForEvent('download');
+  await card.getByRole('link', { name: 'Download the original scan to compare' }).click();
+  expect((await downloading).suggestedFilename()).toBe('sample-book-1827.pdf');
   await page.waitForTimeout(500);
   expect(events).toEqual([]);
 
-  // Nothing was downloaded, and leaving still doesn't ask; back again, nothing is listed as unfinished.
+  // The result wasn't downloaded, and leaving still doesn't ask; back again, nothing is listed as unfinished.
   let asked = false;
   page.on('dialog', (dialog) => {
     asked = true;
