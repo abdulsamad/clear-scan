@@ -334,15 +334,18 @@
   flex: none;
   color: var(--accent);
 }
-/* Wide screens (base.css): under the headline and the drop zone, and the zone fills its column. */
+/* The zone fills its panel, however tall the first screen makes that (base.css, ADR 61). */
+.tool .panel {
+  display: flex;
+  flex-direction: column;
+}
+.tool .drop {
+  flex: 1 0 auto;
+  align-content: center;
+}
+/* Wide screens: the facts go under the headline and the drop zone. */
 @media (min-width: 1024px) {
-  .tool .panel {
-    display: flex;
-    flex-direction: column;
-  }
   .tool .drop {
-    flex: 1;
-    align-content: center;
     padding-block: 56px;
   }
   .tool .facts {
@@ -533,7 +536,7 @@
     grid-row: 1 / span 50; /* beside every question; rows past the last one are empty */
     align-self: start;
     position: sticky;
-    top: 92px; /* clear of the top bar */
+    top: calc(var(--bar) + 31px);
     font-size: 28px;
     line-height: 1.15;
   }

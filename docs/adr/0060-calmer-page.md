@@ -32,7 +32,6 @@ of them advice ("Keep it visible") that only matters while a file converts. The 
 
 ## Consequences
 
-- Changing the bar's height means changing `scroll-padding-top` in `base.css` and the Questions
-  heading's `top` in `components.css` too.
+- Changing the bar's height means changing `--bar` in `base.css` too (ADR 61).
 - The README's screenshots and the social card still show the old backdrop until they are made again
   (`docs/RENAMING.md`); that needs a browser.

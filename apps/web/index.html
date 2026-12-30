@@ -19,126 +19,129 @@
     <!-- partial:topbar -->
 
     <main class="tool">
-      <div class="intro">
-        <div class="eyebrow glass">
-          <span class="dot"
-            ><svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
-              <path
-                d="M2.5 6.5l2.2 2.2L9.5 3.8"
+      <!-- Fills the window while there are no files, so the questions start below it (ADR 61). -->
+      <div class="first-screen">
+        <div class="intro">
+          <div class="eyebrow glass">
+            <span class="dot"
+              ><svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
+                <path
+                  d="M2.5 6.5l2.2 2.2L9.5 3.8"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                /></svg
+            ></span>
+            Private and open source - runs entirely in your browser
+          </div>
+          <h1>%BRAND_TAGLINE_MARKED%<br /><span>Copy, paste, done.</span></h1>
+          <p class="lede">
+            Drop in a scanned PDF and get the same PDF back with a fresh, accurate text layer. The pages look
+            exactly the same. Photos and scans saved as images become a searchable PDF too.
+          </p>
+        </div>
+
+        <section class="panel glass" aria-label="Upload">
+          <label class="drop" id="drop">
+            <input
+              type="file"
+              id="file"
+              accept="application/pdf,.pdf,image/jpeg,.jpg,.jpeg,.jfif,image/png,.png,image/webp,.webp"
+              multiple
+              aria-describedby="drop-sub"
+            />
+            <span class="drop-icon" aria-hidden="true">
+              <svg
+                aria-hidden="true"
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"
-                stroke-width="1.8"
+                stroke-width="2"
                 stroke-linecap="round"
                 stroke-linejoin="round"
-              /></svg
-          ></span>
-          Private and open source - runs entirely in your browser
-        </div>
-        <h1>%BRAND_TAGLINE_MARKED%<br /><span>Copy, paste, done.</span></h1>
-        <p class="lede">
-          Drop in a scanned PDF and get the same PDF back with a fresh, accurate text layer. The pages look
-          exactly the same. Photos and scans saved as images become a searchable PDF too.
-        </p>
-      </div>
+              >
+                <path d="M12 16V4M7 9l5-5 5 5" />
+                <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+              </svg>
+            </span>
+            <strong>Drop PDFs or images here</strong>
+            <span class="sub" id="drop-sub"
+              >or click to choose - several at once is fine, and images added together make one PDF</span
+            >
+          </label>
+          <div class="langs">
+            <span class="langs-label">Language</span>
+            <span class="langs-chosen" id="langs-chosen"></span>
+            <button type="button" class="link accent" id="langs-change" aria-haspopup="dialog">Change</button>
+          </div>
+          <label class="option">
+            <input type="checkbox" id="force-ocr" />
+            Re-read pages that already have real text
+          </label>
+        </section>
 
-      <section class="panel glass" aria-label="Upload">
-        <label class="drop" id="drop">
-          <input
-            type="file"
-            id="file"
-            accept="application/pdf,.pdf,image/jpeg,.jpg,.jpeg,.jfif,image/png,.png,image/webp,.webp"
-            multiple
-            aria-describedby="drop-sub"
-          />
-          <span class="drop-icon" aria-hidden="true">
-            <svg
-              aria-hidden="true"
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
+        <div class="facts">
+          <div class="fact">
+            <b
+              ><svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="4" y="11" width="16" height="10" rx="2" />
+                <path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg
+              >Never uploaded</b
             >
-              <path d="M12 16V4M7 9l5-5 5 5" />
-              <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-            </svg>
-          </span>
-          <strong>Drop PDFs or images here</strong>
-          <span class="sub" id="drop-sub"
-            >or click to choose - several at once is fine, and images added together make one PDF</span
-          >
-        </label>
-        <div class="langs">
-          <span class="langs-label">Language</span>
-          <span class="langs-chosen" id="langs-chosen"></span>
-          <button type="button" class="link accent" id="langs-change" aria-haspopup="dialog">Change</button>
-        </div>
-        <label class="option">
-          <input type="checkbox" id="force-ocr" />
-          Re-read pages that already have real text
-        </label>
-      </section>
-
-      <div class="facts">
-        <div class="fact">
-          <b
-            ><svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
+            Files stay on this computer.
+          </div>
+          <div class="fact">
+            <b
+              ><svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" /></svg
+              >1-2 sec per page</b
             >
-              <rect x="4" y="11" width="16" height="10" rx="2" />
-              <path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg
-            >Never uploaded</b
-          >
-          Files stay on this computer.
-        </div>
-        <div class="fact">
-          <b
-            ><svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
+            About 15-40 min per 1,000 pages.
+          </div>
+          <div class="fact">
+            <b
+              ><svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18" /></svg
+              >123 languages</b
             >
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 7v5l3 2" /></svg
-            >1-2 sec per page</b
-          >
-          About 15-40 min per 1,000 pages.
-        </div>
-        <div class="fact">
-          <b
-            ><svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="9" />
-              <path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18" /></svg
-            >123 languages</b
-          >
-          Mix up to 4 in one document.
+            Mix up to 4 in one document.
+          </div>
         </div>
       </div>
 

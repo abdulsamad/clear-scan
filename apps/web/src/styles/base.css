@@ -5,12 +5,13 @@
 html {
   -webkit-text-size-adjust: 100%;
   /* The top bar stays on screen (components.css): what is scrolled or focused to lands below it. */
-  scroll-padding-top: 61px;
+  --bar: 61px;
+  scroll-padding-top: var(--bar);
 }
 /* The bar is taller where its theme button is finger-sized. */
 @media (pointer: coarse) {
   html {
-    scroll-padding-top: 69px;
+    --bar: 69px;
   }
 }
 @media (max-height: 480px) {
@@ -135,6 +136,30 @@ h1 mark::after {
   text-wrap: pretty;
 }
 
+/* The tool has the window to itself under the top bar, and the questions start below it (ADR 61). Taller
+   than the window, as on a phone, it is simply as tall as it needs. `svh`, so a phone's address bar
+   sliding away doesn't move the page. */
+main.tool {
+  padding-top: 0;
+}
+.first-screen {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: calc(100svh - var(--bar));
+  padding-block: 40px 24px;
+}
+/* The drop zone takes up spare height, to a point; past that, everything sits in the middle. */
+.first-screen > .panel {
+  flex: 1 0 auto;
+  max-height: 460px;
+}
+/* Files, or unfinished work from earlier, come right under the tool, not a window further down. */
+main.tool:has(.job, .unfinished:not([hidden])) .first-screen {
+  min-height: 0;
+  padding-bottom: 0;
+}
+
 /* Wide screens: the top bar spans the page, and the tool's page sets its headline beside the drop zone,
    with the facts, the files and the questions in the full width below. The guides keep one column, as
    wide as is comfortable to read. Narrower windows stack everything, in the same order. */
@@ -149,20 +174,29 @@ h1 mark::after {
   }
   main.tool {
     display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-    column-gap: 56px;
+    grid-template-columns: minmax(0, 1fr);
     align-content: start;
-    padding-block: 64px 48px;
+    padding-bottom: 48px;
   }
-  main.tool > * {
-    grid-column: 1 / -1;
+  .first-screen {
+    display: grid;
+    grid-template: 1fr auto / minmax(0, 1.1fr) minmax(0, 1fr);
+    justify-content: normal;
+    column-gap: 56px;
+    padding-top: 64px;
   }
-  main.tool > .intro {
-    grid-column: 1;
+  .first-screen > :is(.intro, .panel) {
     align-self: center;
   }
-  main.tool > .panel {
-    grid-column: 2;
+  .first-screen > .panel {
+    min-height: min(52svh, 540px);
+    max-height: none;
+  }
+  .first-screen > .facts {
+    grid-column: 1 / -1;
+  }
+  main.tool:has(.job, .unfinished:not([hidden])) .first-screen > .panel {
+    min-height: 0;
   }
   .tool h1 {
     font-size: clamp(44px, 4.4vw, 52px);
@@ -170,26 +204,6 @@ h1 mark::after {
   .tool .lede {
     margin-bottom: 0;
     font-size: 18px;
-  }
-}
-
-/* The tool has the first screen to itself: the questions start below it (ADR 61). Only while there is
-   nothing else to show: files, or unfinished work from earlier, move up under the drop zone instead. The
-   lengths taken off are what else is on that screen: top bar, padding, facts, space above the questions. */
-@media (min-width: 1024px) {
-  main.tool:not(:has(.job, .unfinished:not([hidden]))) {
-    grid-template-rows: minmax(calc(100svh - 296px), auto);
-    > .panel {
-      align-self: center;
-      min-height: min(52svh, 540px);
-    }
-  }
-}
-/* One column (tablets): the drop zone takes up the height. A phone's first screen is already full. */
-@media (min-width: 561px) and (max-width: 1023.98px) {
-  main.tool:not(:has(.job, .unfinished:not([hidden]))) .drop {
-    align-content: center;
-    min-height: calc(100svh - 540px);
   }
 }
 
