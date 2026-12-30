@@ -193,7 +193,7 @@ function sampleLink(): HTMLAnchorElement {
   link.className = 'link accent sample-link';
   link.href = `/${SAMPLE_FILE}`;
   link.download = SAMPLE_FILE;
-  link.textContent = 'Download original';
+  link.textContent = 'Download original (not searchable)'; // so nobody takes it for the result
   return link;
 }
 
