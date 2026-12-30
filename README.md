@@ -170,17 +170,6 @@ pnpm dev
 
 Then open http://localhost:5173. See [CONTRIBUTING.md](CONTRIBUTING.md) for tests and how the code is organised.
 
-## Deploy
-
-It's a static site plus one optional function. `pnpm build` writes the site to `apps/web/dist`; host that
-folder anywhere. Without the function the site works the same; it just doesn't count usage.
-
-**Cloudflare Pages (Git integration):** build command `pnpm build`, root directory the repository root.
-Each build reads [`wrangler.toml`](wrangler.toml) (build output directory, the Analytics Engine binding for
-the usage counter) and deploys [`functions/`](functions) alongside the site. `apps/web/public/_headers` sets
-the security headers and a one-year cache for the content-hashed `/assets/` and version-pinned `/lib/` files.
-
-**Cloudflare Pages (manual),** from the repository root (`wrangler.toml` supplies the project and folder):
 
 ```bash
 pnpm build
