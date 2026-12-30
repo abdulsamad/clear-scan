@@ -330,16 +330,17 @@ body.dropping .drop-frame {
 }
 
 /* ---- Facts: one quiet row, a line between them (ADR 60) ------------------------------------- */
+/* The columns are as wide as their text, and the three together sit in the middle. */
 .facts {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, auto);
+  justify-content: center;
   margin-top: 16px;
 }
 .fact {
   padding: 4px 14px;
   font-size: 13px;
   line-height: 1.4;
-  text-align: center;
   color: var(--ink-2);
 }
 .fact + .fact {
@@ -348,7 +349,6 @@ body.dropping .drop-frame {
 .fact b {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 6px;
   margin-bottom: 2px;
   color: var(--ink);

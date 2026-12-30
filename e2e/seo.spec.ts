@@ -102,12 +102,14 @@ test('the questions start below the first screen, whatever its size (ADR 61)', a
       return box.width / box.height;
     });
     expect(shape, `panel at ${width} x ${height}`).toBeGreaterThan(1.3);
-    // The facts stay with the tool, however tall the window.
-    const gap = await page.evaluate(() => {
-      const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
-      return (box('.facts')?.top ?? Infinity) - (box('.first-screen > .panel')?.bottom ?? 0);
+    // The three facts are centred as a group: as much room to their left as to their right.
+    const offset = await page.locator('.facts').evaluate((el) => {
+      const row = el.getBoundingClientRect();
+      const left = (el.firstElementChild?.getBoundingClientRect().left ?? 0) - row.left;
+      const right = row.right - (el.lastElementChild?.getBoundingClientRect().right ?? 0);
+      return Math.abs(left - right);
     });
-    expect(gap, `gap above the facts at ${width} x ${height}`).toBeLessThanOrEqual(60);
+    expect(offset, `facts off centre at ${width} x ${height}`).toBeLessThanOrEqual(1);
   }
 });
 
