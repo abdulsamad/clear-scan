@@ -57,7 +57,8 @@ so the document looks exactly like the original.
   saved or sent; the searchable PDF needs the same password (its `.txt` doesn't). Progress isn't saved
   for such a file, so keep the tab open until it's done. See [ADR 53](docs/adr/0053-password-files.md).
 - **A summary for every file** - size before and after, pages read, kept, blank and not read, time per page,
-  words found, and a confidence chart with one bar per page.
+  words found, and a confidence chart with one bar per page: pick a bar to see the page's first words and
+  open it beside the original. One button copies all the text.
 - **Lean output** - files usually come out smaller than they went in (a 116 MB journal became 107.5 MB),
   and pages that already have real text are kept exactly as they are.
 - **Survives a closed tab** - every finished page is saved in your browser (except for a file with a

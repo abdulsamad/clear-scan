@@ -13,7 +13,7 @@ import { initLanguagePicker, languageName, openLanguagePicker, selectedLanguages
 // Loaded with the pipeline once a file arrives, so the page itself stays small.
 import type { Compare } from './compare';
 import type { Review } from './review';
-import type { CheckPlan, Summary } from './summary';
+import type { CheckPlan, InspectPage, Summary } from './summary';
 import { finishedTitle, titleStage, type TitleStage, workingTitle } from './tabtitle';
 import { initThemeToggle } from './theme';
 import { createUnlock, type Unlock } from './unlock';
@@ -1095,7 +1095,7 @@ async function runJob(job: Job): Promise<Outcome> {
     logPageFailures(result.failures);
     if (result.jobKey) finishedKeys.add(result.jobKey); // its saved pages wait for the download (see below)
     const summaryModule = await views;
-    const summarise = () => {
+    const summarise = (onInspect: InspectPage) => {
       if (!summaryModule) throw new Error('Summary unavailable');
       const { checkPlan, renderSummary, summarize } = summaryModule;
       const summary = summarize(result, {
@@ -1104,7 +1104,7 @@ async function runJob(job: Job): Promise<Outcome> {
         workMs: finishedAt - (workStartedAt || startedAt),
         languages: languages.map(languageName),
       });
-      return { summary, view: renderSummary(summary, job.added.name), plan: checkPlan(summary) };
+      return { summary, view: renderSummary(summary, job.added.name, onInspect), plan: checkPlan(summary) };
     };
     // Once the visitor has the file its saved pages go, and so does its row in the unfinished list.
     // Its key stays among `finishedKeys` until the pages are gone, so no read in between lists it.
@@ -1161,7 +1161,11 @@ function finish(
   result: OcrResult,
   elapsedMs: number,
   forgetJob: (key: string) => Promise<void>,
-  summarise: () => { summary: Summary; view: HTMLElement; plan: CheckPlan | null },
+  summarise: (onInspect: InspectPage) => {
+    summary: Summary;
+    view: HTMLElement;
+    plan: CheckPlan | null;
+  },
 ): void {
   const name = stem(job.file);
   const pages = result.pages.length;
@@ -1198,17 +1202,21 @@ function finish(
   const textLink = downloadLink(outputs.text, outputs.textName, 'Text file');
   for (const link of [pdfLink, textLink]) link.addEventListener('click', () => taken([job]), { once: true });
   job.actions.append(pdfLink, textLink);
+  if (result.text.trim()) addCopy(job, result.text);
   finished.add(job);
   untaken.add(job);
   updateResults();
 
   // The summary comes last: if drawing it fails, the files are still there to download.
   try {
-    const { summary, view, plan } = summarise();
-    const check = plan && addCheck(job, summary, plan);
+    let check: CheckView | null = null;
+    const { summary, view, plan } = summarise(async (page, note) => {
+      if (check) await checkPages(check, page, note);
+    });
+    check = plan && addCheck(job, summary, plan);
     showQuality(job, summary, check);
     showLanguageHint(job, summary);
-    job.actions.before(view);
+    job.actions.after(view); // below the downloads, which come first (ADR 59)
   } catch (error) {
     console.error(error);
   }
@@ -1219,6 +1227,43 @@ function finish(
     note.textContent = 'The searchable PDF opens with the same password. The text file has none.';
     job.actions.before(note);
   }
+}
+
+/** How long the copy button says "Copied". */
+const COPIED_FOR = 2000;
+
+/** Add the button that copies the whole file's text, beside its downloads (ADR 59). */
+function addCopy(job: Job, text: string): void {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn copy-text';
+  button.textContent = 'Copy text';
+  // Read out either way; shown only when copying failed, as the button itself says "Copied".
+  const note = document.createElement('span');
+  note.className = 'copy-note visually-hidden';
+  note.setAttribute('role', 'status');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  button.addEventListener('click', async () => {
+    clearTimeout(timer);
+    note.textContent = '';
+    let copied = true;
+    try {
+      await navigator.clipboard.writeText(text);
+      taken([job]); // the visitor has what they came for, as with a download
+    } catch (error) {
+      copied = false; // not allowed, or no clipboard here
+      logError(error);
+    }
+    note.classList.toggle('visually-hidden', copied);
+    note.textContent = copied ? 'Text copied' : "Couldn't copy the text. The text file has all of it.";
+    button.textContent = copied ? 'Copied' : 'Copy text';
+    if (!copied) return;
+    timer = setTimeout(() => {
+      button.textContent = 'Copy text';
+      note.textContent = '';
+    }, COPIED_FOR);
+  });
+  job.actions.append(button, note);
 }
 
 function showQuality(job: Job, summary: Summary, check: CheckView | null): void {
@@ -1258,7 +1303,7 @@ function pageButton(check: CheckView, page: number): HTMLButtonElement {
   button.className = 'link page';
   button.textContent = page.toLocaleString();
   button.setAttribute('aria-label', `Check page ${page.toLocaleString()}`);
-  button.addEventListener('click', () => void checkPages(check, check.plan.pages.indexOf(page)));
+  button.addEventListener('click', () => void checkPages(check, page));
   return button;
 }
 
@@ -1309,17 +1354,19 @@ function addCheck(job: Job, summary: Summary, plan: CheckPlan): CheckView {
   note.className = 'action-note';
   note.setAttribute('role', 'status');
   const view: CheckView = { job, summary, plan, button, note };
-  button.addEventListener('click', () => void checkPages(view, 0));
+  button.addEventListener('click', () => void checkPages(view, plan.pages[0] ?? 1));
   job.actions.append(button, note);
   return view;
 }
 
 /**
- * Open the comparison of a finished file at step `at` of its plan. Reads the file and the result's Blob
- * only now and lets both go when the dialog closes. While opening, the button says so and keeps focus.
+ * Open the comparison of a finished file at a page (1-based). It steps through the plan's pages, or
+ * through the whole file when the page isn't one of them (chosen in the chart, ADR 59). Reads the file
+ * and the result's Blob only now and lets both go when the dialog closes. While opening, the button says
+ * so and keeps focus. What goes wrong is said in `note`, beside whatever was pressed.
  */
-async function checkPages(view: CheckView, at: number): Promise<void> {
-  const { job, summary, plan, button, note } = view;
+async function checkPages(view: CheckView, page: number, note = view.note): Promise<void> {
+  const { job, summary, plan, button } = view;
   const { outputs } = job;
   if (!outputs || checking?.view.job === job) return; // opening or open already
   closeCheck(); // another card's, still opening
@@ -1332,11 +1379,16 @@ async function checkPages(view: CheckView, at: number): Promise<void> {
     abort: new AbortController(),
   };
   checking = current;
+  view.note.textContent = '';
   note.textContent = '';
   button.textContent = 'Opening pages';
   button.setAttribute('aria-busy', 'true');
   try {
-    const [core, views] = await Promise.all([import('@clearscan/core'), import('./compare')]);
+    const [core, views, { pagesFrom }] = await Promise.all([
+      import('@clearscan/core'),
+      import('./compare'),
+      import('./summary'),
+    ]);
     await released; // a preview closed just now may still be letting go of its copies of a file
     if (checking !== current) return;
     // The same way a try opens them, so the pages are drawn the same way.
@@ -1355,12 +1407,14 @@ async function checkPages(view: CheckView, at: number): Promise<void> {
     if (checking !== current) return;
     if (result.pageCount !== preview.pageCount) throw new Error('The result has a different number of pages');
     // A converted file keeps its pages in place, so page n of the file is page n of the result.
-    const steps = plan.pages.map((page) => ({
-      original: page - 1,
-      result: page - 1,
-      point: summary.series[page - 1],
+    const pages = pagesFrom(plan, page, summary.pages);
+    const steps = pages.map((n) => ({
+      original: n - 1,
+      result: n - 1,
+      point: summary.series[n - 1],
     }));
-    const compare = views.createCompare({ original: preview, result, steps, start: at, onClose: closeCheck });
+    const start = pages.indexOf(page);
+    const compare = views.createCompare({ original: preview, result, steps, start, onClose: closeCheck });
     current.compare = compare;
     job.el.append(compare.element);
     compare.open();

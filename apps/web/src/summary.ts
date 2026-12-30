@@ -1,5 +1,6 @@
-// The summary shown when a file is done: stat tiles, plus details (size bars, a confidence chart per
-// page, text totals). Computed and drawn entirely in the page; nothing here is sent anywhere.
+// The summary shown when a file is done: a strip of figures, a confidence chart with the chosen page's
+// first words (ADR 59), and details (size bars, text totals). Computed and drawn entirely in the page;
+// nothing here is sent anywhere.
 
 import type { OcrResult } from '@clearscan/core';
 import { LOW_CONFIDENCE } from './confidence';
@@ -8,6 +9,8 @@ import { formatDuration, formatSize, formatTilt, formatTurn, plural } from './fo
 export { LOW_CONFIDENCE };
 /** The chart draws at most this many bars; longer files group neighbouring pages into one bar. */
 export const MAX_BARS = 120;
+/** How much of a page's text is shown under the chart, in characters. */
+export const EXCERPT_LENGTH = 180;
 
 /**
  * read: OCR'd with text; low: read below LOW_CONFIDENCE; blank: OCR'd, no text; kept: real text
@@ -57,6 +60,13 @@ export interface Summary {
   /** 1-based numbers of pages no text was found on, though they are not blank (ADR 57). */
   unreadPages: number[];
   series: PagePoint[];
+  /** Each page's word count and first words, in page order. */
+  texts: PageText[];
+}
+
+export interface PageText {
+  words: number;
+  excerpt: string;
 }
 
 export interface SummaryContext {
@@ -67,6 +77,18 @@ export interface SummaryContext {
   workMs: number;
   /** Language names, as shown to the visitor. */
   languages: readonly string[];
+}
+
+const countWords = (text: string) => text.match(/\S+/g)?.length ?? 0;
+
+/** The start of a page's text on one line, cut between words where the script has spaces. */
+export function pageExcerpt(text: string, max = EXCERPT_LENGTH): string {
+  // By code point, so a cut never leaves half a character.
+  const chars = [...text.replace(/\s+/g, ' ').trim()];
+  if (chars.length <= max) return chars.join('');
+  const cut = chars.slice(0, max).join('');
+  const space = cut.lastIndexOf(' ');
+  return `${space > cut.length / 2 ? cut.slice(0, space) : cut}...`;
 }
 
 export function summarize(
@@ -87,12 +109,10 @@ export function summarize(
   const scored = series.filter((p) => p.confidence !== null);
   const count = (kind: PageKind) => series.filter((p) => p.kind === kind).length;
   const processed = result.pages.length - result.restoredPages;
-  let words = 0;
+  const texts = result.pages.map(({ text }) => ({ words: countWords(text), excerpt: pageExcerpt(text) }));
+  const words = texts.reduce((sum, page) => sum + page.words, 0);
   let characters = 0;
-  for (const { text } of result.pages) {
-    words += text.match(/\S+/g)?.length ?? 0;
-    characters += text.replace(/\s/g, '').length;
-  }
+  for (const { text } of result.pages) characters += text.replace(/\s/g, '').length;
   return {
     bytesBefore: context.inputBytes,
     bytesAfter: result.pdf.byteLength,
@@ -116,6 +136,7 @@ export function summarize(
     failedPages: series.filter((p) => p.kind === 'failed').map((p) => p.page),
     unreadPages: series.filter((p) => p.unreadInk).map((p) => p.page),
     series,
+    texts,
   };
 }
 
@@ -142,6 +163,14 @@ export function checkPlan(
   );
   if (worth.length) return { pages: worth, label: `Check ${plural(worth.length, 'page')}` };
   return { pages: Array.from({ length: summary.pages }, (_, i) => i + 1), label: 'Compare pages' };
+}
+
+/**
+ * The pages the comparison steps through when opened at `page`: the plan's, or the whole file when the
+ * page isn't one of them (chosen in the chart, ADR 59).
+ */
+export function pagesFrom(plan: Pick<CheckPlan, 'pages'>, page: number, total: number): number[] {
+  return plan.pages.includes(page) ? plan.pages : Array.from({ length: total }, (_, i) => i + 1);
 }
 
 /**
@@ -205,6 +234,24 @@ export function chartBars(series: readonly PagePoint[], maxBars = MAX_BARS): Bar
     });
   }
   return bars;
+}
+
+/** Whether a page is worth a look: low on confidence, not read, or without text though not blank. */
+const worthChecking = (point: PagePoint) =>
+  point.kind === 'low' || point.kind === 'failed' || point.unreadInk;
+
+/** The page a bar opens: the first one worth checking in it, else its first page. */
+export function barPage(bar: Pick<Bar, 'from' | 'to'>, series: readonly PagePoint[]): number {
+  return series.slice(bar.from - 1, bar.to).find(worthChecking)?.page ?? bar.from;
+}
+
+/** The bar chosen at first: the first with a page worth checking, else the first of all. */
+export function firstBar(bars: readonly Bar[], series: readonly PagePoint[]): number {
+  const page = series.find(worthChecking)?.page ?? 1;
+  return Math.max(
+    0,
+    bars.findIndex((bar) => bar.from <= page && page <= bar.to),
+  );
 }
 
 /** "-18%", "+4%" or "same size", for the output size against the input. */
@@ -347,8 +394,85 @@ function describeBar(bar: Bar, series: readonly PagePoint[]): string {
   return `Pages ${bar.from}-${bar.to}: ${parts.join(', ')}`;
 }
 
-function confidenceChart(summary: Summary): HTMLElement {
+/**
+ * Opens a page (1-based) beside its original. Settles once it is open or couldn't be opened; what went
+ * wrong is written in `note`.
+ */
+export type InspectPage = (page: number, note: HTMLElement) => Promise<void>;
+
+interface PagePanel {
+  element: HTMLElement;
+  show(bar: Bar): void;
+}
+
+/** What was read on the chosen page, and the button that opens it beside the original. */
+function pagePanel(summary: Summary, onInspect: InspectPage): PagePanel {
+  const element = el('div', 'page-panel');
+  const body = el('div', 'page-panel-body');
+  const readout = el('p', 'readout');
+  const facts = el('p', 'page-facts');
+  const excerpt = el('p', 'page-excerpt');
+  excerpt.dir = 'auto'; // Arabic and Urdu read from the right, whatever the page around them does
+  const inspect = el('button', 'btn inspect-page');
+  inspect.type = 'button';
+  const note = el('p', 'page-note');
+  note.setAttribute('role', 'status');
+  let page = 1;
+  // Opening a large file takes seconds, so the button pressed says so, whichever bar is pointed at then.
+  let opening = 0;
+  const label = () => {
+    inspect.textContent = opening
+      ? `Opening page ${opening.toLocaleString()}`
+      : `Inspect page ${page.toLocaleString()}`;
+    if (opening) inspect.setAttribute('aria-busy', 'true');
+    else inspect.removeAttribute('aria-busy');
+  };
+  inspect.addEventListener('click', async () => {
+    if (opening) return;
+    opening = page;
+    label();
+    try {
+      await onInspect(page, note);
+    } finally {
+      opening = 0;
+      label();
+    }
+  });
+  body.append(readout, facts, excerpt, note);
+  element.append(body, inspect);
+  return {
+    element,
+    show(bar) {
+      page = barPage(bar, summary.series);
+      const text = summary.texts[page - 1];
+      const words = plural(text?.words ?? 0, 'word');
+      readout.textContent = describeBar(bar, summary.series);
+      // A bar of several pages shows one of them: say which.
+      facts.textContent = bar.from === bar.to ? words : `Page ${page.toLocaleString()}: ${words}`;
+      excerpt.textContent = text?.excerpt ?? '';
+      label();
+    },
+  };
+}
+
+/** The chart and the chosen page under it. A file of one page has no chart: there is nothing to choose. */
+function pageCheck(summary: Summary, onInspect: InspectPage): HTMLElement {
+  const section = el('div', 'page-check');
   const bars = chartBars(summary.series);
+  const panel = pagePanel(summary, onInspect);
+  if (bars.length > 1) {
+    section.append(
+      el('h4', '', 'Confidence per page'),
+      confidenceChart(summary, bars, (bar) => panel.show(bar)),
+    );
+  } else if (bars[0]) {
+    panel.show(bars[0]);
+  }
+  section.append(panel.element);
+  return section;
+}
+
+function confidenceChart(summary: Summary, bars: readonly Bar[], onShow: (bar: Bar) => void): HTMLElement {
   const wrap = el('div', 'chart-wrap');
   const chart = el('div', 'chart');
   // A slider over the bars: screen readers pass its arrow keys through and read each bar's value.
@@ -375,39 +499,38 @@ function confidenceChart(summary: Summary): HTMLElement {
   }
   chart.append(threshold, plot);
 
-  const hint = 'Point at a bar, or focus the chart and use the arrow keys, to read a page.';
-  const readout = el('p', 'readout', hint);
-  let active = -1;
+  // Pointing at a bar shows it; a click or an arrow key chooses it. Leaving the chart goes back to the
+  // chosen bar, so the way down to "Inspect page" doesn't change which page it opens.
+  let chosen = 0;
   const show = (index: number) => {
     const bar = bars[index];
+    if (!bar) return;
     plot.querySelector('.bar.active')?.classList.remove('active');
-    if (!bar) {
-      active = -1;
-      readout.textContent = hint;
-      return;
-    }
-    active = index;
     plot.children[index]?.classList.add('active');
-    readout.textContent = describeBar(bar, summary.series);
+    onShow(bar);
+  };
+  const choose = (index: number) => {
+    const bar = bars[index];
+    if (!bar) return;
+    chosen = index;
+    plot.querySelector('.bar.chosen')?.classList.remove('chosen');
+    plot.children[index]?.classList.add('chosen');
+    show(index);
     chart.setAttribute('aria-valuenow', String(index + 1));
     chart.setAttribute('aria-valuetext', describeBar(bar, summary.series));
   };
-  // The slider rests on the first bar; the readout shows the hint until someone points or focuses.
-  chart.setAttribute('aria-valuenow', '1');
-  if (bars[0]) chart.setAttribute('aria-valuetext', describeBar(bars[0], summary.series));
-  plot.addEventListener('pointermove', (event) => {
+  choose(firstBar(bars, summary.series));
+  const pointedAt = (event: MouseEvent) => {
     const rect = plot.getBoundingClientRect();
     const index = Math.floor(((event.clientX - rect.left) / rect.width) * bars.length);
-    show(Math.min(bars.length - 1, Math.max(0, index)));
-  });
-  plot.addEventListener('pointerleave', () => {
-    if (document.activeElement !== chart) show(-1);
-  });
-  chart.addEventListener('focus', () => show(Math.max(0, active)));
-  chart.addEventListener('blur', () => show(-1));
+    return Math.min(bars.length - 1, Math.max(0, index));
+  };
+  plot.addEventListener('pointermove', (event) => show(pointedAt(event)));
+  plot.addEventListener('pointerleave', () => show(chosen));
+  plot.addEventListener('click', (event) => choose(pointedAt(event)));
   chart.addEventListener('keydown', (event) => {
     const last = bars.length - 1;
-    const from = Math.max(0, active);
+    const from = chosen;
     const next = {
       ArrowRight: from + 1,
       ArrowUp: from + 1,
@@ -420,7 +543,7 @@ function confidenceChart(summary: Summary): HTMLElement {
     }[event.key];
     if (next === undefined) return;
     event.preventDefault();
-    show(Math.min(last, Math.max(0, next)));
+    choose(Math.min(last, Math.max(0, next)));
   });
 
   wrap.append(chart);
@@ -439,7 +562,6 @@ function confidenceChart(summary: Summary): HTMLElement {
     }
     wrap.append(legend);
   }
-  wrap.append(readout);
   return wrap;
 }
 
@@ -466,17 +588,15 @@ function textTotals(summary: Summary): HTMLElement {
 }
 
 /** The summary block for a finished file. */
-export function renderSummary(summary: Summary, fileName: string): HTMLElement {
+export function renderSummary(summary: Summary, fileName: string, onInspect: InspectPage): HTMLElement {
   const section = el('section', 'summary');
   section.setAttribute('aria-label', `Summary of ${fileName}`);
   const details = el('details', 'more');
   const body = el('div', 'more-body');
-  body.append(el('h4', '', 'File size'), sizeMeters(summary));
-  if (summary.read || summary.blank || summary.failed) {
-    body.append(el('h4', '', 'Confidence per page'), confidenceChart(summary));
-  }
-  body.append(el('h4', '', 'Text'), textTotals(summary));
+  body.append(el('h4', '', 'File size'), sizeMeters(summary), el('h4', '', 'Text'), textTotals(summary));
   details.append(el('summary', '', 'Details'), body);
-  section.append(statTiles(summary), details);
+  section.append(statTiles(summary));
+  if (summary.read || summary.blank || summary.failed) section.append(pageCheck(summary, onInspect));
+  section.append(details);
   return section;
 }
