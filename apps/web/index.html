@@ -134,17 +134,18 @@
           <div class="answer">
             <p>No. Your files never leave your device. All the reading happens in your browser.</p>
             <p>
-              After each file, the site counts a few rough numbers, such as its size, its page count and how
-              well it read. This tells us how much ClearScan is used and where it needs to get better.
+              After each file, the site sends us a few rough numbers, such as the file's size, page count and
+              how well it was read. They tell us how much ClearScan is used and what to improve.
             </p>
-            <p>The count never includes the file, its name, its text or anything about who you are.</p>
+            <p>They never include the file, its name, its text or anything about who you are.</p>
             <p>
+              If Global Privacy Control is on in your browser, we skip this.
               <a
                 href="%BRAND_REPO_URL%/blob/main/docs/adr/0013-anonymous-usage-counter.md"
                 target="_blank"
                 rel="noopener"
-                >See everything that is counted</a
-              >. If your browser sends the Global Privacy Control signal, nothing is.
+                >See exactly what is sent</a
+              >.
             </p>
           </div>
         </details>
@@ -170,19 +171,21 @@
         <details class="glass">
           <summary>How accurate is it?</summary>
           <div class="answer">
-            <p>On a clean office scan, very: about 4 characters in 10,000 come out wrong (0.04%).</p>
+            <p>Very accurate on a clean office scan: about 4 characters in 10,000 come out wrong (0.04%).</p>
             <p>
               Poor scans are harder. In our tests, old typewritten reports had 8% of characters wrong and
-              typed letters 7%.
+              typed letters 7%. Handwriting isn't read well.
             </p>
             <p>
               Language matters too. English, French, German, Spanish, Portuguese and Hindi read best. Arabic
-              had 2.60% wrong and Simplified Chinese 4.44%. Most printed Urdu reads poorly, with 22% wrong.
+              had about 3% wrong and Simplified Chinese about 4%. Most printed Urdu reads poorly, with 22%
+              wrong.
             </p>
             <p>
-              These numbers come from 501 test pages, most of them simulated scans. See the
+              These numbers come from 501 test pages in nine languages, most of them simulated scans. We
+              haven't measured the other languages yet. See
               <a href="%BRAND_REPO_URL%/blob/main/BENCHMARK.md" target="_blank" rel="noopener"
-                >full benchmark</a
+                >all the test results</a
               >.
             </p>
           </div>
@@ -194,8 +197,10 @@
               About 1-2 seconds per page, depending on the device, so 15-40 minutes per 1,000 pages. It has
               been tested on a 1,244-page, 116 MB scan.
             </p>
-            <p>Keep the tab visible, because browsers slow hidden ones down a lot.</p>
-            <p>You can use a phone too, but it may be slower. For large files, use a laptop or desktop.</p>
+            <p>Keep this tab on your screen while it runs. Browsers slow hidden tabs down a lot.</p>
+            <p>
+              Phones work too, but they can struggle with large files. For those, use a laptop or desktop.
+            </p>
           </div>
         </details>
         <details class="glass">
