@@ -17,13 +17,16 @@ At 640 pixels or less:
   dialog opens; moving to another page keeps the choice. It is a radio group: on it the arrow keys choose
   the side, elsewhere in the dialog they still turn the page.
 - **Both sides lie in the same place**, one hidden, so switching keeps the scroll position. The hidden side
-  stays laid out: its text layer is scaled from its box, and the find box (ADR 49) counts both.
+  stays laid out: its text layer is scaled from its box, and the find box (ADR 49) counts both. The
+  captions keep to one line, so neither page sits lower than the other.
 - **The words read are tinted on the searchable side** (`--paper-read`), and its caption says they can be
   selected. That is the difference to see when switching.
-- **The find arrows show the side that has the match**, if the side showing has none on that page.
+- **The find box shows the side that has the match**, while typing and from its arrows, if the side showing
+  has none on that page.
 - **Only `transform` and `opacity` animate** (ADR 39). The switch's marker slides and its labels, drawn once
   in each colour, cross-fade. The result fades over the original, which stays solid below it: fading both
-  would let the background through halfway. Reduced motion keeps the fades and drops the slide.
+  would let the background through halfway. Reduced motion keeps the fades and drops the slide. A side
+  chosen from the keyboard or by the find box shows at once.
 
 Wider windows are as before: both sides, no switch, no tint.
 
@@ -34,6 +37,7 @@ Wider windows are as before: both sides, no switch, no tint.
 
 ## Consequences
 
-- On a phone both sides are never on screen together; "Show text" and the find box work on the side shown.
-- The caption's "tinted words" is true only at this width, so it has its own text (`.label-phone`).
+- On a phone both sides are never on screen together. The find box's status still counts pages with a match
+  on either side.
+- The caption's "select tinted words" is true only at this width, so it has its own text (`.label-phone`).
 - Tests: `e2e/check-and-download.spec.ts`.

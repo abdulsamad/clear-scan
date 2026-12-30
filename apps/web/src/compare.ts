@@ -270,16 +270,19 @@ export function createCompare({
   // Both sides stay laid out in the same place, one of them hidden (components.css), so the scroll
   // position, the text layers and the counts hold for both. Side by side, the choice shows nothing.
 
-  const setView = (side: Side) => {
+  /** The side was last chosen by touch or mouse. Only then does the switch animate (ADR 39). */
+  let byPointer = false;
+  /** There is a choice of side: the switch is on screen. */
+  const oneSide = () => getComputedStyle(viewBox).display !== 'none';
+  const setView = (side: Side, animate = false) => {
     const value = side === 0 ? 'original' : 'result';
     for (const input of viewInputs) input.checked = input.value === value;
+    dialog.toggleAttribute('data-instant', !animate);
     dialog.classList.toggle('view-original', side === 0);
     hideHint();
   };
   /** Asked of the choice, not of the pane: while one side fades into the other, both are visible. */
-  const sideShows = (side: Side) =>
-    getComputedStyle(viewBox).display === 'none' ||
-    dialog.classList.contains('view-original') === (side === 0);
+  const sideShows = (side: Side) => !oneSide() || dialog.classList.contains('view-original') === (side === 0);
 
   // --- Finding (ADR 49) ------------------------------------------------------------------------
   // The page shown is searched in its text layers on every key, with no delay; the others in the text
@@ -543,6 +546,13 @@ export function createCompare({
     if (registry && registry.get(HIGHLIGHT) === highlight) registry.delete(HIGHLIGHT);
   };
 
+  /** If the side showing has no match on this page and the other one does, show that one. */
+  const showSideWithMatch = () => {
+    if (!oneSide()) return;
+    const [side, other] = sideShows(1) ? ([1, 0] as const) : ([0, 1] as const);
+    if (!ranges[side].length && ranges[other].length) setView(other);
+  };
+
   const onQuery = () => {
     const typed = needle(findInput.value);
     if (sameNeedle(typed, query)) return; // a space at the end, say
@@ -552,6 +562,7 @@ export function createCompare({
     update();
     if (!query) return stopReading();
     readPages();
+    showSideWithMatch();
     // As a browser's find does while typing: if no match on this page shows, the first comes into view.
     showFirstMatch(true);
   };
@@ -682,9 +693,7 @@ export function createCompare({
     void Promise.all(texts).then(() => {
       if (pairRun !== run || !reveal) return;
       reveal = false;
-      // Gone to for a match the side showing doesn't have: show the side that does.
-      const [side, other] = sideShows(1) ? ([1, 0] as const) : ([0, 1] as const);
-      if (!ranges[side].length && ranges[other].length) setView(other);
+      showSideWithMatch();
       showFirstMatch(false);
     });
   };
@@ -752,11 +761,22 @@ export function createCompare({
       'change',
       () => {
         getSelection()?.removeAllRanges(); // it would stay on the side now hidden, still to be copied
-        setView(input.value === 'original' ? 0 : 1);
+        setView(input.value === 'original' ? 0 : 1, byPointer);
       },
       listen,
     );
   }
+  viewBox.addEventListener('pointerdown', () => (byPointer = true), listen);
+  viewBox.addEventListener('keydown', () => (byPointer = false), listen);
+  // The window widened and the switch goes: focus on it would fall out of the dialog, and the arrow keys
+  // with it.
+  matchMedia('(max-width: 640px)').addEventListener(
+    'change',
+    () => {
+      if (viewInputs.includes(document.activeElement as HTMLInputElement)) closeButton.focus();
+    },
+    listen,
+  );
   // While a drag selects text, the end element covers the layer (see the CSS) so the selection
   // follows the pointer instead of jumping.
   for (const layer of textLayers) {

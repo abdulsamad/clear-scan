@@ -108,7 +108,7 @@ test('a finished file opens beside its original, page by page, and lets go when 
 });
 
 test('on a phone one side shows at a time, the searchable one first (ADR 66)', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 360, height: 740 }); // narrow, where a caption wraps first
   await page.goto('/');
   await page.setInputFiles('#file', pdfFile('report.pdf', await makeScannedPdf(page, [FOX, JUGS])));
   const card = page.locator('.job').first();
@@ -134,6 +134,8 @@ test('on a phone one side shows at a time, the searchable one first (ADR 66)', a
 
   // Switching puts the other page in the same place, and moving to another page keeps the choice.
   await expect(compare.locator('.compare-image[src]')).toHaveCount(2);
+  // The sheet has slid in: until then nothing is where it will be.
+  await compare.evaluate((dialog) => Promise.all(dialog.getAnimations().map((a) => a.finished)));
   const before = await result.boundingBox();
   await showOriginal.check();
   await expect(original).toBeVisible();
@@ -157,11 +159,19 @@ test('on a phone one side shows at a time, the searchable one first (ADR 66)', a
   await expect(compare).toHaveAccessibleName('Page 1');
   await expect(result).toBeVisible();
 
+  // So does typing one, on the page shown.
+  await compare.getByRole('searchbox').fill('');
+  await showOriginal.check();
+  await compare.getByRole('searchbox').fill('quick brown');
+  await expect(result).toBeVisible();
+  await expect(showResult).toBeChecked();
+
   // Side by side there is nothing to choose.
   await page.setViewportSize({ width: 1200, height: 900 });
   await expect(showResult).toBeHidden();
   await expect(original).toBeVisible();
   await expect(result).toBeVisible();
+  await expect(result.locator('.textLayer span').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 });
 
 test('trying to select on an original that is only an image says why nothing happens (ADR 42)', async ({
