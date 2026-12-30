@@ -288,8 +288,9 @@ read without layout (`PageViews.readText`), in the background from the first que
 
 The benchmark runs in one pinned Chromium with the SIMD (not relaxed-SIMD) Tesseract core, because OCR
 output depends slightly on the browser's image rasteriser (ADR 3). CI: `.github/workflows/ci.yml` (format,
-typecheck, unit, build, e2e in Chromium, benchmark quick set on pull requests that touch OCR; e2e in all three browsers when started by hand) and
-`full-benchmark.yml` (full benchmark + native reference, by hand).
+typecheck, unit, build, e2e in Chromium; benchmark quick set on pull requests and direct pushes to `main`
+that touch OCR, not again after a merge; e2e in all three browsers when started by hand) and
+`full-benchmark.yml` (full benchmark + native reference, by hand only).
 
 ## 6. Performance envelope (measured)
 
