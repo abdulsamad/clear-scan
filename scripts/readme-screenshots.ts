@@ -18,7 +18,7 @@ const page: FixturePage = {
 
 async function shoot(browser: Browser, colorScheme: 'light' | 'dark'): Promise<void> {
   const context = await browser.newContext({
-    viewport: { width: 1100, height: 1300 },
+    viewport: { width: 1100, height: 2000 }, // tall enough for both cards: the shot is cut from the window
     deviceScaleFactor: 2,
     colorScheme,
     reducedMotion: 'reduce', // settled cards, no half-finished entrance animations in the shot
@@ -53,6 +53,7 @@ async function shoot(browser: Browser, colorScheme: 'light' | 'dark'): Promise<v
     { timeout: 180_000, polling: 100 },
   );
   await tab.mouse.move(0, 0); // no hover state
+  await tab.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); // the page scrolls to new cards
 
   // Crop to the content column, with some of the colour field either side.
   const header = await tab.locator('.topbar').boundingBox();
@@ -60,11 +61,13 @@ async function shoot(browser: Browser, colorScheme: 'light' | 'dark'): Promise<v
   if (!header || !jobs) throw new Error('page layout not found');
   const margin = 56;
   const x = Math.max(0, jobs.x - margin);
+  const height = jobs.y + jobs.height + 40;
+  if (height > 2000) throw new Error(`the cards end at ${height}px, below the window: make it taller`);
   await tab.screenshot({
     path: join(outDir, `app-${colorScheme}.jpg`),
     type: 'jpeg',
     quality: 88,
-    clip: { x, y: 0, width: jobs.width + margin * 2, height: jobs.y + jobs.height + 40 },
+    clip: { x, y: 0, width: jobs.width + margin * 2, height },
   });
   console.log(`docs/media/app-${colorScheme}.jpg`);
   await context.close();

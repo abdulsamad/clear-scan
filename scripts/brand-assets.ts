@@ -86,7 +86,9 @@ function ico(images: { size: number; png: Buffer }[]): Buffer {
 
 // ---- Social preview card (GitHub repo preview and the site's og:image) ---------------------------
 
+// In the home page's look (base.css, ADR 60): its marked word, and its glow over a grid of dots.
 function socialHtml(): string {
+  const tagline = brand.tagline.replace(brand.taglineMark, (word) => `<mark>${word}</mark>`);
   const mark = iconHtml(markSvg(ROUNDED), 64);
   const chips = ['Private - runs in your browser', '123 languages', 'Open source, MIT']
     .map((chip) => `<span class="chip">${chip}</span>`)
@@ -105,13 +107,19 @@ function socialHtml(): string {
 <style>
   body { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', Roboto, sans-serif;
          background: ${BACKGROUND}; color: #111216; position: relative; -webkit-font-smoothing: antialiased; }
-  .blob { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .6; }
+  .backdrop { position: absolute; inset: 0; background:
+          radial-gradient(ellipse 65% 560px at 50% -40px, rgb(53 110 246 / .16), transparent) no-repeat,
+          radial-gradient(rgb(17 18 22 / .09) 1.5px, transparent 1.5px) center top / 32px 32px; }
   .card { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 330px; gap: 64px;
           align-items: center; padding: 0 72px; }
   .brand { display: flex; align-items: center; gap: 16px; font-size: 34px; font-weight: 650; letter-spacing: -.01em; }
   .brand svg { border-radius: 16px; box-shadow: 0 10px 24px -8px rgb(53 110 246 / .55); }
   h1 { margin: 36px 0 0; font-size: 68px; line-height: 1.02; font-weight: 700; letter-spacing: -.035em; }
-  h1 span { color: #8a8c96; }
+  h1 span { color: #666973; }
+  h1 mark { position: relative; padding: 0 .06em; border-radius: .12em; color: ${THEME}; background: rgb(53 110 246 / .15); }
+  h1 mark::before, h1 mark::after { content: ''; position: absolute; width: 12px; height: 12px; border-radius: 50%; background: ${THEME}; }
+  h1 mark::before { top: -5px; left: -5px; }
+  h1 mark::after { right: -5px; bottom: -5px; }
   p { margin: 22px 0 0; font-size: 25px; line-height: 1.42; color: #4b4d57; max-width: 720px; }
   .chips { display: flex; gap: 10px; margin-top: 32px; }
   .chip { padding: 9px 16px; border-radius: 999px; font-size: 19px; font-weight: 500; color: #2c2e36;
@@ -133,13 +141,11 @@ function socialHtml(): string {
   .bl { bottom: 16px; left: 16px; border-right: 0; border-top: 0; border-bottom-left-radius: 12px; }
   .br { bottom: 16px; right: 16px; border-left: 0; border-top: 0; border-bottom-right-radius: 12px; }
 </style>
-<i class="blob" style="width:620px;height:620px;left:-180px;top:-260px;background:#9db8ff"></i>
-<i class="blob" style="width:520px;height:520px;right:-140px;bottom:-240px;background:#f6b8d1"></i>
-<i class="blob" style="width:420px;height:420px;left:520px;top:300px;background:#b8f0e0"></i>
+<i class="backdrop"></i>
 <div class="card">
   <div>
     <div class="brand">${mark}${brand.name}</div>
-    <h1>${brand.tagline}<br><span>Copy, paste, done.</span></h1>
+    <h1>${tagline}<br><span>Copy, paste, done.</span></h1>
     <p>${brand.description}</p>
     <div class="chips">${chips}</div>
   </div>
