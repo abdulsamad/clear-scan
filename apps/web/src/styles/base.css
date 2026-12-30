@@ -7,6 +7,12 @@ html {
   /* The top bar stays on screen (components.css): what is scrolled or focused to lands below it. */
   scroll-padding-top: 61px;
 }
+/* The bar is taller where its theme button is finger-sized. */
+@media (pointer: coarse) {
+  html {
+    scroll-padding-top: 69px;
+  }
+}
 @media (max-height: 480px) {
   html {
     scroll-padding-top: 0;
