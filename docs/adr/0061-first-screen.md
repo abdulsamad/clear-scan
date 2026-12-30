@@ -32,5 +32,7 @@ the one thing to do there. Portrait tablets had the same.
 
 - `--bar` in `base.css` is the top bar's height, also used for `scroll-padding-top` and the Questions
   heading. It is the one length to change with the bar (this replaces ADR 60's note on that).
+- Code that scrolls to something on the page while it may be gliding must use where it is laid out
+  (`pageTop` in `main.ts`), not `getBoundingClientRect` or `scrollIntoView`, which count the transform.
 - `e2e/seo.spec.ts` checks six window sizes.
 - The questions are still in the page's HTML, in the same order, for search engines.

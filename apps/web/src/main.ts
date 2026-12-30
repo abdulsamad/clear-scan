@@ -320,10 +320,10 @@ function showArrivals(cards: HTMLElement[]): void {
   if (!first) return;
   arrival = null;
   const half = innerHeight / 2;
-  const top = first.getBoundingClientRect().top;
+  const top = pageTop(first) - scrollY;
   if (top < 0 || top > half) {
     // (Below the first card when that one can't be read and the waiting files come after it.)
-    const above = batchBar.hidden ? -1 : top - batchBar.getBoundingClientRect().top;
+    const above = batchBar.hidden ? -1 : top - (pageTop(batchBar) - scrollY);
     arrival = { card: first, target: above >= 0 && above <= half ? batchBar : first };
     scrollNearTop(arrival.target);
   }
@@ -355,13 +355,27 @@ function settleArrival(card: HTMLElement): void {
   if (arrival?.card !== card) return;
   const { target } = arrival;
   arrival = null;
-  if (card.getBoundingClientRect().bottom > innerHeight) scrollNearTop(target);
+  if (pageTop(card) + card.offsetHeight - scrollY > innerHeight) scrollNearTop(target);
 }
 
 /** Scroll `el` to just under the top of the window (its scroll margin): gliding, or at once under reduced motion. */
 function scrollNearTop(el: HTMLElement): void {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  el.scrollIntoView({ block: 'start', behavior: reduced ? 'instant' : 'smooth' });
+  const margin =
+    (parseFloat(getComputedStyle(el).scrollMarginTop) || 0) +
+    (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0);
+  scrollTo({ top: pageTop(el) - margin, behavior: reduced ? 'instant' : 'smooth' });
+}
+
+/**
+ * How far down the page `el` is laid out. Unlike `getBoundingClientRect` and `scrollIntoView`, it leaves
+ * transforms out: a card still gliding to its place (firstscreen.ts) is taken to be there already.
+ */
+function pageTop(el: HTMLElement): number {
+  let top = el.offsetTop;
+  for (let parent = el.offsetParent; parent instanceof HTMLElement; parent = parent.offsetParent)
+    top += parent.offsetTop + parent.clientTop;
+  return top;
 }
 
 let announceTimer: ReturnType<typeof setTimeout> | undefined;
