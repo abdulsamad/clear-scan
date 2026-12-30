@@ -33,6 +33,9 @@
   --paper: #ffffff;
   --paper-ink: #111216;
   --paper-mark: rgb(53 110 246 / 0.1);
+  /* A word that was read, tinted on the scan itself (the comparison on a phone, ADR 66): strong enough to
+     show on yellowed paper, light enough for the print to read through. */
+  --paper-read: rgb(53 110 246 / 0.17);
   /* A word the comparison's find box found, marked where it sits on the page (ADR 49). On the paper
      too, so the same in both themes: a highlighter's yellow, unlike a selection's blue, light enough for
      the scan's ink to read through, with a line under it at 4.6:1 against the paper. */
