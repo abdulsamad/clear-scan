@@ -16,8 +16,8 @@ the one thing to do there. Portrait tablets had the same.
 - **`svh`, not `vh` or `dvh`:** the section fits with a phone's address bar showing, and doesn't change
   height as the bar slides away.
 - **The drop zone keeps a wide shape,** 3:2 beside the headline and 2:1 in one column, and spare height goes
-  around the parts. On wide screens they keep together, a little above the middle, and stay where they are
-  when a file is added: only the space below them goes. Stretching the zone to
+  around the parts. On wide screens the facts sit near the bottom of the first screen, centred as a group.
+  Keeping them right under the drop zone was tried, and the maintainer preferred this. Stretching the zone to
   fill the height was tried first: beside the headline it came out square, and looked too big.
 - **With a file added, or unfinished work from earlier (ADR 47), the section is only as tall as what is
   in it,** so those sit right under the drop zone and not a window further down.

@@ -182,13 +182,10 @@ main.tool:has(.job, .unfinished:not([hidden])) .first-screen {
   }
   .first-screen {
     display: grid;
-    grid-template: auto auto / minmax(0, 1.1fr) minmax(0, 1fr);
-    align-content: start;
+    grid-template: 1fr auto / minmax(0, 1.1fr) minmax(0, 1fr);
     justify-content: normal;
     column-gap: 56px;
-    /* A little above the middle of a tall window. Set from the top, not by centring, so that nothing
-       moves when a file is added and the space below goes. 620px: the bar, the parts, their padding. */
-    padding-top: max(64px, (100svh - 620px) * 0.45);
+    padding-top: 64px;
   }
   .first-screen > .panel {
     aspect-ratio: 3 / 2;
