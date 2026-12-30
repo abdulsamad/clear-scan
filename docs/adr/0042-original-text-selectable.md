@@ -22,6 +22,10 @@ the visitor's file, and hides the comparison that matters most: the old text aga
   nothing to read over it.
 - **A page without text says so:** its caption reads "Original - no text to select", so an
   unselectable side is a fact about the file, not a limit of the view.
+- **And says it again where someone tries** (since 2026-12-30). The caption is easy to miss, and dragging
+  over an image does nothing, which looks broken. Pressing the mouse on such a page, tapping it or resting
+  a finger on it shows "This page is only an image, so there is no text to select here." at that height
+  for four seconds. Scrolling with a finger doesn't. It is hidden from screen readers, which have the caption.
 
 ## Consequences
 
