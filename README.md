@@ -170,12 +170,6 @@ pnpm dev
 
 Then open http://localhost:5173. See [CONTRIBUTING.md](CONTRIBUTING.md) for tests and how the code is organised.
 
-
-```bash
-pnpm build
-npx wrangler pages deploy --branch main
-```
-
 ## Libraries and models
 
 Libraries come from npm at exact versions; the build copies the files they load at runtime (workers,
