@@ -463,7 +463,7 @@ function createJob(file: File, batchIndex: number, added: Added, again: boolean)
   });
   showReady(job);
   job.convertButton.addEventListener('click', () => convert([job]));
-  job.previewButton.addEventListener('click', () => void showPreview(job));
+  job.previewButton.addEventListener('click', () => void showPreview(job, true));
   job.cancelButton.addEventListener('click', () => cancelJob(job));
   jobsList.append(el);
   return job;
@@ -540,6 +540,8 @@ interface Previewing {
 }
 /** The one card whose file is open for previewing: each open preview holds two copies of the file. */
 let previewing: Previewing | null = null;
+/** Trying pages first is offered from this many: a shorter file converts about as fast as a try (ADR 64). */
+const TRY_FROM = 6;
 /** Settles once every closed preview has let go of its file (one still opening is closed when open). */
 let released: Promise<unknown> = Promise.resolve();
 
@@ -559,7 +561,7 @@ function showReady(job: Job): void {
       : pages === 1
         ? 'Convert 1 page'
         : `Convert all ${pages.toLocaleString()} pages`;
-  job.previewButton.hidden = previewing?.job === job;
+  job.previewButton.hidden = previewing?.job === job || (pages !== null && pages < TRY_FROM);
   showDetail(
     job,
     previewing?.job === job && previewing.review
@@ -568,7 +570,12 @@ function showReady(job: Job): void {
   );
 }
 
-async function showPreview(job: Job): Promise<void> {
+/**
+ * Open a card's file: how many pages it has, whether it can be read at all, and, from TRY_FROM pages, the
+ * pages to try. `asked`: the visitor pressed "Try pages", on a card whose length wasn't known yet, and
+ * gets them for a file of any length.
+ */
+async function showPreview(job: Job, asked = false): Promise<void> {
   // A card asking for its password opens with the one typed, and is ready only once it has opened.
   if (previewing?.job === job || !(ready.has(job) || job.unlock)) return;
   closePreview();
@@ -639,18 +646,19 @@ async function showPreview(job: Job): Promise<void> {
   }
   if (previewing !== current) return; // closed while opening; closePreview closes it
   current.preview = preview;
-  let review: Review;
+  let review: Review | null = null;
   try {
-    review = views.createReview({
-      preview,
-      stem: stem(job.file),
-      workers: () => sampleWorkers(core),
-      runSample: async (pdf, onProgress, signal) => {
-        const result = await runSample(pdf, onProgress, signal, job.password);
-        job.tried = true; // all the conversion's usage event says of a try (ADR 13)
-        return result;
-      },
-    });
+    if (asked || preview.pageCount >= TRY_FROM)
+      review = views.createReview({
+        preview,
+        stem: stem(job.file),
+        workers: () => sampleWorkers(core),
+        runSample: async (pdf, onProgress, signal) => {
+          const result = await runSample(pdf, onProgress, signal, job.password);
+          job.tried = true; // all the conversion's usage event says of a try (ADR 13)
+          return result;
+        },
+      });
   } catch (error) {
     console.error(error); // the file itself opened fine, so it can still be converted
     passwordTaken(job);
@@ -664,8 +672,10 @@ async function showPreview(job: Job): Promise<void> {
     if (previewing !== current) return; // closed in the frame before this ran
     const hadFocus = job.unlock?.element.contains(document.activeElement) ?? false;
     passwordTaken(job); // its password opened it
-    job.actions.before(review.element);
-    showReady(job);
+    if (review) {
+      job.actions.before(review.element);
+      showReady(job);
+    } else closePreview(); // nothing to try: it lets go of the file, and the card is ready
     if (hadFocus) job.convertButton.focus({ preventScroll: true });
   }).then(() => settleArrival(job.el));
 }

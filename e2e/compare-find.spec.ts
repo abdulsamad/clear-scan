@@ -12,6 +12,8 @@ const FOX: FixturePage = { lines: ['The quick brown fox jumps over the lazy dog.
 const JUGS: FixturePage = { lines: ['Pack my box with five dozen liquor jugs.'], imageOnly: true };
 const QUARTZ: FixturePage = { lines: ['Sphinx of black quartz, judge my vow.'], imageOnly: true };
 const ZEBRAS: FixturePage = { lines: ['How vexingly quick daft zebras jump.'], imageOnly: true };
+/** Pages that are never tried: a file has six or more before trying some is offered (ADR 64). */
+const REST: FixturePage[] = Array.from({ length: 5 }, () => ({ lines: [], imageOnly: true }));
 
 const drop = (page: Page, name: string, pdf: Uint8Array) =>
   page.setInputFiles('#file', { name, mimeType: 'application/pdf', buffer: Buffer.from(pdf) });
@@ -41,8 +43,8 @@ async function readText(pdf: Uint8Array, page: number): Promise<string> {
   return items.map((item) => ('str' in item ? item.str + (item.hasEOL ? '\n' : '') : '')).join('');
 }
 
-/** Try every page of the file just dropped, and wait for the comparison to open on the first. */
-async function tryAll(page: Page, pages: string): Promise<Locator> {
+/** Try these pages of the file just dropped, and wait for the comparison to open on the first. */
+async function tryPages(page: Page, pages: string): Promise<Locator> {
   const card = page.locator('.job');
   const input = card.getByRole('textbox', { name: 'Pages to try' });
   await input.fill(pages);
@@ -56,8 +58,8 @@ test('after a try: counts each side, marks the word and steps through the tried 
   page,
 }) => {
   await page.goto('/');
-  await drop(page, 'scan.pdf', await makeScannedPdf(page, [FOX, JUGS, QUARTZ, ZEBRAS]));
-  const compare = await tryAll(page, '1-4');
+  await drop(page, 'scan.pdf', await makeScannedPdf(page, [FOX, JUGS, QUARTZ, ZEBRAS, ...REST]));
+  const compare = await tryPages(page, '1-4');
   await expect(compare).toHaveAccessibleName('Page 1');
   const find = compare.getByRole('searchbox', { name: 'Find a word on both sides' });
   const original = compare.locator('.compare-pane.original .compare-count');
@@ -271,8 +273,9 @@ test('finds a word in vertical Japanese, which pdf.js reads a character per line
   const doc = await PDFDocument.create();
   const image = await doc.embedPng(Buffer.from(png, 'base64'));
   doc.addPage([612, 792]).drawImage(image, { x: 0, y: 0, width: 612, height: 792 });
+  for (const _ of REST) doc.addPage([612, 792]);
   await drop(page, 'vertical.pdf', await doc.save());
-  const compare = await tryAll(page, '1');
+  const compare = await tryPages(page, '1');
   const result = compare.locator('.compare-pane.result');
   await expect(result.locator('.textLayer br').first()).toBeAttached();
   await compare.getByRole('searchbox', { name: 'Find a word on both sides' }).fill('名前');
@@ -291,9 +294,10 @@ test('finds a right-to-left phrase typed in reading order', async ({ page }) => 
       direction: 'rtl',
       imageOnly: true,
     },
+    ...REST,
   ]);
   await drop(page, 'hebrew.pdf', pdf);
-  const compare = await tryAll(page, '1');
+  const compare = await tryPages(page, '1');
   const find = compare.getByRole('searchbox', { name: 'Find a word on both sides' });
   const result = compare.locator('.compare-pane.result .compare-count');
   // pdf.js lists the words as they stand, left to right; typed in reading order, they're found.

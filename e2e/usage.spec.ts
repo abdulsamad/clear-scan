@@ -77,6 +77,9 @@ test('the sample opens and converts like any file, but is not counted, saved or 
   await expect(card).toContainText('sample-book-1827.pdf');
   await expect(page.locator('#try-sample')).toHaveText('No scan? Try a sample');
   await expect(card).not.toContainText('Download original');
+  // Long enough to show trying a few pages too (ADR 64).
+  await expect(card.getByRole('textbox', { name: 'Pages to try' })).toHaveValue('2, 4-5');
+  await expect(card.locator('.job-status')).toHaveText('Ready - 6 pages');
   await convert(page);
   await expect(page.locator('.job.done')).toBeVisible({ timeout: 120_000 });
   // Once there is a result, the original scan can be downloaded too.
@@ -173,11 +176,10 @@ test('a try sends nothing; the conversion says pages were tried, and roughly how
 }) => {
   const events = captureEvents(page);
   await page.goto('/');
-  // One page of text and one with nothing on it: half the pages read have no text.
-  const pdf = await makeScannedPdf(page, [
-    { lines: ['The quick brown fox jumps over the lazy dog.'] },
-    { lines: [], imageOnly: true },
-  ]);
+  // Every other page has nothing on it: half the pages read have no text.
+  const text: FixturePage = { lines: ['The quick brown fox jumps over the lazy dog.'] };
+  const empty: FixturePage = { lines: [], imageOnly: true };
+  const pdf = await makeScannedPdf(page, [text, empty, text, empty, text, empty]);
   await drop(page, 'half-empty.pdf', pdf);
   const card = page.locator('.job');
   await card.locator('.review .try').click();
@@ -186,7 +188,7 @@ test('a try sends nothing; the conversion says pages were tried, and roughly how
   await expect(card.getByRole('dialog')).toBeHidden();
   expect(events).toEqual([]); // a try is not a job
 
-  await card.getByRole('button', { name: 'Convert all 2 pages' }).click();
+  await card.getByRole('button', { name: 'Convert all 6 pages' }).click();
   await expect(page.locator('.job.done')).toBeVisible({ timeout: 120_000 });
   await expect.poll(() => events.length).toBe(1);
   expect(JSON.parse(events[0] ?? '')).toEqual({

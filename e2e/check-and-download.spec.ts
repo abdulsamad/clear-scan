@@ -82,7 +82,8 @@ test('a finished file opens beside its original, page by page, and lets go when 
   expect(loads).toEqual([false, false]); // revoked
 
   // One file's pages at a time: a waiting file's preview, opened beside it, closes when this one opens.
-  await page.setInputFiles('#file', pdfFile('next.pdf', await makeScannedPdf(page, [QUARTZ])));
+  const six = Array.from({ length: 6 }, () => QUARTZ); // long enough to offer trying some (ADR 64)
+  await page.setInputFiles('#file', pdfFile('next.pdf', await makeScannedPdf(page, six)));
   const waiting = page.locator('.job').nth(1);
   await expect(waiting.getByRole('textbox', { name: 'Pages to try' })).toBeVisible();
   await open.focus();
