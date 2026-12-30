@@ -187,13 +187,13 @@ sampleButton.addEventListener('click', () => {
     .finally(() => sampleButton.removeAttribute('aria-disabled'));
 });
 
-/** On the sample's card: the scan as it is, to open elsewhere and compare with what comes out. */
+/** On the sample's card: the scan as it is, to check in any PDF reader. */
 function sampleLink(): HTMLAnchorElement {
   const link = document.createElement('a');
   link.className = 'link accent sample-link';
   link.href = `/${SAMPLE_FILE}`;
   link.download = SAMPLE_FILE;
-  link.textContent = 'Download the original scan to compare';
+  link.textContent = 'Download original';
   return link;
 }
 
