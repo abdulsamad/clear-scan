@@ -332,6 +332,18 @@ body.dropping .drop-frame {
   color: var(--ink-3);
   font-size: 14px;
 }
+/* Dropping is for a mouse; a phone or tablet, used by touch, is told to tap (ADR 61). */
+.drop .for-touch {
+  display: none;
+}
+@media (hover: none) and (pointer: coarse) {
+  .drop .for-touch {
+    display: inline;
+  }
+  .drop .for-mouse {
+    display: none;
+  }
+}
 
 /* ---- Facts: one quiet row, a line between them (ADR 60) ------------------------------------- */
 /* The columns are as wide as their text, and the three together sit in the middle. */
