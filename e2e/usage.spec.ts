@@ -126,7 +126,14 @@ for (const [width, height] of [
     const bar = await page.locator('.topbar').evaluate((el) => el.getBoundingClientRect().bottom);
     const top = () => card.evaluate((el) => el.getBoundingClientRect().top);
     await expect.poll(top).toBeGreaterThanOrEqual(bar);
-    await expect.poll(top).toBeLessThanOrEqual(bar + 40);
+    // Near the top; or, where the page was too short to bring it there, all of it on screen, which is
+    // when it is left alone (settleArrival, main.ts).
+    const settled = () =>
+      card.evaluate((el, limit) => {
+        const box = el.getBoundingClientRect();
+        return box.top <= limit || box.bottom <= innerHeight;
+      }, bar + 40);
+    await expect.poll(settled).toBe(true);
   });
 }
 
