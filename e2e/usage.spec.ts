@@ -76,9 +76,11 @@ test('the sample opens and converts like any file, but is not counted, saved or 
   const card = page.locator('.job');
   await expect(card).toContainText('sample-book-1827.pdf');
   await expect(page.locator('#try-sample')).toHaveText('No scan? Try a sample');
+  await expect(card).not.toContainText('Download original');
   await convert(page);
   await expect(page.locator('.job.done')).toBeVisible({ timeout: 120_000 });
-  // The original scan can be downloaded too.
+  // Once there is a result, the original scan can be downloaded too.
+  await expect(card).toContainText('Still not convinced? Download original (not searchable)');
   const downloading = page.waitForEvent('download');
   await card.getByRole('link', { name: 'Download original (not searchable)' }).click();
   expect((await downloading).suggestedFilename()).toBe('sample-book-1827.pdf');
