@@ -63,6 +63,34 @@ for (const path of guides) {
   });
 }
 
+for (const path of guides) {
+  test(`${path} fits a phone, and has its example beside the headline on a desktop (ADR 62)`, async ({
+    page,
+  }) => {
+    await page.goto(path);
+    const demo = page.locator('.demo');
+    for (const [width, height] of [
+      [320, 640],
+      [390, 844],
+      [820, 1180],
+      [1024, 768],
+      [1440, 900],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      expect(overflow, `sideways scroll at ${width}`).toBeLessThanOrEqual(0);
+      const intro = await page.locator('.intro').boundingBox();
+      const example = await demo.boundingBox();
+      if (!intro || !example) throw new Error('the opening is missing a part');
+      if (width < 1024) expect(example.y).toBeGreaterThanOrEqual(intro.y + intro.height);
+      else expect(example.x).toBeGreaterThanOrEqual(intro.x + intro.width);
+    }
+    // For the eye only: the text says the same.
+    await expect(demo).toHaveAttribute('aria-hidden', 'true');
+    await expect(demo.locator('a, button, input')).toHaveCount(0);
+  });
+}
+
 test('every link from one page of the site to another opens that page', async ({ page, request }) => {
   const checked = new Set<string>();
   const fromHome = new Set<string>();

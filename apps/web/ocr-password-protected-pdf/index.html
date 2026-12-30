@@ -19,60 +19,97 @@
     <!-- partial:topbar -->
 
     <main class="guide">
-      <h1>OCR a password-protected PDF</h1>
-      <p class="lede">
-        Bank statements, salary slips and e-statements often need a password to open. %BRAND_NAME% opens one
-        in your browser tab with the password you type, makes it searchable, and gives it back with the same
-        password. Neither the file nor the password leaves your computer.
-      </p>
-      <div class="cta">
-        <a class="btn primary" href="/">Open %BRAND_NAME%</a>
-        <p class="cta-note">Free, nothing to install, and nothing to sign up for.</p>
+      <div class="hero">
+        <div class="intro">
+          <!-- partial:eyebrow -->
+          <h1>OCR a <mark>password</mark>-protected PDF</h1>
+          <p class="lede">
+            Bank statements, salary slips and e-statements often need a password to open. %BRAND_NAME% opens
+            one in your browser tab with the password you type, makes it searchable, and gives it back with
+            the same password. Neither the file nor the password leaves your device.
+          </p>
+          <div class="cta">
+            <a class="btn primary" href="/">Open %BRAND_NAME%</a>
+            <p class="cta-note">Free, nothing to install, and nothing to sign up for.</p>
+          </div>
+        </div>
+
+        <!-- An example of what the guide is about, for the eye only. -->
+        <div class="demo glass" aria-hidden="true">
+          <div class="demo-bar">
+            <span><b>statement.pdf</b></span
+            ><span>Needs a password</span>
+          </div>
+          <div class="demo-page">
+            <div class="demo-dots">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>
+          </div>
+          <div class="demo-bar">
+            <span><b>statement-ocr.pdf</b></span
+            ><span>Same password</span>
+          </div>
+          <div class="demo-page">
+            <div>Closing <i>balance</i> on 30 June</div>
+          </div>
+        </div>
+
+        <!-- partial:facts -->
       </div>
 
-      <h2>First, check it needs OCR</h2>
-      <p>
-        Open the PDF and try to select a line of text. If you can, it was made by software and already has
-        real text: it's searchable as it is, and %BRAND_NAME% would keep those pages exactly as they are. OCR
-        is for statements that were scanned or photographed, whose pages are pictures.
-      </p>
+      <section class="part">
+        <h2>First, check it needs OCR</h2>
+        <div class="prose">
+          <p>
+            Open the PDF and try to select a line of text. If you can, it was made by software and already has
+            real text: it's searchable as it is, and %BRAND_NAME% would keep those pages exactly as they are.
+            OCR is for statements that were scanned or photographed, whose pages are pictures.
+          </p>
+        </div>
+      </section>
 
-      <h2>How it works</h2>
-      <ol class="steps">
-        <li class="glass">
-          <strong>Add the PDF.</strong> Its card says it needs a password and asks for it. Show lets you check
-          what you typed.
-        </li>
-        <li class="glass">
-          <strong>Type the password and press Open.</strong> It opens the file in this tab only, and is never
-          saved or sent. If it's wrong, the card says so and you can try again.
-        </li>
-        <li class="glass">
-          <strong>Convert, and keep the tab open</strong> until it's done. Progress isn't saved for a file
-          with a password, so closing the tab loses the pages read.
-        </li>
-        <li class="glass">
-          <strong>Download.</strong> The searchable PDF opens with the same password. The text file has none,
-          so keep it as carefully as the statement.
-        </li>
-      </ol>
+      <section class="part">
+        <h2>How it works</h2>
+        <div class="prose">
+          <ol class="steps">
+            <li class="glass">
+              <strong>Add the PDF.</strong> Its card says it needs a password and asks for it. Show lets you
+              check what you typed.
+            </li>
+            <li class="glass">
+              <strong>Type the password and press Open.</strong> It opens the file in this tab only, and is
+              never saved or sent. If it's wrong, the card says so and you can try again.
+            </li>
+            <li class="glass">
+              <strong>Convert, and keep the tab open</strong> until it's done. Progress isn't saved for a file
+              with a password, so closing the tab loses the pages read.
+            </li>
+            <li class="glass">
+              <strong>Download.</strong> The searchable PDF opens with the same password. The text file has
+              none, so keep it as carefully as the statement.
+            </li>
+          </ol>
+        </div>
+      </section>
 
-      <h2>What it can open</h2>
-      <ul>
-        <li>
-          <strong>Either password:</strong> the one that opens the file, or its owner password if you have it.
-          Passwords with accented letters or symbols such as € work too.
-        </li>
-        <li>
-          <strong>The standard PDF password encryptions:</strong> RC4 at 40 and 128 bits, and AES at 128 and
-          256 bits. Files protected with a certificate instead of a password aren't supported.
-        </li>
-        <li>
-          <strong>Restricted files, with their password.</strong> Once it's typed, a file converts even if it
-          forbids changes or copying, and the searchable PDF keeps the same restrictions. A file that opens
-          without a password but forbids changes or copying text isn't converted.
-        </li>
-      </ul>
+      <section class="part">
+        <h2>What it can open</h2>
+        <div class="prose">
+          <ul>
+            <li>
+              <strong>Either password:</strong> the one that opens the file, or its owner password if you have
+              it. Passwords with accented letters or symbols such as € work too.
+            </li>
+            <li>
+              <strong>The standard PDF password encryptions:</strong> RC4 at 40 and 128 bits, and AES at 128
+              and 256 bits. Files protected with a certificate instead of a password aren't supported.
+            </li>
+            <li>
+              <strong>Restricted files, with their password.</strong> Once it's typed, a file converts even if
+              it forbids changes or copying, and the searchable PDF keeps the same restrictions. A file that
+              opens without a password but forbids changes or copying text isn't converted.
+            </li>
+          </ul>
+        </div>
+      </section>
 
       <section class="faq" aria-labelledby="faq-title">
         <h2 id="faq-title">Questions</h2>
@@ -107,7 +144,7 @@
 
       <section class="end glass" aria-labelledby="end-title">
         <h2 id="end-title">Make a password-protected PDF searchable</h2>
-        <p>Free, in your browser, and the file and its password stay on your computer.</p>
+        <p>Free, in your browser, and the file and its password stay on your device.</p>
         <div class="cta">
           <a class="btn primary" href="/">Open %BRAND_NAME%</a>
         </div>

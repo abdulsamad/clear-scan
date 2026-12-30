@@ -3,6 +3,60 @@
 @import './base.css';
 @import './components.css';
 
+/* The opening, as on the tool's page (ADR 62): what the guide is about, an example of it, the facts. */
+.hero {
+  display: grid;
+  gap: 32px;
+}
+.guide .facts {
+  margin: 0;
+}
+/* The example: a panel like the drop zone's, holding bars of interface and pieces of page. The page is
+   paper, light in both themes, as in the comparison. */
+.demo {
+  display: grid;
+  align-content: center;
+  gap: 8px;
+  padding: 16px;
+  border-radius: var(--radius-xl);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.demo-bar {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 8px;
+  color: var(--ink-2);
+}
+.demo-bar b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.demo-page {
+  display: grid;
+  gap: 8px;
+  padding: 20px;
+  border-radius: var(--radius-m);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 17px;
+  color: var(--paper-ink);
+  background: var(--paper);
+}
+/* What the find bar found, marked as the comparison marks it. */
+.demo-page i {
+  font-style: normal;
+  background: var(--find-mark);
+  box-shadow: 0 2px var(--find-line);
+}
+.demo-bad {
+  text-decoration: underline wavy var(--err) 1px;
+  text-underline-offset: 4px;
+}
+.demo-dots {
+  letter-spacing: 0.3em;
+}
+
 /* Titles here are sentences, longer than the home page's, so they start smaller. */
 .guide h1 {
   font-size: clamp(32px, 6vw, 44px);
@@ -147,16 +201,76 @@
   font-size: 13px;
 }
 
-.guide .faq {
-  margin-top: 44px;
+/* The section has its own space above. */
+.guide .faq h2 {
+  margin-top: 0;
 }
 
 /* The end: one more way to the tool. */
 .guide .end {
-  margin-top: 44px;
-  padding: 20px;
-  border-radius: var(--radius-l);
+  margin-top: 56px;
+  padding: 32px 20px;
+  border-radius: var(--radius-xl);
+  text-align: center;
 }
 .guide .end h2 {
   margin-top: 0;
+}
+.end .cta {
+  justify-content: center;
+}
+
+/* Wide screens: the opening side by side, and each heading beside its text, as the Questions are. */
+@media (min-width: 1024px) {
+  main.guide {
+    padding-block: 64px 48px;
+  }
+  .hero {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 56px;
+    align-items: center;
+  }
+  .hero .facts {
+    grid-column: 1 / -1;
+  }
+  .hero .demo {
+    min-height: 300px;
+    padding: 24px;
+  }
+  .guide h1 {
+    font-size: clamp(40px, 4vw, 48px);
+  }
+  .guide .lede {
+    font-size: 18px;
+  }
+  .part {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr);
+    column-gap: 56px;
+    margin-top: 80px;
+  }
+  .guide .part h2 {
+    align-self: start;
+    position: sticky;
+    top: calc(var(--bar) + 31px);
+    margin: 0;
+    font-size: 28px;
+    line-height: 1.15;
+  }
+  .guide .faq h2 {
+    margin: 0;
+  }
+  .prose > :is(p, ul) {
+    max-width: 42em;
+  }
+  .prose > :last-child {
+    margin-bottom: 0;
+  }
+  .guide .end {
+    margin-top: 80px;
+    padding: 48px 32px;
+  }
+  .guide .end h2 {
+    font-size: 28px;
+  }
 }

@@ -380,7 +380,7 @@ body.dropping .drop-frame {
   .tool .facts {
     margin-block: 32px 16px;
   }
-  .tool .fact {
+  :is(.tool, .guide) .fact {
     padding: 4px 24px;
   }
 }
@@ -552,13 +552,13 @@ body.dropping .drop-frame {
 
 /* Wide screens (base.css): the heading stays beside the questions, which keep a readable width. */
 @media (min-width: 1024px) {
-  .tool .faq {
+  :is(.tool, .guide) .faq {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr);
     column-gap: 56px;
     margin-top: 80px;
   }
-  .tool .faq h2 {
+  :is(.tool, .guide) .faq h2 {
     grid-row: 1 / span 50; /* beside every question; rows past the last one are empty */
     align-self: start;
     position: sticky;
@@ -566,7 +566,7 @@ body.dropping .drop-frame {
     font-size: 28px;
     line-height: 1.15;
   }
-  .tool .faq details {
+  :is(.tool, .guide) .faq details {
     grid-column: 2;
   }
 }
