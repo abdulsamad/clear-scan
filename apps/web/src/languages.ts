@@ -125,7 +125,7 @@ export function initLanguagePicker(onChange?: () => void): void {
       note.textContent =
         `${downloads.map((l) => l.name).join(', ')} (${mb(total)}) will be downloaded once from ` +
         'cdn.jsdelivr.net, a public file CDN, and checked against a known fingerprint. ' +
-        'Your PDFs never leave this computer.';
+        'Your PDFs never leave this device.';
     }
   };
   const renderChosen = () => {

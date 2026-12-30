@@ -49,7 +49,7 @@ test('downloadable languages explain the download before anything is fetched', a
   await dialog.getByRole('searchbox').fill('welsh');
   await dialog.getByRole('checkbox', { name: /Welsh/ }).check();
   await expect(dialog.locator('#langs-note')).toContainText('cdn.jsdelivr.net');
-  await expect(dialog.locator('#langs-note')).toContainText('Your PDFs never leave this computer');
+  await expect(dialog.locator('#langs-note')).toContainText('Your PDFs never leave this device');
   expect(cdnRequests).toEqual([]);
 });
 

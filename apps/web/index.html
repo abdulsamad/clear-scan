@@ -169,14 +169,17 @@
         <details class="glass">
           <summary>How accurate is it?</summary>
           <div class="answer">
+            <p>On a clean office scan, very: about 4 characters in 10,000 come out wrong (0.04%).</p>
             <p>
-              It uses the same Tesseract engine and models as desktop <code>ocrmypdf --redo-ocr</code>. On a
-              public benchmark of 501 scanned pages in nine languages, its character error rate was 0.63%, and
-              0.04% for a typical 200 dpi office scan. Pages lit unevenly, as in a phone photo, read at 0.06%
-              (simulated light: real photos aren't measured yet); poor real scans worse: old typewritten
-              reports saved in black and white at 8%, typed letters at 7%. Hindi read at 0.23%, Arabic at
-              2.60% and Simplified Chinese at 4.44%. Urdu in Nastaliq, the style most printed Urdu uses, reads
-              poorly: 22%. See the
+              Poor scans are harder. In our tests, old typewritten reports had 8% of characters wrong and
+              typed letters 7%.
+            </p>
+            <p>
+              Language matters too. English, French, German, Spanish, Portuguese and Hindi read best. Arabic
+              had 2.60% wrong and Simplified Chinese 4.44%. Most printed Urdu reads poorly, with 22% wrong.
+            </p>
+            <p>
+              These numbers come from 501 test pages, most of them simulated scans. See the
               <a href="%BRAND_REPO_URL%/blob/main/BENCHMARK.md" target="_blank" rel="noopener"
                 >full benchmark</a
               >.
@@ -187,10 +190,11 @@
           <summary>How long does it take?</summary>
           <div class="answer">
             <p>
-              About 1-2 seconds per page, depending on the computer, so 15-40 minutes per 1,000 pages. Keep
-              the tab visible, because browsers slow hidden ones down a lot. It has been tested on a
-              1,244-page, 116 MB scan.
+              About 1-2 seconds per page, depending on the device, so 15-40 minutes per 1,000 pages. It has
+              been tested on a 1,244-page, 116 MB scan.
             </p>
+            <p>Keep the tab visible, because browsers slow hidden ones down a lot.</p>
+            <p>You can use a phone too, but it may be slower. For large files, use a laptop or desktop.</p>
           </div>
         </details>
         <details class="glass">

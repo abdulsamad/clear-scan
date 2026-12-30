@@ -18,7 +18,7 @@ characters, broken copy-paste. ClearScan throws that layer away, re-reads every 
 and writes a fresh, accurate text layer back into the **same PDF**. The page images are never touched,
 so the document looks exactly like the original.
 
-- **Private by design** - files never leave your computer; all OCR happens in your browser. The page's
+- **Private by design** - files never leave your device; all OCR happens in your browser. The page's
   Content-Security-Policy allows only the site itself and one outside source: a language model you picked
   that the site doesn't host, from one pinned folder on jsDelivr, checked against a known SHA-256.
   Nothing can send a PDF anywhere.
@@ -131,7 +131,7 @@ inside IDs much more often on real scans, so it isn't used.
 
 ### Speed
 
-About 1-2 seconds per page depending on the computer (roughly 0.7 s/page on an 8-core Apple Silicon Mac),
+About 1-2 seconds per page depending on the device (roughly 0.7 s/page on an 8-core Apple Silicon Mac),
 so 15-40 minutes per 1,000 pages. **Keep the tab visible while it runs** - browsers heavily throttle
 hidden or minimized tabs, and the page warns if that happened.
 
