@@ -107,6 +107,63 @@ test('a finished file opens beside its original, page by page, and lets go when 
   await expect(card.getByRole('link', { name: /searchable pdf/i })).toBeVisible();
 });
 
+test('on a phone one side shows at a time, the searchable one first (ADR 66)', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.setInputFiles('#file', pdfFile('report.pdf', await makeScannedPdf(page, [FOX, JUGS])));
+  const card = page.locator('.job').first();
+  await card.getByRole('button', { name: 'Convert all 2 pages' }).click();
+  await expect(card).toHaveClass(/\bdone\b/, { timeout: 120_000 });
+  const open = card.getByRole('button', { name: 'Compare pages' });
+  await open.click();
+  const compare = card.getByRole('dialog');
+  const original = compare.locator('.compare-pane.original .compare-page');
+  const result = compare.locator('.compare-pane.result .compare-page');
+  const showResult = compare.getByRole('radio', { name: 'Searchable' });
+  const showOriginal = compare.getByRole('radio', { name: 'Original' });
+
+  await expect(showResult).toBeChecked();
+  await expect(result).toBeVisible();
+  await expect(original).toBeHidden();
+  await expect(result.locator('.textLayer')).toContainText('quick brown fox');
+  // The words read are tinted: the two pages look the same otherwise.
+  await expect(result.locator('.textLayer span').first()).not.toHaveCSS(
+    'background-color',
+    'rgba(0, 0, 0, 0)',
+  );
+
+  // Switching puts the other page in the same place, and moving to another page keeps the choice.
+  await expect(compare.locator('.compare-image[src]')).toHaveCount(2);
+  const before = await result.boundingBox();
+  await showOriginal.check();
+  await expect(original).toBeVisible();
+  await expect(result).toBeHidden();
+  expect(await original.boundingBox()).toEqual(before);
+  await compare.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(compare).toHaveAccessibleName('Page 2');
+  await expect(original).toBeVisible();
+
+  // On the switch the arrow keys choose the side, not the page.
+  await showOriginal.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(showResult).toBeChecked();
+  await expect(compare).toHaveAccessibleName('Page 2');
+
+  // Finding a word only the other side has shows that side: the old layer reads both pages alike, so
+  // from page 2 the result's own word is on page 1.
+  await showOriginal.check();
+  await compare.getByRole('searchbox').fill('quick brown');
+  await compare.getByRole('button', { name: 'Previous page with a match' }).click();
+  await expect(compare).toHaveAccessibleName('Page 1');
+  await expect(result).toBeVisible();
+
+  // Side by side there is nothing to choose.
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await expect(showResult).toBeHidden();
+  await expect(original).toBeVisible();
+  await expect(result).toBeVisible();
+});
+
 test('trying to select on an original that is only an image says why nothing happens (ADR 42)', async ({
   page,
 }) => {

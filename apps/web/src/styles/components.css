@@ -1724,6 +1724,11 @@ footer {
   margin-right: auto;
   padding: 0;
 }
+/* Which page shows on a phone (compare.ts, ADR 66): a pill with the two sides, the result first. */
+.compare-view,
+.compare-label .label-phone {
+  display: none;
+}
 @media (max-width: 640px) {
   .sheet.compare {
     width: 100%;
@@ -1733,6 +1738,122 @@ footer {
   }
   .compare-pages {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .compare-view {
+    position: relative;
+    display: flex;
+    margin: 12px 20px 0;
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    background: var(--track);
+  }
+  /* The marker under the side showing. It slides, and the labels cross-fade over it: only transform and
+     opacity change, so the compositor draws the switch and nothing is painted on the way (ADR 39). */
+  .compare-view::before {
+    content: '';
+    position: absolute;
+    inset-block: 3px;
+    left: 3px;
+    width: calc(50% - 3px);
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+    transition: transform var(--dur-base) var(--ease-in-out);
+  }
+  .compare.view-original .compare-view::before {
+    transform: translateX(100%);
+  }
+  .compare-view label {
+    position: relative;
+    flex: 1;
+    cursor: pointer;
+  }
+  .compare-view input {
+    position: absolute;
+    z-index: 1; /* over the label drawn for it: it takes the touch */
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .compare-view span {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 40px;
+    border: 1px solid transparent; /* drawn in forced colours, where the backgrounds go */
+    border-radius: var(--radius-pill);
+    font-size: 14px;
+    font-weight: 500;
+  }
+  /* The label twice, off and on the marker (the input has the name for assistive technology). */
+  .compare-view span::before,
+  .compare-view span::after {
+    content: attr(data-label);
+    grid-area: 1 / 1;
+    color: var(--ink-2);
+    transition: opacity var(--dur-base) var(--ease-in-out);
+  }
+  .compare-view span::after {
+    color: var(--on-accent);
+    opacity: 0;
+  }
+  .compare-view input:checked + span::before {
+    opacity: 0;
+  }
+  .compare-view input:checked + span::after {
+    opacity: 1;
+  }
+  .compare-view input:focus-visible + span {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  /* Both pages lie in the same place, so switching changes the page under the eye and nothing moves. The
+     result fades over the original, which stays solid below it: fading both would let the background
+     through halfway. Once the fade is over the other side is hidden, not removed: its text layer needs
+     its box's size. */
+  .compare-pane {
+    grid-area: 1 / 1;
+    transition: visibility 0s var(--dur-base);
+  }
+  .compare-pane.result {
+    transition:
+      opacity var(--dur-base) var(--ease-out),
+      visibility 0s var(--dur-base);
+  }
+  .compare.view-original .compare-pane.original,
+  .compare:not(.view-original) .compare-pane.result {
+    transition-delay: 0s; /* the side to show shows at once */
+  }
+  .compare:not(.view-original) .compare-pane.original {
+    visibility: hidden;
+  }
+  .compare.view-original .compare-pane.result {
+    visibility: hidden;
+    opacity: 0;
+    pointer-events: none; /* while it fades, touches are the original's */
+  }
+  /* The captions have no background, so they do cross-fade. */
+  .compare-pane.original figcaption {
+    transition: opacity var(--dur-base) var(--ease-out);
+  }
+  .compare:not(.view-original) .compare-pane.original figcaption {
+    opacity: 0;
+  }
+  /* The two look the same, as a page's image is never changed: a tint on the words read is what shows
+     there is something to select here. */
+  .compare:not(.show-text) .compare-pane.result .textLayer span:not(.markedContent) {
+    background: var(--paper-read);
+  }
+  .compare-pane.result:not(.no-text) .label-phone {
+    display: inline;
+  }
+  .compare-label .label-wide {
+    display: none;
+  }
+}
+@media (max-width: 640px) and (prefers-reduced-motion: reduce) {
+  .compare-view::before {
+    transition: none; /* the labels and the page still fade */
   }
 }
 /* Full screen on a phone, so it rises from the bottom edge as a sheet does there and goes back down

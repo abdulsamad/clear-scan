@@ -2,7 +2,8 @@
 // text selectable in place (ADR 36, 42, 43). Used after a try (review.ts, where the result is the
 // sample's) and after a conversion (main.ts, where it is the whole file's, ADR 44). It works on core's
 // PageViews, so it draws a tried page and a converted one the same way. Its find box marks a word on
-// both sides of the page shown and finds the other pages that have it (ADR 49).
+// both sides of the page shown and finds the other pages that have it (ADR 49). On a phone one side shows
+// at a time, the result first, in the same place (ADR 66).
 
 import type { PageSize, PageViews } from '@clearscan/core';
 import { closeAnimated } from './dialog';
@@ -190,6 +191,8 @@ export function createCompare({
   const prevButton = q<HTMLButtonElement>('.compare-prev');
   const nextButton = q<HTMLButtonElement>('.compare-next');
   const closeButton = q<HTMLButtonElement>('.compare-close');
+  const viewBox = q<HTMLElement>('.compare-view');
+  const viewInputs = [...viewBox.querySelectorAll('input')];
   const findInput = q<HTMLInputElement>('.compare-query');
   const findPrev = q<HTMLButtonElement>('.compare-find-prev');
   const findNext = q<HTMLButtonElement>('.compare-find-next');
@@ -214,6 +217,7 @@ export function createCompare({
   const counts = [originalCount, resultCount] as const;
   title.id = `compare-${++compares}-title`;
   dialog.setAttribute('aria-labelledby', title.id);
+  for (const input of viewInputs) input.name = `compare-${compares}-view`;
 
   const lifetime = new AbortController();
   const listen = { signal: lifetime.signal };
@@ -261,6 +265,21 @@ export function createCompare({
     hint.classList.add('shown');
     hinting = setTimeout(hideHint, HINT_MS);
   };
+
+  // --- One side at a time, on a phone (ADR 66) ----------------------------------------------------
+  // Both sides stay laid out in the same place, one of them hidden (components.css), so the scroll
+  // position, the text layers and the counts hold for both. Side by side, the choice shows nothing.
+
+  const setView = (side: Side) => {
+    const value = side === 0 ? 'original' : 'result';
+    for (const input of viewInputs) input.checked = input.value === value;
+    dialog.classList.toggle('view-original', side === 0);
+    hideHint();
+  };
+  /** Asked of the choice, not of the pane: while one side fades into the other, both are visible. */
+  const sideShows = (side: Side) =>
+    getComputedStyle(viewBox).display === 'none' ||
+    dialog.classList.contains('view-original') === (side === 0);
 
   // --- Finding (ADR 49) ------------------------------------------------------------------------
   // The page shown is searched in its text layers on every key, with no delay; the others in the text
@@ -415,7 +434,7 @@ export function createCompare({
   const showFirstMatch = (ifNoneShows: boolean) => {
     const view = pagesBox.getBoundingClientRect();
     let first: DOMRect | null = null;
-    for (const range of ranges.flat()) {
+    for (const range of SIDES.filter(sideShows).flatMap((side) => ranges[side])) {
       const rect = range.getBoundingClientRect();
       if (!rect.width && !rect.height) continue;
       if (ifNoneShows && rect.bottom > view.top && rect.top < view.bottom) return;
@@ -663,6 +682,9 @@ export function createCompare({
     void Promise.all(texts).then(() => {
       if (pairRun !== run || !reveal) return;
       reveal = false;
+      // Gone to for a match the side showing doesn't have: show the side that does.
+      const [side, other] = sideShows(1) ? ([1, 0] as const) : ([0, 1] as const);
+      if (!ranges[side].length && ranges[other].length) setView(other);
       showFirstMatch(false);
     });
   };
@@ -715,6 +737,7 @@ export function createCompare({
     'keydown',
     (event) => {
       if (event.target === findInput) return; // typing wins: the arrows move the caret there
+      if (viewInputs.includes(event.target as HTMLInputElement)) return; // they switch the side there
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return; // Shift+arrows select text
       if (event.key === 'ArrowLeft' && !prevButton.disabled) showPair(at - 1);
       else if (event.key === 'ArrowRight' && !nextButton.disabled) showPair(at + 1);
@@ -724,6 +747,16 @@ export function createCompare({
     listen,
   );
   showText.addEventListener('change', () => dialog.classList.toggle('show-text', showText.checked), listen);
+  for (const input of viewInputs) {
+    input.addEventListener(
+      'change',
+      () => {
+        getSelection()?.removeAllRanges(); // it would stay on the side now hidden, still to be copied
+        setView(input.value === 'original' ? 0 : 1);
+      },
+      listen,
+    );
+  }
   // While a drag selects text, the end element covers the layer (see the CSS) so the selection
   // follows the pointer instead of jumping.
   for (const layer of textLayers) {
@@ -810,6 +843,7 @@ export function createCompare({
       // disabled (a single page), it can't take focus, and the dialog would give it to the first
       // control in it, the find box, opening a phone's keyboard: Close takes it instead.
       setNavigation(at);
+      setView(1); // always the result first, whatever was looked at last
       if (registry && highlight) registry.set(HIGHLIGHT, highlight);
       dialog.showModal();
       if (nextButton.disabled) closeButton.focus();
