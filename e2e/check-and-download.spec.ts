@@ -107,6 +107,44 @@ test('a finished file opens beside its original, page by page, and lets go when 
   await expect(card.getByRole('link', { name: /searchable pdf/i })).toBeVisible();
 });
 
+test('trying to select on an original that is only an image says why nothing happens (ADR 42)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const pdf = await makeScannedPdf(page, [{ ...FOX, imageOnly: true }, JUGS]);
+  await page.setInputFiles('#file', pdfFile('mixed.pdf', pdf));
+  const card = page.locator('.job').first();
+  await card.getByRole('button', { name: 'Convert all 2 pages' }).click();
+  await expect(card).toHaveClass(/\bdone\b/, { timeout: 120_000 });
+  await card.getByRole('button', { name: 'Compare pages' }).click();
+  const compare = card.getByRole('dialog');
+  const original = compare.locator('.compare-pane.original');
+  const result = compare.locator('.compare-pane.result');
+  const hint = original.locator('.compare-hint');
+  await expect(original.locator('figcaption')).toHaveText('Original - no text to select');
+  await expect(hint).toBeHidden();
+
+  // Not on the searchable side, where the text can be selected.
+  await expect(result.locator('.textLayer')).toContainText('quick brown fox');
+  await result.locator('.compare-page').click();
+  await expect(hint).toBeHidden();
+
+  await original.locator('.compare-page').click();
+  await expect(hint).toBeVisible();
+  await expect(hint).toHaveText('This page is only an image, so there is no text to select here.');
+  await expect(hint).toBeHidden({ timeout: 10_000 }); // it goes by itself
+
+  // A page with text of its own, even a wrong old layer, has something to select.
+  await original.locator('.compare-page').click();
+  await expect(hint).toBeVisible();
+  await compare.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(hint).toBeHidden();
+  await expect(original.locator('.textLayer')).toContainText(OLD_PAGE_TEXT);
+  await expect(original.locator('figcaption')).toHaveText('Original');
+  await original.locator('.compare-page').click();
+  await expect(hint).toBeHidden();
+});
+
 test('a finished card shows a page of its chart, opens it, and copies the text (ADR 59)', async ({
   page,
 }) => {

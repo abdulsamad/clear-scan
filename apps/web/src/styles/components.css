@@ -1658,6 +1658,37 @@ footer {
   height: 100%;
   object-fit: contain;
 }
+/* Said where someone tries to select on an original that is only an image (compare.ts, ADR 42). */
+.compare-hint {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  width: max-content;
+  max-width: min(280px, 100% - 16px);
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid transparent; /* drawn in forced colours, where the background goes */
+  border-radius: var(--radius-s);
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  text-wrap: balance;
+  translate: -50% -50%;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    visibility var(--dur-fast);
+}
+.compare-hint.shown {
+  opacity: 1;
+  visibility: visible;
+}
 /* A page still being drawn shows its empty box; once drawn it fades in rather than popping (the
    fade is the transition on .compare-image below). A page drawn before swaps in at once, as arrow
    keys expect: review.ts moves its src straight from one page to the other, never through none.

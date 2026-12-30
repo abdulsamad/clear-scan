@@ -58,6 +58,9 @@ const HIGHLIGHT = 'compare-find';
 const registry = typeof Highlight === 'function' && typeof CSS !== 'undefined' && CSS.highlights;
 /** How long typing must pause before the find box's status is read out, so it isn't read per key. */
 const ANNOUNCE_AFTER_MS = 500;
+/** How long the note that a page is only an image stays, and how long a finger rests before it shows. */
+const HINT_MS = 4000;
+const LONG_PRESS_MS = 400;
 /** How long the background loop folds pages read already before it yields (a frame is 16 ms). */
 const FOLD_SLICE_MS = 8;
 
@@ -182,6 +185,7 @@ export function createCompare({
   const [originalText, resultText] = dialog.querySelectorAll<HTMLElement>('.textLayer');
   const [originalCount, resultCount] = dialog.querySelectorAll<HTMLElement>('.compare-count');
   const originalLabel = q<HTMLElement>('.compare-pane.original .compare-label');
+  const hint = q<HTMLElement>('.compare-hint');
   const showText = q<HTMLInputElement>('.show-text');
   const prevButton = q<HTMLButtonElement>('.compare-prev');
   const nextButton = q<HTMLButtonElement>('.compare-next');
@@ -230,6 +234,26 @@ export function createCompare({
   const resized = new ResizeObserver(scaleText);
   resized.observe(originalBox);
   resized.observe(resultBox);
+
+  // --- Selecting on an image (ADR 42) -----------------------------------------------------------
+  // Dragging over a page without text does nothing, which looks broken, so the page says why there.
+
+  /** The original's page shown is known to have no text. */
+  let imageOnly = false;
+  let hinting: ReturnType<typeof setTimeout> | undefined;
+  const hideHint = () => {
+    clearTimeout(hinting);
+    hint.classList.remove('shown');
+  };
+  /** Say it at the height of the pointer, kept inside the page. */
+  const showHint = (clientY: number) => {
+    clearTimeout(hinting);
+    const { top, height } = originalBox.getBoundingClientRect();
+    const room = hint.offsetHeight / 2 + 8;
+    hint.style.top = `${Math.max(room, Math.min(clientY - top, height - room))}px`;
+    hint.classList.add('shown');
+    hinting = setTimeout(hideHint, HINT_MS);
+  };
 
   // --- Finding (ADR 49) ------------------------------------------------------------------------
   // The page shown is searched in its text layers on every key, with no delay; the others in the text
@@ -554,6 +578,8 @@ export function createCompare({
     const run = new AbortController();
     pairRun = run;
     reveal = false;
+    imageOnly = false;
+    hideHint();
 
     const number = (index + 1).toLocaleString();
     title.textContent = `Page ${number}`;
@@ -614,8 +640,10 @@ export function createCompare({
       // The original as selectable as the file itself is (ADR 42). A page with no text says so, so an
       // unselectable side reads as a fact about the file rather than a limit of this view.
       placeText(0, original.renderTextLayer(index, originalText, run.signal)).then((hasText) => {
-        if (!run.signal.aborted)
-          originalLabel.textContent = hasText === false ? 'Original - no text to select' : 'Original';
+        if (!run.signal.aborted) {
+          imageOnly = hasText === false;
+          originalLabel.textContent = imageOnly ? 'Original - no text to select' : 'Original';
+        }
         return hasText;
       }),
     ];
@@ -701,6 +729,27 @@ export function createCompare({
     },
     listen,
   );
+  // A mouse says it as it is pressed, where a selection would start. A finger may be about to scroll, which
+  // cancels the pointer: it says it on a tap, or once the finger has rested, as a long press selects.
+  originalBox.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (!imageOnly || event.button !== 0) return;
+      const { clientY } = event;
+      if (event.pointerType !== 'touch') return showHint(clientY);
+      clearTimeout(hinting);
+      hinting = setTimeout(() => showHint(clientY), LONG_PRESS_MS);
+    },
+    listen,
+  );
+  originalBox.addEventListener(
+    'pointerup',
+    (event) => {
+      if (imageOnly && event.pointerType === 'touch') showHint(event.clientY);
+    },
+    listen,
+  );
+  originalBox.addEventListener('pointercancel', hideHint, listen);
   // A right-click on a page opens the browser's menu only for text already selected, to copy or look
   // it up: on a bare page its items are about the web page, not this one (ADR 43). Safari selects
   // the word under the pointer as it opens; that goes too. Touch is left alone: a long press is how
@@ -736,6 +785,7 @@ export function createCompare({
     'close',
     () => {
       pairRun?.abort();
+      hideHint();
       stopFinding();
       onClose?.();
     },
@@ -762,6 +812,7 @@ export function createCompare({
       disposed = true;
       lifetime.abort(); // before closing: that close is not the visitor's
       pairRun?.abort();
+      hideHint();
       stopFinding();
       resized.disconnect();
       if (dialog.open) dialog.close();
