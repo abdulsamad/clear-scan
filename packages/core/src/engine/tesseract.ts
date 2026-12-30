@@ -144,6 +144,13 @@ const throwIfStopped = (worker: TesseractWorker) => {
 };
 
 /**
+ * Workers that failed at something extra on a page that was read all the same (ADR 65). After a failure
+ * inside Tesseract a worker may fail every later page too, so the pipeline replaces these (ADR 28).
+ */
+const failed = new WeakSet<TesseractWorker>();
+export const hasFailed = (worker: TesseractWorker): boolean => failed.has(worker);
+
+/**
  * A page that reads as next to nothing gets a second look (ADR 16, 57): fewer words than this, and
  * the tilt measured from its pixels is tried, then a reading that takes fainter ink for ink.
  */
@@ -221,10 +228,16 @@ const WORD_MARGIN = 0.4;
 const MAX_STILL_MISSED = 0.5;
 /**
  * ...and has at least this share of the first reading's words, in the same order. Read as one block,
- * columns are run together line by line: 0.42-0.55 of the words were in order there, 0.8 or more on
- * pages of one column.
+ * columns are run together line by line: 0.39-0.65 of the words were in order there, 0.88 or more on
+ * pages of one column that lost lines.
  */
-const MIN_WORDS_IN_ORDER = 0.7;
+const MIN_WORDS_IN_ORDER = 0.8;
+/**
+ * ...and is trusted nearly as much as the first. One block also reads what layout analysis had set aside as
+ * a picture: a hundred junk words from a photo cost 13-16 points of confidence, a handwritten note 18. Lines
+ * found on smeared pages cost 4 at most. The words themselves don't tell: right ones there score low too.
+ */
+const MAX_CONFIDENCE_LOST = 5;
 
 /**
  * Read a page image (the PPM from `renderPage`). A page whose reading looks like a turned page's is
@@ -285,20 +298,30 @@ async function readMissedLines(
   const pixels = renderedPixels(image);
   // Most pages have no such line, and pay nothing more.
   if (!pixels || !first.emptyLines || wordCount(first.text) < FEW_WORDS) return first;
-  const missed = (reading: Reading) => marksOfWriting(pixels, dpi, yieldToMain, inWords(reading, pixels));
+  /** The marks the size of writing on the page, and those of them that `reading` missed. */
+  const countMarks = async (reading: Reading) => {
+    const read = inWords(reading, pixels);
+    let all = 0;
+    const missed = await marksOfWriting(pixels, dpi, yieldToMain, (x, y) => {
+      all++;
+      return read(x, y);
+    });
+    return { all, missed };
+  };
   try {
-    const before = await missed(first);
-    if (before < MIN_MARKS_MISSED) return first;
-    if (before < MIN_SHARE_MISSED * (await marksOfWriting(pixels, dpi, yieldToMain))) return first;
-    const block = await readAsBlock(worker, image, first.skew);
+    const { all, missed } = await countMarks(first);
+    if (missed < Math.max(MIN_MARKS_MISSED, MIN_SHARE_MISSED * all)) return first;
+    const block = await readAsBlock(worker, image, dpi, first.skew);
     const kept =
       block.confidence >= MIN_RETRY_CONFIDENCE &&
+      block.confidence >= first.confidence - MAX_CONFIDENCE_LOST &&
       wordsInOrder(first.text, block.text) >= MIN_WORDS_IN_ORDER &&
-      (await missed(block)) <= MAX_STILL_MISSED * before;
+      (await countMarks(block)).missed <= MAX_STILL_MISSED * missed;
     return kept ? { ...block, rotation: first.rotation } : first;
   } catch (error) {
     // Looking again only helps: a page it fails on is left as read, unless the worker is gone.
     if (stopped.has(worker)) throw error;
+    failed.add(worker);
     return first;
   }
 }
@@ -320,11 +343,20 @@ function inWords({ words, skew }: Reading, { width, height }: { width: number; h
 }
 
 /** `read`, taking the page for one block of text, straightened by the tilt already measured. */
-async function readAsBlock(worker: TesseractWorker, image: ArrayBuffer, skew: number): Promise<Reading> {
+async function readAsBlock(
+  worker: TesseractWorker,
+  image: ArrayBuffer,
+  dpi: number,
+  skew: number,
+): Promise<Reading> {
   throwIfStopped(worker);
-  await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM.SINGLE_BLOCK });
+  await worker.setParameters({
+    tessedit_pageseg_mode: Tesseract.PSM.SINGLE_BLOCK,
+    // Again: trying the quarter turns may have left half of it.
+    user_defined_dpi: String(dpi),
+  });
   try {
-    return await read(worker, image, skew ? { rotateRadians: (skew * Math.PI) / 180 } : { rotateAuto: true });
+    return await read(worker, image, { rotateRadians: (skew * Math.PI) / 180 });
   } finally {
     // For this page only. A worker stopped meanwhile takes no more calls.
     if (!stopped.has(worker)) await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM.AUTO });

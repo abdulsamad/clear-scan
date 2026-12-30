@@ -228,6 +228,7 @@ export async function marksOfWriting(
   const minHeight = Math.max(2, Math.round(MARK_MIN_HEIGHT_INCHES * dpi));
   let marks = 0;
   for (let r = 0; r < runs.count; r++) {
+    if (r % RUNS_PER_STEP === RUNS_PER_STEP - 1) await pause();
     if (runs.parent[r] !== r) continue;
     const tall = (bottom[r] ?? 0) - (runs.row[r] ?? 0) + 1;
     const wide = (right[r] ?? 0) - (left[r] ?? 0);

@@ -11,6 +11,7 @@ const engine = vi.hoisted(() => ({
   recognize: vi.fn(),
   startWorkers: vi.fn(),
   stopWorker: vi.fn(),
+  hasFailed: vi.fn((_worker: unknown) => false),
 }));
 const cleaning = vi.hoisted(() => ({ cleanForReading: vi.fn(async () => ({ specks: 0, bitonal: false })) }));
 
@@ -153,6 +154,16 @@ describe('ocrPdf when a page fails (ADR 28)', () => {
     await expect(
       ocrPdf(await scannedPdf(2), { assets, createCanvas, workers: 2, resume: false }),
     ).rejects.toBe(first);
+  });
+
+  it('replaces a worker that failed on the way to a page it did read (ADR 65)', async () => {
+    fakeEngine(new Map());
+    engine.hasFailed.mockImplementation((worker) => (worker as { id: number }).id === 1);
+    const result = await ocrPdf(await scannedPdf(3), { assets, createCanvas, workers: 1, resume: false });
+    engine.hasFailed.mockImplementation(() => false);
+    expect(result.failures).toEqual([]);
+    expect(await pageTexts(result.pdf)).toEqual(['Page1', 'Page2', 'Page3']);
+    expect(engine.recognize.mock.calls.map(([worker]) => (worker as { id: number }).id)).toEqual([1, 2, 2]);
   });
 });
 

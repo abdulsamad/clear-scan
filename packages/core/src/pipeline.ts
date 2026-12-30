@@ -3,6 +3,7 @@ import {
   defaultWorkerCount,
   recognize,
   startWorkers,
+  hasFailed,
   stopWorker,
   type TesseractAssets,
   type TesseractWorker,
@@ -326,6 +327,8 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
           continue;
         }
         await finish(result);
+        // The page is read, but its worker failed at something extra on the way (ADR 65).
+        if (hasFailed(workers[slot] as TesseractWorker) && next < pending.length) await replaceWorker(slot);
       }
     };
     await Promise.all(workers.map((_, slot) => work(slot)));

@@ -27,9 +27,12 @@ In `recognize` (`packages/core/src/engine/tesseract.ts`):
   straightened, so the page's points are turned by the same angle first.
 - **The page is read again as one block** when at least 25 marks, and at least 5% of the page's, were missed.
   For that reading only: the page segmentation mode is put back after it, also when it fails.
-- **That reading is kept only if** it leaves at most half of those marks unread, has at least 0.7 of the
+- **That reading is kept only if** it leaves at most half of those marks unread, has at least 0.8 of the
   first reading's words in the same order (longest common subsequence), and Tesseract trusts it at 50 or
-  more. The order is what protects columns.
+  more and at most 5 points less than the first. The order protects columns. The confidence protects pages
+  with pictures, from which one block reads junk words.
+- **If the second reading fails**, the first is kept and the worker replaced before the next page, as after
+  a failed page (ADR 28).
 - **"|" is never an answer** (`tessedit_char_blacklist`), in any language.
 - **Two benchmark categories**, corpus v1.5, additive as the earlier ones: `register` (12 pages of made-up
   entries in 7 pt at 220 dpi, every second one smeared) and `register-columns` (the same in two columns).
@@ -53,6 +56,12 @@ On one Linux arm64 server with 2 cores, the pinned Chromium and SIMD core, `main
   miss enough to be read again; the second readings leave nearly as much and are not kept. One would have
   gone from 1.95% to 24.84% errors.
 - **Words in order:** 0.88 or more where the block was right, 0.39-0.65 where it ran columns together.
+- **Confidence:** the block reading was trusted 4 points less at most on the smeared pages (one point more on
+  the scan's). On a drawn text page with a grainy picture in it, it covered the picture with about a hundred
+  junk words, every word of the text in order, and was trusted 16 points less (13 on a smeared one); on the
+  letter above, 18.
+- **Ruled tables,** six drawn ones of 24 rows with rules 1-4 pixels wide: as many words right with "|" allowed
+  as without. The two rules read as "|" came out as a backslash and a brace instead.
 - **Time a page**, two runs each: `clean` 7% more, `chinese` 9%, `urdu` 0%, `letters` 16%, the register scan
   9%. Single runs of the same code differed by up to 15%. `register-columns` took 56% longer: its smeared
   pages are read twice, in vain.
@@ -71,6 +80,8 @@ On one Linux arm64 server with 2 cores, the pinned Chromium and SIMD core, `main
 - **A margin of 2 pixels around words.** Chinese pages missed 62-93 marks and Urdu 27-63, so they were read
   twice: 39% and 59% more time.
 - **Taking the empty lines for words.** They cover what was dropped, so nothing seems missed.
+- **Counting only words Tesseract trusts** (30, 50 or 70) as reading a mark. Right words over smeared print
+  score low too: at 30 it would have refused the block on every smeared `register` page.
 
 ## Consequences
 
@@ -78,6 +89,8 @@ On one Linux arm64 server with 2 cores, the pinned Chromium and SIMD core, `main
   takes one more recognition, whether or not it helps.
 - A page in columns that loses lines stays as it was, and nothing says so. `register-columns` measures it.
 - Dropped lines that Tesseract does not list as empty go unnoticed.
+- A page mostly in one column with a part in several could still have that part run together, if it is under
+  a fifth of its words. A few junk words from a small picture can come with lines found.
 - A real "|" (a table drawn in text, code, some page footers) comes out as another character or not at all.
 - The two categories were drawn to fail as the scan does; they are synthetic, and one register is all the
   real evidence there is. "Class |" does not show up on them, so the benchmark does not cover it.
