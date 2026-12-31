@@ -51,6 +51,7 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/engine/tesseract.ts  everything Tesseract-specific (workers, PSM, deskew, faint ink, turned pages, recognise)
   src/engine/layer.ts   Tesseract's layer with right-to-left words in visual order (ADR 30)
   src/doubtful.ts       the words Tesseract was unsure of, and where they are on the page (ADR 68)
+  src/prepare.ts        engine scripts and models fetched ahead with byte progress (download.ts: one transfer per URL)
   src/skew.ts           measures a page's tilt from its pixels, for tilts Tesseract misses (ADR 16)
   src/strip/            content-stream tokenizer that removes old hidden text (ADRs 15, 18, 32-34)
   src/graft.ts          places a text layer on a page (crop box, /Rotate, deskew)
@@ -61,6 +62,8 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/langs/            language catalog, model manifest (SHA-256s), verified loader
 apps/web/             the website (Vite, plain TypeScript, no framework)
   src/main.ts           review cards, queue, progress, downloads
+  src/name.ts           a file's name, cut in its middle where there is no room
+  src/unlock.ts         the password field of a card whose PDF needs one (ADR 53)
   src/inputs.ts         what a drop becomes: a card per PDF, one for its images in name order (pure; ADR 50)
   src/review.ts         pages to try typed as ranges, tried (ADR 14, 36)
   src/compare.ts        the side-by-side dialog: a tried page, or a converted file's, its find box, zoom and doubtful words (ADR 36, 42-44, 49, 66-68, 70-72)
@@ -69,14 +72,20 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   src/pull.ts           pulling a sheet down to close it, on a phone (ADR 72)
   src/prism.ts          where the pointer is over a card, for the light on its edge (ADR 39)
   src/summary.ts        the summary of a finished file: figures, confidence chart, chosen page, size bars
+  src/confidence.ts     below which confidence a page is worth checking; apart, as usage.ts needs it at load
+  src/sample.ts         reads typed page ranges, and names the output files (ADR 36, 45)
+  src/download.ts       saves one file made in the page
   src/save.ts           download all as a ZIP, save all to a folder: names, limits, streaming (ADR 45)
   src/languages.ts      language picker
   src/install.ts        offers the installed app: a line on one finished card, a link in the footer (ADR 75)
   src/usage.ts          anonymous usage counter: the one event, skipped under GPC (ADR 13)
   src/firstscreen.ts    glides the page when the first screen shrinks to make room for files (ADR 61)
+  src/tabtitle.ts       a running job's progress in the tab's title (ADR 47)
+  src/errors.ts         which errors people see, and the general message for the rest (ADR 25)
+  src/assets.ts, dialog.ts, format.ts, wording.ts  small helpers: runtime file URLs, modals, figures, sentences
   src/theme.ts          the top bar's sun and moon button: the system's theme or the other one, kept per browser (ADR 56, 58)
   public/theme-boot.js  applies the stored theme before the first paint (ADR 56)
-  src/styles/           tokens.css (design tokens), base.css, components.css
+  src/styles/           tokens.css (design tokens), base.css, components.css, guide.css, not-found.css
   src/fonts/            Inter, hosted here and preloaded by every page (ADR 73)
   vite/libs.ts          copies workers/wasm/models into versioned /lib/ folders
   vite/sw.ts            after the build: lists and hashes the files, compiles the service worker into /sw.js (ADR 46)
@@ -95,7 +104,7 @@ e2e/                  Playwright tests (Chromium, Firefox, WebKit) on synthetic 
 tools/bench/          accuracy benchmark: corpus generator, runner, scoring, report
 tools/spikes/         M0 measurement spikes behind ADRs 4-9
 tools/langs/          maintainer script that hashes every language model
-scripts/              build checks (Cloudflare limits), notices generator, brand image generator
+scripts/              build checks (Cloudflare limits), notices, brand images, screenshots, the sample PDF
 test/                 unit tests for code outside packages/ (the Pages Function)
 patches/              pnpm patches to dependencies (currently one, see ADR 11)
 ```
@@ -104,7 +113,7 @@ patches/              pnpm patches to dependencies (currently one, see ADR 11)
 repo. `tools/` may import from both. Nothing in `core` may touch `document`/`window` at import time -
 browser-only things (canvas, `caches`, `crypto.subtle`) are used inside functions or injected.
 
-`@clearscan/core` has three entry points: `.` (the full pipeline and `openPreview`, about 900 KB with
+`@clearscan/core` has three entry points: `.` (the full pipeline and `openPreview`, about 970 KB with
 pdf.js and pdf-lib, loaded lazily on the first file), `./langs` (catalog only, safe on page load) and
 `./resume` (list and forget saved work, about 3 KB, read at idle after load; ADR 47). The web app's
 review and summary code loads the same way as the pipeline.
@@ -203,7 +212,7 @@ Key details:
   end, an unsupported predictor, a rewrite whose non-text operators differ) the stream is left as it is.
   Forms are cleaned at any depth, and text a form shows in the render mode it inherits is stripped when
   every use draws it invisibly (`strip/page.ts`, ADR 18). Annotation appearances on a read page are cleaned
-  the same way, unless a page kept as is shows the annotation too (ADR 32) Visible text the page draws before an
+  the same way, unless a page kept as is shows the annotation too (ADR 32). Visible text the page draws before an
   opaque image that covers the whole page goes too (ADR 33), and so does clip-only text (mode 7) whose
   clip nothing is painted through (ADR 34).
 - **Classification** (`classify.ts`) reads pdf.js's operator list (cached, reused by rendering): a page
@@ -267,14 +276,14 @@ than 80, with their place on the page as shown (ADR 68).
   Cache API in a bucket named after the commit, and re-verified on every load.
 - **Offline (ADR 46):** a service worker at `/sw.js` (no-cache; built from `apps/web/sw/` by
   `vite/sw.ts`, which injects the precache list and a version hash of it) keeps the page, everything
-  under `/assets/` and pdf.js's data (about 3.9 MB, `app-shell-<version>`), and stores the engine
+  under `/assets/` and pdf.js's data (about 4.5 MB, `app-shell-<version>`), and stores the engine
   scripts when first fetched (`app-runtime`). Page loads go network first, falling back to the stored
   page; files under `/assets/` and `/lib/` go cache first. Language models, other origins, `/api/event`,
   non-GETs and range requests are never intercepted. No `skipWaiting()`: a new worker waits until no tab
   uses the old one, so a running job keeps its files. It registers only in production builds, while
   idle. The manifest also registers the installed app as a handler for PDFs and JPEG, PNG and WebP
   images (`file_handlers`, `launch_handler`; ADR 50); the page adds files from `launchQueue` as a drop does.
-- The site is a static folder (`apps/web/dist`, ~240 files, ~47 MB). `scripts/check-dist.ts` enforces
+- The site is a static folder (`apps/web/dist`, ~270 files, ~54 MB). `scripts/check-dist.ts` enforces
   Cloudflare Pages limits (20,000 files, 25 MiB per file). Deploy: every push to `main` is built and
   deployed by Cloudflare Pages' Git integration, which reads `wrangler.toml` and `functions/` from the
   repository root. The site is served at `clearscan.abdulsamad.dev` (canonical; `brand.json`
@@ -308,20 +317,20 @@ that touch OCR, not again after a merge; e2e in all three browsers when started 
 
 ## 6. Performance envelope (measured)
 
-| Scenario                                      | Number                                                                                    | Source      |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------- | ----------- |
-| Throughput, 8-core Apple Silicon, visible tab | ~0.7-1 s per page (1,244 pages in ~15-25 min)                                             | M1 full run |
-| Hidden or minimised tab                       | roughly 6x slower                                                                         | ADR 9       |
-| Tilted pages (deskew)                         | about a third slower per tilted page; straight pages unchanged                            | ADR 6       |
-| Steeply tilted pages (ADR 16 retry)           | one extra recognition plus measuring the tilt; pages with text unchanged                  | ADR 16      |
-| Pages that read as empty (ADR 57)             | blank: counting marks only; with writing on them: one extra recognition                   | ADR 57      |
-| Sideways or upside-down pages of a few words  | four quick readings and one in full, as for full pages (ADR 7)                            | ADR 57      |
-| Pages with missed lines                       | one extra recognition; pages without an empty line only list their words' positions       | ADR 65      |
-| Peak memory, 116 MB / 1,244-page PDF          | Chromium 1.05 GB, Firefox 1.76 GB, WebKit 1.96 GB (assembly, whole browser)               | ADR 8       |
-| Peak memory, 385 MB / 792-page PDF            | Chromium 1.64 GB, Firefox 2.03 GB, WebKit 3.34 GB                                         | ADR 8       |
-| Saving page results to IndexedDB              | 0.24-1.1 ms per page (<0.2% of runtime)                                                   | ADR 4       |
-| Output size                                   | usually smaller than the input: 116.1 MB journal -> 107.5 MB (was 142.4 MB before ADR 12) | ADR 12      |
-| Initial page load                             | ~34 KB compressed (HTML, JS, CSS); the ~900 KB pipeline loads on first file               | ADR 14      |
+| Scenario                                      | Number                                                                                       | Source      |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------- | ----------- |
+| Throughput, 8-core Apple Silicon, visible tab | ~0.7-1 s per page (1,244 pages in ~15-25 min)                                                | M1 full run |
+| Hidden or minimised tab                       | roughly 6x slower                                                                            | ADR 9       |
+| Tilted pages (deskew)                         | about a third slower per tilted page; straight pages unchanged                               | ADR 6       |
+| Steeply tilted pages (ADR 16 retry)           | one extra recognition plus measuring the tilt; pages with text unchanged                     | ADR 16      |
+| Pages that read as empty (ADR 57)             | blank: counting marks only; with writing on them: one extra recognition                      | ADR 57      |
+| Sideways or upside-down pages of a few words  | four quick readings and one in full, as for full pages (ADR 7)                               | ADR 57      |
+| Pages with missed lines                       | one extra recognition; pages without an empty line only list their words' positions          | ADR 65      |
+| Peak memory, 116 MB / 1,244-page PDF          | Chromium 1.05 GB, Firefox 1.76 GB, WebKit 1.96 GB (assembly, whole browser)                  | ADR 8       |
+| Peak memory, 385 MB / 792-page PDF            | Chromium 1.64 GB, Firefox 2.03 GB, WebKit 3.34 GB                                            | ADR 8       |
+| Saving page results to IndexedDB              | 0.24-1.1 ms per page (<0.2% of runtime)                                                      | ADR 4       |
+| Output size                                   | usually smaller than the input: 116.1 MB journal -> 107.5 MB (was 142.4 MB before ADR 12)    | ADR 12      |
+| Initial page load                             | ~60 KB compressed (HTML, JS, CSS) and a 50 KB font; the ~970 KB pipeline loads on first file | ADR 14      |
 
 ## 7. Scaling: where each kind of growth goes
 

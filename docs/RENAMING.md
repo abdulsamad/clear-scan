@@ -24,12 +24,12 @@ The README's app screenshots (`docs/media/app-{light,dark}.jpg`) show the produc
 with `pnpm build && pnpm readme:screenshots`, which also keeps them current after UI changes. So do the phone
 screenshots in the web manifest (`apps/web/public/screenshot-*.jpg`), made by the same command.
 
-Storage keys (the OCR model cache in IndexedDB, and later saved page results) use neutral names
-like `tessdata_fast-4.1.0`, never the product name, so a rename never orphans data users already have.
+Storage keys (the OCR model cache in the Cache API, and saved page results in IndexedDB) use neutral names
+like `tessdata_fast-<commit>` and `ocr-jobs`, never the product name, so a rename never orphans data users already have.
 
 ## What a rename can't reach automatically
 
 - The GitHub repository name (Settings -> Rename; GitHub redirects old URLs)
 - The Cloudflare Pages project name and its `*.pages.dev` address, or the custom domain
-- `README.md`, `CONTRIBUTING.md` and this file (prose)
+- `README.md` (prose, and the repository's address in its badges), `CONTRIBUTING.md` and this file (prose)
 - The workspace package scope `@clearscan/*` in `package.json` files (internal only, safe to keep)

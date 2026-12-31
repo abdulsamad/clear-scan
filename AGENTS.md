@@ -99,7 +99,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `tools/bench/`                              | Accuracy benchmark: corpus, runner, scoring, report, per-OS baselines.                                                                                         |
 | `tools/spikes/`, `apps/web/spikes/`         | Measurement spikes behind ADRs 4-9. Harness pages are dev-server only.                                                                                         |
 | `tools/langs/hash-models.ts`                | Maintainer script: rehashes every language model into the manifest (needs `gh`).                                                                               |
-| `scripts/`                                  | Build checks, `THIRD_PARTY_NOTICES.md` generator, brand assets, README screenshots.                                                                            |
+| `scripts/`                                  | Build checks, `THIRD_PARTY_NOTICES.md` generator, brand assets, README and manifest screenshots, the sample PDF (ADR 63).                                      |
 | `test/`                                     | Unit tests for the Pages Function. The web app's own unit tests are in `apps/web/test/` and `apps/web/vite/`.                                                  |
 | `patches/`                                  | pnpm patch for tesseract.js (ADR 11).                                                                                                                          |
 | `brand.json`, `src/styles/tokens.css`       | Single sources for name/links and for colours, radii, motion (`docs/RENAMING.md`).                                                                             |
@@ -137,7 +137,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 - `core` must not touch `document` or `window` at import time. Browser-only APIs (canvas, `caches`,
   `crypto.subtle`, IndexedDB) are used inside functions or injected (`CanvasFactory`).
 - PDF and OCR logic stays in `core`; UI stays in `apps/web`.
-- `@clearscan/core` has three entry points: `.` (full pipeline and `openPreview`, ~900 KB with pdf.js and
+- `@clearscan/core` has three entry points: `.` (full pipeline and `openPreview`, ~970 KB with pdf.js and
   pdf-lib), `./langs` (catalog only) and `./resume` (list and forget saved jobs, ~3 KB; `store.ts` imports
   only types so it stays light). Code that runs at page load may only use `import type` from
   `.`; the pipeline itself is loaded with a dynamic `import()` (see `apps/web/src/main.ts`). The web
@@ -200,19 +200,19 @@ and the conversion waits until its copies are released.
 
 ## Change checklist
 
-| When you change...                                           | Also do                                                                                                                                                   |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Anything that would alter a saved `PageResult`               | Bump `PIPELINE_VERSION` in `packages/core/src/store.ts`, or resumed jobs mix old and new results.                                                         |
-| Rendering, engine options, models or classification          | Run `pnpm bench`. If the score change is intended, refresh both per-OS baselines (BENCHMARK.md, "Regression gate").                                       |
-| The hosted language set                                      | Edit `BUNDLED_LANGUAGES` and the `bundled` flags in `manifest.json` (a unit test checks they match), run `node scripts/notices.ts`, check README numbers. |
-| The tessdata_fast commit                                     | Update `commit` in `manifest.json`, run `node tools/langs/hash-models.ts`, re-run the benchmark.                                                          |
-| A runtime dependency version                                 | Confirm the `/lib/` URL changes, run `node scripts/notices.ts`. For tesseract.js, check whether the upstream fix landed and the patch can go (ADR 11).    |
-| The usage event                                              | Update `parseEvent`, both unit tests, `e2e/usage.spec.ts`, ADR 13 and every privacy note (README, FAQ, guides). Old pages stay accepted; columns append.  |
-| The CSP or any network access                                | Needs an ADR. `e2e/languages.spec.ts` asserts other hosts are blocked.                                                                                    |
-| UI                                                           | Use tokens from `tokens.css` only; motion follows ADR 39. Check light and dark mode, phone width, keyboard use and `prefers-reduced-motion`.              |
-| Product facts in README (languages, speed, privacy, limits)  | Keep the Questions (FAQ) in `apps/web/index.html` and the guides (ADR 54) in step. A unit test checks the guides' figures against BENCHMARK.md.           |
-| Product name, tagline or links                               | Edit `brand.json`, then follow `docs/RENAMING.md` (`pnpm brand:assets`, `pnpm readme:screenshots`).                                                       |
-| Architecture, a module's responsibility or a measured number | Update `docs/ARCHITECTURE.md` (and this file if the map or rules change).                                                                                 |
+| When you change...                                           | Also do                                                                                                                                                      |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Anything that would alter a saved `PageResult`               | Bump `PIPELINE_VERSION` in `packages/core/src/store.ts`, or resumed jobs mix old and new results.                                                            |
+| Rendering, engine options, models or classification          | Run `pnpm bench`. If the score change is intended, refresh both per-OS baselines (BENCHMARK.md, "Regression gate").                                          |
+| The hosted language set                                      | Edit `BUNDLED_LANGUAGES` and the `bundled` flags in `manifest.json` (a unit test checks they match), run `node scripts/notices.ts`, check the FAQ's numbers. |
+| The tessdata_fast commit                                     | Update `commit` in `manifest.json`, run `node tools/langs/hash-models.ts`, re-run the benchmark.                                                             |
+| A runtime dependency version                                 | Confirm the `/lib/` URL changes, run `node scripts/notices.ts`. For tesseract.js, check whether the upstream fix landed and the patch can go (ADR 11).       |
+| The usage event                                              | Update `parseEvent`, both unit tests, `e2e/usage.spec.ts`, ADR 13 and every privacy note (README, FAQ, guides). Old pages stay accepted; columns append.     |
+| The CSP or any network access                                | Needs an ADR. `e2e/languages.spec.ts` asserts other hosts are blocked.                                                                                       |
+| UI                                                           | Use tokens from `tokens.css` only; motion follows ADR 39. Check light and dark mode, phone width, keyboard use and `prefers-reduced-motion`.                 |
+| Product facts in README (languages, speed, privacy, limits)  | Keep the Questions (FAQ) in `apps/web/index.html` and the guides (ADR 54) in step. A unit test checks the guides' figures against BENCHMARK.md.              |
+| Product name, tagline or links                               | Edit `brand.json`, then follow `docs/RENAMING.md` (`pnpm brand:assets`, `pnpm readme:screenshots`).                                                          |
+| Architecture, a module's responsibility or a measured number | Update `docs/ARCHITECTURE.md` (and this file if the map or rules change).                                                                                    |
 
 ## Code conventions
 
