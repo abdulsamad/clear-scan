@@ -358,7 +358,8 @@ function showArrivals(cards: HTMLElement[]): void {
   const above = batchBar.hidden ? -1 : top - (pageTop(batchBar) - scrollY);
   // Kept also when it needs no scrolling yet: it grows as its pages open (settleArrival).
   arrival = { card: first, target: above >= 0 && above <= half ? batchBar : first };
-  if (top < 0 || top > half) scrollNearTop(arrival.target);
+  const { target } = arrival;
+  if (pageTop(target) - scrollY < topMargin(target) || top > half) scrollNearTop(target);
   arrivals?.disconnect();
   const unseen = new Set<Element>(cards);
   const observer = new IntersectionObserver(
@@ -391,13 +392,18 @@ function settleArrival(card: HTMLElement): void {
   if (pageTop(card) + card.offsetHeight + margin - scrollY > innerHeight) scrollNearTop(target);
 }
 
-/** Scroll `el` to just under the top of the window (its scroll margin): gliding, or at once under reduced motion. */
+/** Scroll `el` to just under the top bar: gliding, or at once under reduced motion. */
 function scrollNearTop(el: HTMLElement): void {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const margin =
+  scrollTo({ top: pageTop(el) - topMargin(el), behavior: reduced ? 'instant' : 'smooth' });
+}
+
+/** The room `el` needs above it to be seen whole: the top bar, which covers the page, and its scroll margin. */
+function topMargin(el: HTMLElement): number {
+  return (
     (parseFloat(getComputedStyle(el).scrollMarginTop) || 0) +
-    (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0);
-  scrollTo({ top: pageTop(el) - margin, behavior: reduced ? 'instant' : 'smooth' });
+    (parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0)
+  );
 }
 
 /**
