@@ -1340,6 +1340,10 @@ export function createCompare({
         pageWidths.set(side, width);
         scaleText();
         if (layer.textContent?.trim()) {
+          // Searched from here on, so zooming keeps a match in view (ADR 71) though its page is still being drawn.
+          shown[side] = readLayer(layer);
+          rebuild();
+          update();
           const image = pageImages[side];
           await drawing;
           const drawn = await image.decode().then(

@@ -237,6 +237,31 @@ test('both sides zoom and move as one, and stay sharp and selectable (ADR 67)', 
   expect((await same()).left).toBe(0);
 });
 
+test('a zoomed page is drawn sharp though the browser is slow to encode it (ADR 67)', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await page.setInputFiles('#file', pdfFile('report.pdf', await makeScannedPdf(page, [FOX])));
+  const card = page.locator('.job').first();
+  await card.getByRole('button', { name: /^Convert/ }).click();
+  await expect(card).toHaveClass(/\bdone\b/, { timeout: 120_000 });
+  await card.getByRole('button', { name: 'Compare pages' }).click();
+  const compare = card.getByRole('dialog');
+  const images = compare.locator('.compare-image[src]');
+  await expect(images).toHaveCount(2);
+  const widths = () => images.evaluateAll((all) => all.map((i) => (i as HTMLImageElement).naturalWidth));
+  const [fitted] = (await widths()) as [number];
+  // What Chromium's toBlob does on a busy machine: it encodes in idle time and, short of that, only after 6.7 s.
+  await page.evaluate(() => {
+    const toBlob = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (done, ...rest) {
+      toBlob.call(this, (blob) => void setTimeout(() => done(blob), 6700), ...rest);
+    };
+  });
+  await compare.getByRole('button', { name: 'Zoom in' }).click();
+  await compare.getByRole('button', { name: 'Zoom in' }).click();
+  await expect.poll(async () => (await widths()).every((width) => width >= fitted * 1.9)).toBe(true);
+});
+
 test('a zoom step glides from what shows, both sides alike, and a pinch does not (ADR 70)', async ({
   page,
 }) => {
@@ -418,6 +443,37 @@ test('zooming keeps the word being checked in view, and the arrows then move ove
   await page.keyboard.press('0');
   await page.keyboard.press('ArrowLeft');
   await expect(compare).toHaveAccessibleName('Page 1');
+});
+
+test('a word found before its page is drawn is the one zoomed on (ADR 71)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await page.setInputFiles('#file', pdfFile('report.pdf', await makeScannedPdf(page, [JUGS, FOX])));
+  const card = page.locator('.job').first();
+  await card.getByRole('button', { name: 'Convert all 2 pages' }).click();
+  await expect(card).toHaveClass(/\bdone\b/, { timeout: 120_000 });
+  await card.getByRole('button', { name: 'Compare pages' }).click();
+  const compare = card.getByRole('dialog');
+  await expect(compare.locator('.compare-image[src]')).toHaveCount(2);
+  const said = compare.locator('.compare-announce[role=status]');
+  await compare.getByRole('searchbox').fill('dog'); // both pages are read for it
+  await expect(said).toHaveText(/with a match\.$/);
+
+  // The next page's images stay on their way.
+  await page.evaluate(() => {
+    HTMLImageElement.prototype.decode = () => new Promise(() => {});
+  });
+  await compare.getByRole('button', { name: 'Next', exact: true }).click();
+  const word = compare.locator('.result .textLayer span', { hasText: 'quick' }).first();
+  await expect(word).toBeAttached();
+  await compare.getByRole('searchbox').fill('quick');
+  await expect(said).toHaveText(/with a match\.$/);
+  for (const zoom of ['150%', '200%', '300%']) {
+    await compare.getByRole('button', { name: 'Zoom in' }).click();
+    await expect(compare.locator('.compare-zoom-level')).toHaveText(zoom);
+    await expect(word).toBeInViewport({ ratio: 0.9 });
+  }
 });
 
 test('the comparison goes to a page, shows text boxes, copies a selection and saves the file (ADR 72)', async ({

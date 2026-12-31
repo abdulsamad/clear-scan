@@ -162,6 +162,29 @@ describe('renderPreview', () => {
     else expect(w * h).toBeGreaterThan(0.97 * 4096 * 4096);
     expect(Math.abs(h - (w * height) / width)).toBeLessThanOrEqual(height / width + 1);
   });
+
+  // Chromium's toBlob waits for idle time, for seconds on a busy machine.
+  it('encodes the image itself when toBlob keeps it waiting', async () => {
+    vi.useFakeTimers();
+    try {
+      const canvas = {
+        toBlob: () => {},
+        toDataURL: (type: string) => `data:${type};base64,${btoa('\xff\xd8jpeg')}`,
+      };
+      const drawn = renderPreview(
+        pdfWithPage(612, 792),
+        1,
+        600,
+        () => canvas as unknown as HTMLCanvasElement,
+      );
+      await vi.advanceTimersByTimeAsync(1000);
+      const blob = await drawn;
+      expect(blob.type).toBe('image/jpeg');
+      expect([...new Uint8Array(await blob.arrayBuffer())]).toEqual([255, 216, 106, 112, 101, 103]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('readingDpi (ADR 38)', () => {
