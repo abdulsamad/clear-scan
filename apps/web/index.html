@@ -428,6 +428,20 @@
       </p>
     </template>
 
+    <!-- Offers the app on one finished card, after its download (install.ts, ADR 75). -->
+    <template id="install-tpl">
+      <p class="job-hint install">
+        <span class="hint-text" role="status"
+          >Scan often? Keep %BRAND_NAME% on your home screen. It works offline, and your files still never
+          leave your device.</span
+        >
+        <button class="btn install-add" type="button" aria-label="Add %BRAND_NAME% to your home screen">
+          Add
+        </button>
+        <button class="link install-no" type="button">Not now</button>
+      </p>
+    </template>
+
     <template id="unfinished-row-tpl">
       <li class="unfinished-row">
         <span class="unfinished-text"></span>

@@ -219,6 +219,18 @@ write(
         { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
         { src: '/icon-mask.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       ],
+      // For Android's larger install dialog (ADR 75); made by `pnpm readme:screenshots phone`.
+      screenshots: [
+        ['/screenshot-start.jpg', 'Choose a scanned PDF or photos'],
+        ['/screenshot-done.jpg', 'Get the same PDF back, searchable'],
+        ['/screenshot-compare.jpg', 'Find any word, right on the page'],
+      ].map(([src, label]) => ({
+        src,
+        sizes: '720x1560',
+        type: 'image/jpeg',
+        form_factor: 'narrow',
+        label,
+      })),
     },
     null,
     2,

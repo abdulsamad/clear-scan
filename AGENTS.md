@@ -87,6 +87,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `apps/web/src/inputs.ts`                    | What a drop becomes: a card per PDF, and one for its images, sorted by name, made into one PDF by core's `imagesToPdf`. ADR 50.                                |
 | `apps/web/src/unlock.ts`                    | The password field of a card whose PDF needs one; the password stays on the card, in the tab's memory. ADR 53.                                                 |
 | `apps/web/src/save.ts`                      | Download all as a ZIP (fflate, loaded on click) or save all to a folder: names, limits, streaming. ADR 45.                                                     |
+| `apps/web/src/install.ts`                   | Offers the installed app: one line on a finished card on phones and tablets, asked once, and a link in the footer. ADR 75.                                     |
 | `apps/web/vite/libs.ts`                     | Build plugin: copies runtime files into versioned `/lib/` folders, fetches and verifies hosted models, fills the CDN URL into the CSP.                         |
 | `apps/web/sw/`, `apps/web/vite/sw.ts`       | The service worker (`sw.ts`, with its pure routing in `rules.ts`) and the build step that compiles it into `/sw.js` with the precache list. ADR 46.            |
 | `apps/web/vite/seo.ts`, `apps/web/404.html` | Build plugin: `sitemap.xml` (every page), `robots.txt` and the home page's JSON-LD from `brand.json`; the real 404 page. ADR 48.                               |

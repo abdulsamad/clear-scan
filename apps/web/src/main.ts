@@ -11,6 +11,7 @@ import { initFirstScreen } from './firstscreen';
 import { initPrism } from './prism';
 import { formatDuration, formatSize, pageList, pageListParts, plural } from './format';
 import { type Added, addedOf, groupInputs, type Input, rejectionText, stemOf } from './inputs';
+import { initInstall, readWell } from './install';
 import { initLanguagePicker, languageName, openLanguagePicker, selectedLanguages } from './languages';
 // Loaded with the pipeline once a file arrives, so the page itself stays small.
 import { showName } from './name';
@@ -59,6 +60,8 @@ interface Job {
   pageCount: number | null;
   /** Set once the file is converted. */
   outputs: Outputs | null;
+  /** Converted, with no page worth checking: a good moment to offer the app (ADR 75). */
+  readWell: boolean;
   /**
    * The password its PDF opens with, if it needs one (ADR 53): typed into the card, kept here in this
    * tab's memory only, and dropped with the card. Never stored or sent.
@@ -83,6 +86,11 @@ function byId<T extends HTMLElement>(id: string): T {
 initThemeToggle(byId<HTMLButtonElement>('theme-toggle'));
 initFirstScreen(byId('first-screen'));
 initPrism();
+// Early: the browser's offer can come long before a file is finished.
+const offerInstall = initInstall(
+  byId<HTMLButtonElement>('install'),
+  byId<HTMLTemplateElement>('install-tpl'),
+);
 
 const jobsList = byId<HTMLUListElement>('jobs');
 const jobTemplate = byId<HTMLTemplateElement>('job-tpl');
@@ -456,6 +464,7 @@ function createJob(file: File, batchIndex: number, added: Added, again: boolean)
     previewButton: q('.preview'),
     pageCount: added.images || null, // a page per image
     outputs: null,
+    readWell: false,
     password: null,
     unlock: null,
     again,
@@ -1299,6 +1308,7 @@ function finish(
       if (check) await checkPages(check, page, note);
     });
     check = plan && addCheck(job, summary, plan);
+    job.readWell = readWell(summary);
     showQuality(job, summary, check);
     showLanguageHint(job, summary);
     job.actions.after(view); // below the downloads, which come first (ADR 59)
@@ -1533,9 +1543,27 @@ const finished = new Set<Job>();
 const untaken = new Set<Job>();
 const taken = (jobs: readonly Job[]) => {
   for (const job of jobs) untaken.delete(job);
+  // Then one card may offer the app (ADR 75), never the sample's. Not after a ZIP or folder
+  // save that took a while: the card's parts below would move just as a thumb reaches for them.
+  const own = jobs.filter(({ added }) => !added.sample);
+  const [job] = own;
+  if (
+    !job ||
+    !own.every(({ readWell }) => readWell) ||
+    (saving && performance.now() - savingSince > TAP_LASTS)
+  )
+    return;
+  offerInstall(job.actions, (update) => {
+    // The comparison is part of the card: with it open there is nothing to see glide.
+    if (job.el.querySelector('dialog[open]')) update();
+    else void reshape(job, update);
+  });
 };
 /** A ZIP or a folder save is under way: further clicks are ignored (focus stays where it is). */
 let saving = false;
+let savingSince = 0;
+/** Up to this long after a tap, what moves is still its answer (as browsers count layout shifts). */
+const TAP_LASTS = 500;
 const ZIP_NAME = 'searchable-pdfs.zip';
 const canPickFolder = 'showDirectoryPicker' in window;
 
@@ -1606,6 +1634,7 @@ async function saveAll(
 ): Promise<void> {
   if (saving) return;
   saving = true;
+  savingSince = performance.now();
   for (const each of [zipButton, saveButton]) each.setAttribute('aria-disabled', 'true');
   sayResult('');
   try {
