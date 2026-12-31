@@ -3035,13 +3035,13 @@ html:has(dialog:modal) body {
   @media (max-width: 640px) {
     .compare-more {
       max-width: none;
-      padding-top: 20px;
+      padding-top: 26px;
     }
     /* Pulled down to close, as the comparison itself is. */
     .compare-more::before {
       content: '';
       position: absolute;
-      top: 7px;
+      top: 10px;
       left: calc(50% - 18px);
       width: 36px;
       height: 5px;
@@ -3592,12 +3592,12 @@ html:has(dialog:modal) body {
   }
   .compare-head {
     position: relative;
-    padding-top: 20px;
+    padding-top: 26px;
   }
   .compare-head::before {
     content: '';
     position: absolute;
-    top: 7px;
+    top: 10px;
     left: calc(50% - 18px);
     width: 36px;
     height: 5px;
