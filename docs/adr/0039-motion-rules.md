@@ -37,6 +37,7 @@ already taken from.
   (2027-01-01).
 - **One exception to "nothing for decoration"** (2027-01-01, the maintainer's wish): a band of light crosses a main
   button once when a pointer comes over it (`--sheen`). Not on leaving, on touch screens or under reduced motion.
+  The headline's story is not one: it explains (ADR 77).
 - **Hover only on a real hovering pointer:** hover styles sit in
   `@media (hover: hover) and (pointer: fine)`, so a tap on a touch screen never leaves one stuck on.
 - **Lists:** items arriving together cascade by `--stagger`; a card removed from the list fades out

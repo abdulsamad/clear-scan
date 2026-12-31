@@ -9,6 +9,8 @@
   --ink: #111216;
   --ink-2: #4b4d57;
   --ink-3: #5b5e68;
+  /* Smudged print in the headline's story (ADR 77). */
+  --smudge: #665c49;
   --glass: rgb(255 255 255 / 0.55);
   --glass-strong: rgb(255 255 255 / 0.72);
   --glass-border: rgb(255 255 255 / 0.7);
@@ -98,6 +100,8 @@
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /* A crooked letter snapping into line, a little past it and back (ADR 77). */
+  --ease-snap: cubic-bezier(0.3, 1.4, 0.5, 1);
   --dur-press: 120ms;
   --dur-fast: 160ms;
   --dur-base: 240ms;
@@ -120,6 +124,7 @@
     --ink: #f2f3f5;
     --ink-2: #b4b6bf;
     --ink-3: #a6a9b3;
+    --smudge: #b5aa92;
     --glass: rgb(28 30 38 / 0.5);
     --glass-strong: rgb(34 36 46 / 0.66);
     --glass-border: rgb(255 255 255 / 0.09);
@@ -167,6 +172,7 @@
   --ink: #f2f3f5;
   --ink-2: #b4b6bf;
   --ink-3: #a6a9b3;
+  --smudge: #b5aa92;
   --glass: rgb(28 30 38 / 0.5);
   --glass-strong: rgb(34 36 46 / 0.66);
   --glass-border: rgb(255 255 255 / 0.09);

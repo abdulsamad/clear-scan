@@ -71,6 +71,7 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   src/letters.ts        lays hidden OCR text over the print it stands for, by the ink of the page (ADR 74)
   src/pull.ts           pulling a sheet down to close it, on a phone (ADR 72)
   src/prism.ts          where the pointer is over a card, for the light on its edge (ADR 39)
+  src/headline.ts       the headline's letters: a bad scan put straight, while there are no files (ADR 77)
   src/summary.ts        the summary of a finished file: figures, confidence chart, chosen page, size bars
   src/confidence.ts     below which confidence a page is worth checking; apart, as usage.ts needs it at load
   src/sample.ts         reads typed page ranges, and names the output files (ADR 36, 45)
@@ -481,3 +482,4 @@ that touch OCR, not again after a merge; e2e in all three browsers when started 
 | [74](adr/0074-letters-over-the-print.md)    | In the comparison, hidden text is laid over the print it stands for      |
 | [75](adr/0075-install-prompt.md)            | The installed app is offered once, after a good result, and never pushed |
 | [76](adr/0076-page-views.md)                | Page views counted by one pinned Cloudflare script, never under GPC      |
+| [77](adr/0077-headline-story.md)            | The headline shows a bad scan put straight and made searchable           |

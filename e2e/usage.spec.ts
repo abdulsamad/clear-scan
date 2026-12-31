@@ -83,6 +83,8 @@ test('the sample opens and converts like any file, but is not counted, saved or 
   await expect(card.locator('.job-status')).toHaveText('Ready - 6 pages');
   await convert(page);
   await expect(page.locator('.job.done')).toBeVisible({ timeout: 120_000 });
+  // Trying the sample is not using the site: the headline's story comes back (ADR 77).
+  expect(await page.evaluate(() => localStorage.getItem('ocr-used'))).toBeNull();
   // Once there is a result, the original scan can be downloaded too.
   // It is the last thing on the card, under Details.
   await expect(card.locator('.job-body > :last-child')).toHaveText(

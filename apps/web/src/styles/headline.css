@@ -1,0 +1,68 @@
+/* The copies that tell the headline's story (headline.ts, ADR 77). */
+h1.told {
+  opacity: 0;
+}
+.story {
+  position: absolute;
+  font-weight: 700;
+  line-height: normal;
+  white-space: pre;
+  pointer-events: none;
+  user-select: none;
+}
+.story span {
+  position: absolute;
+}
+.story [data-text]::before {
+  content: attr(data-text) / '';
+}
+.story .smudged {
+  color: var(--smudge);
+  filter: blur(0.045em);
+}
+.story .beam {
+  inset-block: -0.3em;
+  left: 0;
+  width: 0;
+}
+.beam::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  right: 0;
+  width: 1.8em;
+  border-right: 2px solid var(--accent);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 34%, transparent));
+}
+.story :is(.picked, .picked-word) {
+  inset: 0;
+  border-radius: 0.12em;
+}
+.story .picked {
+  overflow: hidden;
+}
+.story .picked-word {
+  padding: 0 0.06em;
+  letter-spacing: -0.035em;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+}
+.story .handle {
+  inset: 0;
+}
+.handle::before {
+  content: '';
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.handle.first::before {
+  top: -4px;
+  left: -4px;
+}
+.handle.last::before {
+  right: -4px;
+  bottom: -4px;
+}

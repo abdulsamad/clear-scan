@@ -1298,7 +1298,10 @@ function finish(
   for (const link of [pdfLink, textLink]) link.addEventListener('click', () => taken([job]), { once: true });
   job.actions.append(pdfLink, textLink);
   finished.add(job);
-  if (!job.added.sample) untaken.add(job);
+  if (!job.added.sample) {
+    untaken.add(job);
+    rememberUsed();
+  }
   updateResults();
 
   // The summary comes last: if drawing it fails, the files are still there to download.
@@ -1916,12 +1919,41 @@ function whenIdle(run: () => void): void {
   if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 4000 });
   else setTimeout(run, 1500);
 }
+/** Set once a file of the visitor's own is converted, never for the sample. Stays on the device (ADR 77). */
+const USED_KEY = 'ocr-used';
+function rememberUsed(): void {
+  try {
+    localStorage.setItem(USED_KEY, '1');
+  } catch {
+    // storage unavailable: the headline's story is told twice next time
+  }
+}
+function wasUsed(): boolean {
+  try {
+    return localStorage.getItem(USED_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+/**
+ * The headline's story (ADR 77): twice, or once for people who have used the site. Without it the headline stands as it
+ * is written, so a failure is no loss.
+ */
+function playHeadline(): void {
+  const h1 = document.querySelector<HTMLElement>('h1');
+  const mark = h1?.querySelector<HTMLElement>('mark');
+  if (!h1 || !mark || matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches) return;
+  import('./headline')
+    .then(({ playHeadline }) => playHeadline(h1, mark, byId('jobs'), wasUsed() ? 1 : 2))
+    .catch(() => {});
+}
 /**
  * What waits for the page to be idle after load: the preload, and the list of unfinished work. The list
  * is local and tiny, so it is read even where the preload is skipped to save data.
  */
 function atIdle(): void {
   preload();
+  playHeadline();
   void refreshUnfinished();
 }
 if (document.readyState === 'complete') whenIdle(atIdle);
