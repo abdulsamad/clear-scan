@@ -3,7 +3,7 @@
 // sample's) and after a conversion (main.ts, where it is the whole file's, ADR 44). It works on core's
 // PageViews, so it draws a tried page and a converted one the same way. Its find box marks a word on
 // both sides of the page shown and finds the other pages that have it (ADR 49). On a phone one side shows
-// at a time, the result first, in the same place (ADR 66).
+// at a time, the result first, in the same place (ADR 66). Both sides zoom and move as one (ADR 67).
 
 import type { PageSize, PageViews } from '@clearscan/core';
 import { closeAnimated } from './dialog';
@@ -64,6 +64,22 @@ const HINT_MS = 4000;
 const LONG_PRESS_MS = 400;
 /** How long the background loop folds pages read already before it yields (a frame is 16 ms). */
 const FOLD_SLICE_MS = 8;
+
+/** Zoom, over the size at which a page fits its side: where the buttons and keys stop. A pinch goes between. */
+const ZOOMS = [1, 1.5, 2, 3] as const;
+const MAX_ZOOM = 3;
+/** How long the zoom must rest before the pages are drawn again, sharp, at their new size. */
+const SHARPEN_AFTER_MS = 150;
+/** Zoom per pixel of a pinch on a trackpad, and the most one event counts for: a mouse wheel's notch is 100+. */
+const WHEEL_ZOOM = 0.01;
+const MAX_WHEEL_DELTA = 30;
+
+/** Safari's own event for a pinch on a trackpad, which other browsers send as a wheel with Ctrl. */
+interface GestureEvent extends UIEvent {
+  readonly scale: number;
+  readonly clientX: number;
+  readonly clientY: number;
+}
 
 type Side = 0 | 1; // the original, the result
 const SIDES = [0, 1] as const;
@@ -164,6 +180,12 @@ export function scoreText(point: PagePoint): string {
   return `${Math.round(point.confidence ?? 0)}% confidence${tilt}${point.kind === 'low' ? ' - worth checking' : ''}`;
 }
 
+/** A page image drawn for a zoom, and how many pixels wide it was asked for. */
+interface SharpImage {
+  readonly url: string;
+  readonly width: number;
+}
+
 export function createCompare({
   original,
   result,
@@ -183,11 +205,16 @@ export function createCompare({
   const [originalPane, resultPane] = dialog.querySelectorAll<HTMLElement>('.compare-pane');
   const [originalImage, resultImage] = dialog.querySelectorAll<HTMLImageElement>('.compare-image');
   const [originalBox, resultBox] = dialog.querySelectorAll<HTMLElement>('.compare-page');
+  const [originalWindow, resultWindow] = dialog.querySelectorAll<HTMLElement>('.compare-window');
   const [originalText, resultText] = dialog.querySelectorAll<HTMLElement>('.textLayer');
   const [originalCount, resultCount] = dialog.querySelectorAll<HTMLElement>('.compare-count');
   const originalLabel = q<HTMLElement>('.compare-pane.original .compare-label');
   const hint = q<HTMLElement>('.compare-hint');
   const showText = q<HTMLInputElement>('.show-text');
+  const stage = q<HTMLElement>('.compare-stage');
+  const zoomOut = q<HTMLButtonElement>('.compare-zoom-out');
+  const zoomFit = q<HTMLButtonElement>('.compare-zoom-fit');
+  const zoomIn = q<HTMLButtonElement>('.compare-zoom-in');
   const prevButton = q<HTMLButtonElement>('.compare-prev');
   const nextButton = q<HTMLButtonElement>('.compare-next');
   const closeButton = q<HTMLButtonElement>('.compare-close');
@@ -205,6 +232,8 @@ export function createCompare({
     !resultImage ||
     !originalBox ||
     !resultBox ||
+    !originalWindow ||
+    !resultWindow ||
     !originalText ||
     !resultText ||
     !originalCount ||
@@ -213,6 +242,8 @@ export function createCompare({
     throw new Error('compare-tpl is incomplete');
   const panes = [originalPane, resultPane] as const;
   const boxes = [originalBox, resultBox] as const;
+  const windows = [originalWindow, resultWindow] as const;
+  const pageImages = [originalImage, resultImage] as const;
   const textLayers = [originalText, resultText] as const;
   const counts = [originalCount, resultCount] as const;
   title.id = `compare-${++compares}-title`;
@@ -229,15 +260,18 @@ export function createCompare({
   let pairSettled: Promise<unknown> = Promise.resolve();
   /** Object URLs of the page images drawn so far: `o<page>` the original's, `r<page>` the result's. */
   const images = new Map<string, string>();
-  /** Each box's shown page width in points: its text layer is scaled to the box from it. */
-  const pageWidths = new Map<HTMLElement, number>();
+  /** Each side's page width in points, as shown: its text is scaled from it. */
+  const pageWidths = new Map<Side, number>();
   const scaleText = () => {
-    for (const [box, width] of pageWidths)
-      box.style.setProperty('--total-scale-factor', String(box.clientWidth / width));
+    // The scale at zoom 1; the CSS multiplies it by the zoom, so a zoom lays the text out only once.
+    for (const [side, width] of pageWidths)
+      boxes[side].style.setProperty('--fit-scale', String(windows[side].clientWidth / width));
   };
-  const resized = new ResizeObserver(scaleText);
-  resized.observe(originalBox);
-  resized.observe(resultBox);
+  const resized = new ResizeObserver(() => {
+    scaleText();
+    pan();
+  });
+  for (const frame of windows) resized.observe(frame);
 
   // --- Selecting on an image (ADR 42) -----------------------------------------------------------
   // Dragging over a page without text does nothing, which looks broken, so the page says why there.
@@ -252,16 +286,29 @@ export function createCompare({
     clearTimeout(hinting);
     hint.classList.remove('shown');
   };
+  /** The part of the screen a side's page can show in: its window, or on a phone the whole scroller. */
+  const viewOf = (side: Side) => {
+    const view = pagesBox.getBoundingClientRect();
+    if (oneSide()) return view;
+    const frame = windows[side].getBoundingClientRect();
+    return {
+      top: view.top,
+      bottom: view.bottom,
+      left: Math.max(view.left, frame.left),
+      right: Math.min(view.right, frame.right),
+    };
+  };
   /** Say it at the height of the pointer, kept inside the part of the page on screen. */
   const showHint = (clientY: number) => {
     clearTimeout(resting);
     clearTimeout(hinting);
     const page = originalBox.getBoundingClientRect();
-    const view = pagesBox.getBoundingClientRect();
+    const view = viewOf(0);
     const room = hint.offsetHeight / 2 + 8;
     const lowest = Math.min(page.bottom, view.bottom) - room;
     const y = Math.max(Math.max(page.top, view.top) + room, Math.min(clientY, lowest));
     hint.style.top = `${y - page.top}px`;
+    hint.style.left = `${(Math.max(page.left, view.left) + Math.min(page.right, view.right)) / 2 - page.left}px`;
     hint.classList.add('shown');
     hinting = setTimeout(hideHint, HINT_MS);
   };
@@ -283,6 +330,127 @@ export function createCompare({
   };
   /** Asked of the choice, not of the pane: while one side fades into the other, both are visible. */
   const sideShows = (side: Side) => !oneSide() || dialog.classList.contains('view-original') === (side === 0);
+
+  // --- Zoom (ADR 67) ----------------------------------------------------------------------------
+  // One zoom and one scroll position for both sides. Changes show at once, from buttons and keys too:
+  // they are repeated often (ADR 39), and a pinch has to follow the fingers.
+
+  let zoom = 1;
+  /**
+   * The page shown drawn again for the zoom, over the fitted image it came with. Only for that page:
+   * these are large, and a page returned to shows its fitted image until it is drawn again.
+   */
+  const sharp: [SharpImage | null, SharpImage | null] = [null, null];
+  let sharpening: ReturnType<typeof setTimeout> | undefined;
+  let sharpRun: AbortController | null = null;
+
+  /** Side by side, move both pages in their windows as far as the scroller is; on a phone it moves them. */
+  const pan = () => {
+    const by = oneSide() || !pagesBox.scrollLeft ? '' : `${-pagesBox.scrollLeft}px`;
+    for (const box of boxes) box.style.translate = by;
+  };
+
+  const stopSharpening = () => {
+    clearTimeout(sharpening);
+    sharpRun?.abort();
+    sharpRun = null;
+  };
+  const dropSharp = () => {
+    stopSharpening();
+    for (const side of SIDES) {
+      const image = sharp[side];
+      if (image) URL.revokeObjectURL(image.url);
+      sharp[side] = null;
+    }
+  };
+  /** Once the zoom rests and the page is drawn, draw it again at the size it now shows at. */
+  const sharpen = () => {
+    stopSharpening();
+    if (zoom === 1) return;
+    const run = new AbortController();
+    sharpRun = run;
+    const { signal } = run;
+    const draw = async (side: Side) => {
+      const step = steps[at];
+      const width = pixels(boxes[side].clientWidth);
+      if (!step || (sharp[side]?.width ?? 0) >= width) return;
+      const blob = await (side === 0
+        ? original.renderPage(step.original, width, signal)
+        : result.renderPage(step.result, width, signal));
+      if (signal.aborted) return;
+      const url = URL.createObjectURL(blob);
+      // Decoded before it is shown, so the page never blinks as one image takes the other's place.
+      const decoded = new Image();
+      decoded.src = url;
+      await decoded.decode().catch(() => {});
+      if (signal.aborted) return URL.revokeObjectURL(url);
+      const before = sharp[side];
+      pageImages[side].src = url;
+      sharp[side] = { url, width };
+      if (before) URL.revokeObjectURL(before.url);
+    };
+    sharpening = setTimeout(async () => {
+      await pairSettled;
+      if (signal.aborted) return;
+      // The side on screen first: pages are drawn one at a time.
+      const sides = sideShows(1) ? ([1, 0] as const) : ([0, 1] as const);
+      for (const side of sides) {
+        if (signal.aborted) return;
+        await draw(side).catch(() => {}); // moved on, or not drawable: the fitted image stays
+      }
+    }, SHARPEN_AFTER_MS);
+  };
+
+  /** A spot on a page, and where on screen it is: what stays under the pointer while the zoom changes. */
+  const grabAt = (clientX: number, clientY: number) => {
+    const side: Side = oneSide()
+      ? sideShows(1)
+        ? 1
+        : 0
+      : clientX < resultWindow.getBoundingClientRect().left
+        ? 0
+        : 1;
+    const page = boxes[side].getBoundingClientRect();
+    const x = Math.min(Math.max(clientX, page.left), page.right);
+    const y = Math.min(Math.max(clientY, page.top), page.bottom);
+    return { side, x, y, across: (x - page.left) / page.width, down: (y - page.top) / page.height };
+  };
+  /** The middle of what is on screen, for the buttons and keys. */
+  const grabMiddle = () => {
+    const view = viewOf(oneSide() || sideShows(1) ? 1 : 0);
+    return grabAt((view.left + view.right) / 2, (view.top + view.bottom) / 2);
+  };
+
+  /** Zoom to `to`, with the spot grabbed at (x, y): where it was, unless the fingers have moved. */
+  const setZoom = (to: number, grab: ReturnType<typeof grabAt>, x = grab.x, y = grab.y) => {
+    hideHint();
+    zoom = Math.min(Math.max(1, to), MAX_ZOOM);
+    stage.style.setProperty('--zoom', String(zoom));
+    zoomFit.textContent = zoom === 1 ? 'Fit' : `${Math.round(zoom * 100)}%`;
+    zoomOut.setAttribute('aria-disabled', String(zoom === 1));
+    zoomIn.setAttribute('aria-disabled', String(zoom === MAX_ZOOM));
+    pan(); // the scroller may have had to move back as the pages shrank
+    const page = boxes[grab.side].getBoundingClientRect();
+    pagesBox.scrollBy({
+      left: page.left + grab.across * page.width - x,
+      top: page.top + grab.down * page.height - y,
+      behavior: 'instant',
+    });
+    pan();
+    sharpen();
+  };
+  /** From a button or a key: the next stop, or back to fitting; read out, as focus stays where it is. */
+  const stepZoom = (direction: -1 | 0 | 1) => {
+    const to =
+      direction === 0
+        ? 1
+        : direction > 0
+          ? (ZOOMS.find((z) => z > zoom) ?? MAX_ZOOM)
+          : (ZOOMS.findLast((z) => z < zoom) ?? 1);
+    if (to !== zoom) setZoom(to, grabMiddle());
+    // At once, over whatever the find box said last: a press asks for it, unlike a key typed there.
+    spoken = announcer.textContent = zoom === 1 ? 'Page fits' : `Zoom ${zoomFit.textContent}`;
+  };
 
   // --- Finding (ADR 49) ------------------------------------------------------------------------
   // The page shown is searched in its text layers on every key, with no delay; the others in the text
@@ -435,19 +603,32 @@ export function createCompare({
    * with no smooth scrolling: finding is a keyboard action, repeated often (ADR 39).
    */
   const showFirstMatch = (ifNoneShows: boolean) => {
-    const view = pagesBox.getBoundingClientRect();
-    let first: DOMRect | null = null;
-    for (const range of SIDES.filter(sideShows).flatMap((side) => ranges[side])) {
-      const rect = range.getBoundingClientRect();
-      if (!rect.width && !rect.height) continue;
-      if (ifNoneShows && rect.bottom > view.top && rect.top < view.bottom) return;
-      if (!first || rect.top < first.top) first = rect;
+    let first: { rect: DOMRect; view: ReturnType<typeof viewOf> } | null = null;
+    for (const side of SIDES.filter(sideShows)) {
+      const view = viewOf(side);
+      for (const range of ranges[side]) {
+        const rect = range.getBoundingClientRect();
+        if (!rect.width && !rect.height) continue;
+        const shows =
+          rect.bottom > view.top &&
+          rect.top < view.bottom &&
+          rect.right > view.left &&
+          rect.left < view.right;
+        if (ifNoneShows && shows) return;
+        if (!first || rect.top < first.rect.top) first = { rect, view };
+      }
     }
-    if (!first || (first.top >= view.top && first.bottom <= view.bottom)) return;
-    pagesBox.scrollTo({
-      top: pagesBox.scrollTop + first.top - view.top - view.height / 3,
+    if (!first) return;
+    const { rect, view } = first;
+    /** How far to go for the match to start a third of the way in; nowhere if all of it shows already. */
+    const by = (start: number, end: number, from: number, to: number) =>
+      start >= from && end <= to ? 0 : start - from - (to - from) / 3;
+    pagesBox.scrollBy({
+      top: by(rect.top, rect.bottom, view.top, view.bottom),
+      left: zoom === 1 ? 0 : by(rect.left, rect.right, view.left, view.right),
       behavior: 'instant',
     });
+    pan();
   };
 
   /**
@@ -612,6 +793,7 @@ export function createCompare({
     const { original: index, result: resultIndex, point } = step;
     at = k;
     pairRun?.abort(); // the pages not drawn yet for the previous pair
+    dropSharp();
     const run = new AbortController();
     pairRun = run;
     reveal = false;
@@ -631,7 +813,7 @@ export function createCompare({
     if (focused === prevButton && prevButton.disabled) nextButton.focus();
     if (focused === nextButton && nextButton.disabled) prevButton.focus();
 
-    pagesBox.scrollTop = 0; // another page starts at its top, as in a PDF reader
+    pagesBox.scrollTop = 0; // another page starts at its top, as in a PDF reader; the zoom stays
     for (const layer of textLayers) layer.classList.remove('selecting');
     // The previous page's highlights go at once; this page's counts show from its text if read already.
     shown[0] = shown[1] = null;
@@ -657,7 +839,7 @@ export function createCompare({
         const { width, height } = await placing;
         if (run.signal.aborted) return null;
         box.style.aspectRatio = `${width} / ${height}`;
-        pageWidths.set(box, width);
+        pageWidths.set(side, width);
         scaleText();
         endText(layer);
         hasText = Boolean(layer.textContent?.trim());
@@ -684,12 +866,13 @@ export function createCompare({
         return hasText;
       }),
     ];
-    const width = pixels(resultBox.clientWidth || 480);
+    const width = pixels(resultWindow.clientWidth || 480);
     pairSettled = Promise.allSettled([
       ...texts,
       drawInto(originalImage, `o${index}`, () => original.renderPage(index, width, run.signal), run),
       drawInto(resultImage, `r${resultIndex}`, () => result.renderPage(resultIndex, width, run.signal), run),
     ]);
+    sharpen();
     void Promise.all(texts).then(() => {
       if (pairRun !== run || !reveal) return;
       reveal = false;
@@ -746,8 +929,15 @@ export function createCompare({
     'keydown',
     (event) => {
       if (event.target === findInput) return; // typing wins: the arrows move the caret there
+      if (event.altKey || event.ctrlKey || event.metaKey) return; // Ctrl and Cmd with + and - zoom the browser
+      const zooms = { '+': 1, '=': 1, '-': -1, '0': 0 } as const;
+      if (event.key in zooms) {
+        event.preventDefault();
+        return stepZoom(zooms[event.key as keyof typeof zooms]);
+      }
       if (viewInputs.includes(event.target as HTMLInputElement)) return; // they switch the side there
-      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return; // Shift+arrows select text
+      if (event.shiftKey) return; // Shift+arrows select text
+      if (zoom > 1 && event.target === pagesBox) return; // they move over the page, wider than its window
       if (event.key === 'ArrowLeft' && !prevButton.disabled) showPair(at - 1);
       else if (event.key === 'ArrowRight' && !nextButton.disabled) showPair(at + 1);
       else return;
@@ -756,6 +946,67 @@ export function createCompare({
     listen,
   );
   showText.addEventListener('change', () => dialog.classList.toggle('show-text', showText.checked), listen);
+  pagesBox.addEventListener('scroll', pan, { ...listen, passive: true });
+  // At a limit a button stays focusable (aria-disabled): focus isn't lost to pressing it once more.
+  zoomOut.addEventListener('click', () => stepZoom(-1), listen);
+  zoomFit.addEventListener('click', () => stepZoom(0), listen);
+  zoomIn.addEventListener('click', () => stepZoom(1), listen);
+  // Ctrl with the wheel, which is also how browsers other than Safari report a pinch on a trackpad.
+  pagesBox.addEventListener(
+    'wheel',
+    (event) => {
+      if (!event.ctrlKey) return;
+      event.preventDefault();
+      const delta = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : event.deltaY * 16;
+      const by = Math.min(Math.max(delta, -MAX_WHEEL_DELTA), MAX_WHEEL_DELTA);
+      setZoom(zoom * Math.exp(-by * WHEEL_ZOOM), grabAt(event.clientX, event.clientY));
+    },
+    { ...listen, passive: false },
+  );
+  /** A pinch under way: the spot between the fingers, how far apart they started, and the zoom then. */
+  let pinch: { grab: ReturnType<typeof grabAt>; x: number; y: number; apart: number; from: number } | null =
+    null;
+  const fingers = ({ 0: a, 1: b }: TouchList) =>
+    a && b
+      ? {
+          x: (a.clientX + b.clientX) / 2,
+          y: (a.clientY + b.clientY) / 2,
+          apart: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
+        }
+      : null;
+  const onTouches = (event: TouchEvent) => {
+    const now = event.touches.length === 2 ? fingers(event.touches) : null;
+    pinch = now && { ...now, grab: grabAt(now.x, now.y), from: zoom };
+    if (pinch) hideHint(); // the first finger was resting, not asking
+  };
+  for (const type of ['touchstart', 'touchend', 'touchcancel'] as const)
+    pagesBox.addEventListener(type, onTouches, { ...listen, passive: true });
+  pagesBox.addEventListener(
+    'touchmove',
+    (event) => {
+      const now = pinch && fingers(event.touches);
+      if (!pinch || !now) return;
+      if (event.cancelable) event.preventDefault();
+      const { grab, x, y, apart, from } = pinch;
+      setZoom((from * now.apart) / apart, grab, grab.x + now.x - x, grab.y + now.y - y);
+    },
+    { ...listen, passive: false },
+  );
+  // Safari on a Mac. On iOS these come with the touches above, which have it in hand.
+  let gestureFrom = 1;
+  for (const type of ['gesturestart', 'gesturechange'] as const) {
+    pagesBox.addEventListener(
+      type,
+      (event) => {
+        event.preventDefault();
+        const { scale, clientX, clientY } = event as GestureEvent;
+        if (pinch) return;
+        if (type === 'gesturestart') gestureFrom = zoom;
+        else setZoom(gestureFrom * scale, grabAt(clientX, clientY));
+      },
+      { ...listen, passive: false },
+    );
+  }
   for (const input of viewInputs) {
     input.addEventListener(
       'change',
@@ -847,6 +1098,7 @@ export function createCompare({
     'close',
     () => {
       pairRun?.abort();
+      stopSharpening();
       hideHint();
       stopFinding();
       onClose?.();
@@ -875,6 +1127,7 @@ export function createCompare({
       disposed = true;
       lifetime.abort(); // before closing: that close is not the visitor's
       pairRun?.abort();
+      dropSharp();
       hideHint();
       stopFinding();
       resized.disconnect();
