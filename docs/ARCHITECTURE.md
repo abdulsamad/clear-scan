@@ -181,9 +181,10 @@ Key details:
   fewer than 20 words only if Tesseract trusts that reading outright, at 50 or more (ADR 57). The layer
   of a page read turned `rotation` degrees clockwise is placed as if the page had that much more `/Rotate`.
   Last, if a line came out empty, the marks of writing outside every word read are counted: with 25 or more,
-  and 5% of the page's, layout analysis has dropped lines (smeared print does that), and the page is read
-  once more as one block of text. That reading is kept only if it has at least half of them and the first
-  reading's words in their order, which columns read as one block don't (ADR 65).
+  and 5% of the page's, layout analysis has dropped lines, as small or smeared print makes it do (ADR 65).
+  Such a page, or any with 10 empty lines, is read again with one grey for ink (Otsu). If that has at most
+  half the empty lines, and neither loses many words nor is trusted clearly less, it is read once more as one
+  block of text, which is kept if the words are in the same order: in columns they aren't (ADR 67).
   Tesseract writes right-to-left words mirrored, which viewers copy backwards; `engine/layer.ts` writes
   them in visual order over the same boxes, as other PDFs do (ADR 30).
 - **Stripping** (`strip/tokenizer.ts`) is a small PDF content-stream tokenizer: it drops `Tj`, `TJ`, `'`
@@ -450,3 +451,4 @@ that touch OCR, not again after a merge; e2e in all three browsers when started 
 | [64](adr/0064-try-longer-files.md)          | Trying pages first is offered from six pages; shorter files just convert |
 | [65](adr/0065-missed-lines.md)              | A page with missed lines is read again as one block; no 1 read as a pipe |
 | [66](adr/0066-compare-on-a-phone.md)        | On a phone the comparison shows one side at a time, the result first     |
+| [67](adr/0067-one-grey-second-reading.md)   | A page whose layout broke up is read again with one grey for ink         |

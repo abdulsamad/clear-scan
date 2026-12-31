@@ -1,5 +1,5 @@
-// Pages on which layout analysis dropped lines (ADR 65): read once more as one block of text, and that
-// reading kept only if it has the missing writing and the first reading's words in their order.
+// Pages on which layout analysis went wrong (ADR 65, 67): read again with one grey for ink, then as one
+// block of text, each kept only if it is sound, and the block only on a page of one column.
 import { describe, expect, it, vi } from 'vitest';
 import {
   hasFailed,
@@ -31,16 +31,30 @@ function pageOf(words: number): ArrayBuffer {
   return bytes.buffer;
 }
 
-/** The words `ids` in that order, each where it is on the page. */
-const reading = (ids: number[], confidence = 90) => ({ ids, confidence });
-const upTo = (count: number, from = 0) => Array.from({ length: count - from }, (_, i) => from + i);
+/** The words `ids` in that order, each where it is on the page, and lines that came out empty. */
+const reading = (ids: number[], { confidence = 90, empty = 0 } = {}) => ({ ids, confidence, empty });
+const upTo = (count: number) => Array.from({ length: count }, (_, i) => i);
+const all = reading(upTo(96));
+/** Half the page dropped, and one line that came out empty to show for it. */
+const half = reading(upTo(48), { empty: 1 });
+/** The page read down its two columns, not across. */
+const byColumn = [...upTo(96).filter((i) => i % COLUMNS < 4), ...upTo(96).filter((i) => i % COLUMNS >= 4)];
+
+/** The layers of the readings below, to tell which was kept. */
+const [FIRST, GREY, BLOCK] = [1, 2, 3];
 
 /**
- * A stand-in for Tesseract: `auto` with its own layout analysis, `block` for one block of text. With `tilt`
- * (radians) it reads a copy turned straight, and its words are where they are in that copy.
+ * A stand-in for Tesseract: `first` with its usual settings, `grey` with one grey for ink, `block` as one
+ * block of text too. With `tilt` (radians) it reads a copy turned straight, and its words are where they
+ * are in that copy.
  */
-function fakeWorker(auto: ReturnType<typeof reading>, block: ReturnType<typeof reading>, tilt = 0) {
-  const parameters: Record<string, string> = {};
+function fakeWorker(
+  first: ReturnType<typeof reading>,
+  grey: ReturnType<typeof reading>,
+  block: ReturnType<typeof reading>,
+  tilt = 0,
+) {
+  const parameters: Record<string, string> = { thresholding_method: '2', tessedit_pageseg_mode: '3' };
   /** The settings each reading was made with. */
   const settings: Record<string, string>[] = [];
   const setParameters = vi.fn(async (values: Record<string, string>) => {
@@ -49,8 +63,13 @@ function fakeWorker(auto: ReturnType<typeof reading>, block: ReturnType<typeof r
   });
   const calls = vi.fn(async () => {
     settings.push({ ...parameters });
-    const asBlock = parameters.tessedit_pageseg_mode === '6';
-    const { ids, confidence } = asBlock ? block : auto;
+    const kind =
+      parameters.thresholding_method === '2'
+        ? FIRST
+        : parameters.tessedit_pageseg_mode === '6'
+          ? BLOCK
+          : GREY;
+    const { ids, confidence, empty } = kind === FIRST ? first : kind === GREY ? grey : block;
     const rows = ids.map((i) => {
       const at = place(i);
       const [dx, dy] = [at.x + 20 - WIDTH / 2, at.y + 6 - HEIGHT / 2];
@@ -61,50 +80,83 @@ function fakeWorker(auto: ReturnType<typeof reading>, block: ReturnType<typeof r
     return {
       data: {
         text: ids.map((i) => `word${i}`).join(' '),
-        pdf: [asBlock ? 2 : 1],
+        pdf: [kind],
         confidence,
         rotateRadians: tilt,
-        // The whole page, then the words, then the empty line Tesseract lists where it dropped some: as
-        // large as the page here, so counted as a word it would hide everything missed.
+        // The whole page, then the words, then the empty lines Tesseract lists where it dropped some: as
+        // large as the page here, so counted as words they would hide everything missed.
         tsv: [
           '1\t1\t0\t0\t0\t0\t0\t0\t600\t600\t-1\t',
           ...rows,
-          '5\t1\t2\t1\t1\t1\t0\t0\t600\t600\t95\t  ',
+          ...Array.from({ length: empty }, () => '5\t1\t2\t1\t1\t1\t0\t0\t600\t600\t95\t  '),
         ].join('\n'),
       },
     };
   });
   const worker = { setParameters, recognize: calls, terminate: async () => ({}) };
-  const modes = () => setParameters.mock.calls.flatMap(([values]) => values.tessedit_pageseg_mode ?? []);
-  return { worker: worker as unknown as TesseractWorker, calls, modes, settings };
+  return { worker: worker as unknown as TesseractWorker, calls, settings, parameters };
 }
 
-describe('recognize on a page with lines missed', () => {
-  it('reads it again as one block, and keeps that reading', async () => {
-    const { worker, calls, modes, settings } = fakeWorker(reading(upTo(48)), reading(upTo(96)));
+/** Which reading of a page of 96 words is kept, after how many. */
+async function keptOf(...readings: Parameters<typeof fakeWorker>) {
+  const { worker, calls } = fakeWorker(...readings);
+  const { layerPdf } = await recognize(worker, pageOf(96), DPI);
+  return { kept: layerPdf[0], readings: calls.mock.calls.length };
+}
+
+describe('recognize on a page whose lines were dropped or broken up', () => {
+  it('reads it with one grey for ink, then as one block, and keeps the block', async () => {
+    const { worker, calls, settings, parameters } = fakeWorker(half, all, all);
     const result = await recognize(worker, pageOf(96), DPI);
     expect(result.text).toContain('word95');
-    expect([...result.layerPdf]).toEqual([2]);
-    expect(calls).toHaveBeenCalledTimes(2);
-    // Back to automatic layout for the next page.
-    expect(modes()).toEqual(['6', '3']);
-    expect(settings[1]).toMatchObject({ tessedit_pageseg_mode: '6', user_defined_dpi: '200' });
+    expect([...result.layerPdf]).toEqual([BLOCK]);
+    expect(calls).toHaveBeenCalledTimes(3);
+    const grey = { thresholding_method: '0', user_defined_dpi: '200' };
+    expect(settings[1]).toMatchObject({ ...grey, tessedit_pageseg_mode: '3' });
+    expect(settings[2]).toMatchObject({ ...grey, tessedit_pageseg_mode: '6' });
+    // Back to the usual settings for the next page.
+    expect(parameters).toMatchObject({ thresholding_method: '2', tessedit_pageseg_mode: '3' });
     expect(hasFailed(worker)).toBe(false);
     // Saved results hold no more than the pipeline needs (store.ts).
     expect(result).not.toHaveProperty('words');
+    expect(result).not.toHaveProperty('emptyLines');
   });
 
-  it('reads a page once when next to nothing was missed', async () => {
-    const { worker, calls } = fakeWorker(reading(upTo(90)), reading(upTo(96)));
-    await recognize(worker, pageOf(96), DPI);
-    expect(calls).toHaveBeenCalledTimes(1);
+  it('keeps the reading by columns when the block runs them together', async () => {
+    expect(await keptOf(half, reading(byColumn), all)).toEqual({ kept: GREY, readings: 3 });
   });
 
-  it('keeps the first reading when the block has as little of the writing', async () => {
-    const { worker, calls } = fakeWorker(reading(upTo(48)), reading(upTo(60)));
-    const result = await recognize(worker, pageOf(96), DPI);
-    expect(calls).toHaveBeenCalledTimes(2);
-    expect([...result.layerPdf]).toEqual([1]);
+  it('reads a page once when no line came out empty, or next to nothing was missed', async () => {
+    expect(await keptOf(reading(upTo(48)), all, all)).toEqual({ kept: FIRST, readings: 1 });
+    expect(await keptOf(reading(upTo(90), { empty: 9 }), all, all)).toEqual({ kept: FIRST, readings: 1 });
+  });
+
+  it('reads it again for many empty lines alone: every word may be there, in the wrong order', async () => {
+    const across = reading(upTo(96), { empty: 10 });
+    expect(await keptOf(across, reading(byColumn), all)).toEqual({ kept: GREY, readings: 3 });
+  });
+
+  it('stops at a second reading that leaves over half the empty lines', async () => {
+    const [first, still] = [reading(upTo(48), { empty: 5 }), reading(upTo(96), { empty: 3 })];
+    expect(await keptOf(first, still, all)).toEqual({ kept: FIRST, readings: 2 });
+  });
+
+  it('stops at a second reading that lost words, as one grey does in a shadow', async () => {
+    const first = reading(upTo(96), { empty: 10 });
+    expect(await keptOf(first, reading(upTo(60)), all)).toEqual({ kept: FIRST, readings: 2 });
+  });
+
+  it('stops at a second reading Tesseract trusts clearly less', async () => {
+    const junk = reading(upTo(96), { confidence: 84 });
+    expect(await keptOf(half, junk, all)).toEqual({ kept: FIRST, readings: 2 });
+    // Lines found on a smeared page cost a little too.
+    const found = reading(upTo(96), { confidence: 86 });
+    expect(await keptOf(half, found, found)).toEqual({ kept: BLOCK, readings: 3 });
+  });
+
+  it('does not keep a block trusted clearly less: junk read from a picture', async () => {
+    const junk = reading(upTo(96), { confidence: 79 });
+    expect(await keptOf(half, all, junk)).toEqual({ kept: GREY, readings: 3 });
   });
 
   it('takes ink beside a word for part of it, as the dots of Nastaliq are', async () => {
@@ -119,84 +171,51 @@ describe('recognize on a page with lines missed', () => {
         pixels.fill(20, start, start + 8 * 3);
       }
     }
-    const { worker, calls } = fakeWorker(reading(upTo(96)), reading(upTo(96)));
+    const { worker, calls } = fakeWorker(reading(upTo(96), { empty: 1 }), all, all);
     await recognize(worker, image, DPI);
     expect(calls).toHaveBeenCalledTimes(1);
   });
 
   it('does not read again a page without word positions', async () => {
-    const { worker, calls } = fakeWorker(reading(upTo(48)), reading(upTo(96)));
+    const { worker, calls } = fakeWorker(half, all, all);
     const read = calls.getMockImplementation() as () => Promise<{ data: object }>;
     calls.mockImplementation((async () => ({ data: { ...(await read()).data, tsv: null } })) as never);
     await recognize(worker, pageOf(96), DPI);
     expect(calls).toHaveBeenCalledTimes(1);
   });
 
-  it('does not read again a page where no line came out empty', async () => {
-    const { worker, calls } = fakeWorker(reading(upTo(48)), reading(upTo(96)));
-    const read = calls.getMockImplementation() as () => Promise<{ data: { tsv: string } }>;
-    calls.mockImplementation((async () => {
-      const { data } = await read();
-      return { data: { ...data, tsv: data.tsv.split('\n').slice(0, -1).join('\n') } };
-    }) as never);
-    await recognize(worker, pageOf(96), DPI);
-    expect(calls).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps the first reading when the block runs columns together', async () => {
-    // Read column by column first, then straight across both.
-    const left = upTo(96).filter((i) => i % COLUMNS < 4);
-    const right = upTo(96).filter((i) => i % COLUMNS >= 4);
-    const { worker, calls } = fakeWorker(
-      reading([...left.slice(0, 26), ...right.slice(0, 26)]),
-      reading(upTo(96)),
-    );
-    const result = await recognize(worker, pageOf(96), DPI);
-    expect(calls).toHaveBeenCalledTimes(2);
-    expect([...result.layerPdf]).toEqual([1]);
-  });
-
-  it('keeps the first reading when Tesseract does not trust the block', async () => {
-    const { worker } = fakeWorker(reading(upTo(48)), reading(upTo(96), 30));
-    expect([...(await recognize(worker, pageOf(96), DPI)).layerPdf]).toEqual([1]);
-  });
-
-  it('keeps the first reading when the block is trusted clearly less: junk read from a picture', async () => {
-    const { worker, calls } = fakeWorker(reading(upTo(48), 95), reading(upTo(96), 79));
-    expect([...(await recognize(worker, pageOf(96), DPI)).layerPdf]).toEqual([1]);
-    expect(calls).toHaveBeenCalledTimes(2);
-    // Lines found on a smeared page cost a little too.
-    const smeared = fakeWorker(reading(upTo(48), 80), reading(upTo(96), 76));
-    expect([...(await recognize(smeared.worker, pageOf(96), DPI)).layerPdf]).toEqual([2]);
-  });
-
   it('finds the words of a tilted page where they are on the page', async () => {
     const tilt = (3 * Math.PI) / 180;
-    const whole = fakeWorker(reading(upTo(96)), reading(upTo(96)), tilt);
-    await recognize(whole.worker, pageOf(96), DPI);
-    expect(whole.calls).toHaveBeenCalledTimes(1); // nothing missed
-    const half = fakeWorker(reading(upTo(48)), reading(upTo(96)), tilt);
-    expect([...(await recognize(half.worker, pageOf(96), DPI)).layerPdf]).toEqual([2]);
+    const whole = reading(upTo(96), { empty: 1 });
+    expect(await keptOf(whole, all, all, tilt)).toEqual({ kept: FIRST, readings: 1 });
+    expect(await keptOf(half, all, all, tilt)).toEqual({ kept: BLOCK, readings: 3 });
   });
 
   it('ends without another call to a worker stopped during the second reading', async () => {
-    const { worker, calls, modes } = fakeWorker(reading(upTo(48)), reading(upTo(96)));
-    const first = calls.getMockImplementation();
-    calls.mockImplementationOnce(first as never).mockImplementationOnce(async () => {
+    const { worker, calls, parameters } = fakeWorker(half, all, all);
+    const read = calls.getMockImplementation();
+    calls.mockImplementationOnce(read as never).mockImplementationOnce(async () => {
       void stopWorker(worker);
       throw new Error('terminated');
     });
     await expect(recognize(worker, pageOf(96), DPI)).rejects.toThrow('terminated');
-    expect(modes()).toEqual(['6']);
+    expect(calls).toHaveBeenCalledTimes(2);
+    expect(parameters.thresholding_method).toBe('0'); // not set back: that would be a call
   });
 
-  it('keeps the first reading, and automatic layout, when the second one fails', async () => {
-    const { worker, calls, modes } = fakeWorker(reading(upTo(48)), reading(upTo(96)));
-    const first = calls.getMockImplementation();
-    calls.mockImplementationOnce(first as never).mockRejectedValueOnce(new Error('out of memory'));
-    expect([...(await recognize(worker, pageOf(96), DPI)).layerPdf]).toEqual([1]);
-    expect(modes()).toEqual(['6', '3']);
-    expect(hasFailed(worker)).toBe(true); // the pipeline replaces it before the next page
+  it('keeps the best reading so far, and the usual settings, when a later one fails', async () => {
+    for (const [good, kept] of [
+      [1, FIRST],
+      [2, GREY],
+    ] as const) {
+      const { worker, calls, parameters } = fakeWorker(half, all, all);
+      const read = calls.getMockImplementation();
+      for (let i = 0; i < good; i++) calls.mockImplementationOnce(read as never);
+      calls.mockRejectedValueOnce(new Error('out of memory'));
+      expect([...(await recognize(worker, pageOf(96), DPI)).layerPdf]).toEqual([kept]);
+      expect(parameters).toMatchObject({ thresholding_method: '2', tessedit_pageseg_mode: '3' });
+      expect(hasFailed(worker)).toBe(true); // the pipeline replaces it before the next page
+    }
   });
 });
 
