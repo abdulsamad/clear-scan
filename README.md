@@ -102,27 +102,34 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full design, invariants
 
 ### Accuracy
 
-Measured on a public benchmark of 501 scanned pages with known correct text: synthetic categories
+Measured on a public benchmark of 549 scanned pages with known correct text: synthetic categories
 (noise, low resolution, skew, small print, columns, rotation, phone-photo lighting, 1-bit black and
-white, French, German, Spanish, Portuguese, Hindi, Urdu, Arabic, Simplified Chinese) plus real scans
+white, faint print, smeared register pages, French, German, Spanish, Portuguese, Hindi, Urdu, Arabic,
+Simplified Chinese) plus real scans
 with human-validated transcriptions: an 1827 book, typewritten reports and typed letters. Character
 error rate, lower is better:
 
 |                                        | ClearScan                     | Native `tesseract` CLI, same images and models |
 | -------------------------------------- | ----------------------------- | ---------------------------------------------- |
-| Typical 200 dpi office scan            | 0.04%                         | 0.53%                                          |
-| Crooked scan (up to 3 degrees)         | 0.03%                         | 11.78% (the CLI doesn't deskew)                |
-| Phone-photo lighting (simulated)       | 0.06%                         | 15.90%                                         |
-| Real 1827 book scan                    | 0.70%                         | 0.79%                                          |
-| Real typewritten reports, 1-bit scans  | 7.93%                         | 17.30%                                         |
-| Real typed letters, greyscale scans    | 6.57%                         | 23.79%                                         |
-| Two-column layout                      | 0.04%                         | 0.56%                                          |
-| French / German / Spanish / Portuguese | 0.07% / 0.02% / 0.04% / 0.05% | 0.36% / 0.46% / 0.35% / 0.47%                  |
-| Hindi / Arabic / Simplified Chinese    | 0.23% / 2.60% / 4.44%         | 1.25% / 7.00% / 4.25%                          |
-| Urdu (Nastaliq script)                 | 21.90%                        | 21.69%                                         |
-| All 501 pages                          | 0.63%                         | 3.18%                                          |
+| Typical 200 dpi office scan            | 0.07%                         | 0.64%                                          |
+| Crooked scan (up to 3 degrees)         | 0.09%                         | 12.73% (the CLI doesn't deskew)                |
+| Phone-photo lighting (simulated)       | 0.09%                         | 18.85%                                         |
+| Real 1827 book scan                    | 0.70%                         | 0.77%                                          |
+| Real typewritten reports, 1-bit scans  | 7.90%                         | 17.62%                                         |
+| Real typed letters, greyscale scans    | 6.54%                         | 24.54%                                         |
+| Two-column layout                      | 0.09%                         | 0.64%                                          |
+| Register in 7 pt, half of it smeared   | 4.15%                         | 6.34%                                          |
+| The same register in two columns       | 11.82%                        | 3.91%                                          |
+| French / German / Spanish / Portuguese | 0.10% / 0.06% / 0.04% / 0.08% | 0.41% / 0.74% / 0.39% / 0.72%                  |
+| Hindi / Arabic / Simplified Chinese    | 0.27% / 2.64% / 4.16%         | 1.53% / 10.94% / 4.58%                         |
+| Urdu (Nastaliq script)                 | 22.09%                        | 28.02%                                         |
+| All 549 pages                          | 1.12%                         | 3.71%                                          |
 
-The text you copy out of the output PDF scores the same as the OCR itself, and pages stay
+From the full run of 2026-12-30. The figure for all pages used to be 0.63%. It went up because 24 hard
+register pages were added: on the 525 others it was 0.65%. Most of the other small rises come from
+measuring on Linux in CI instead of on a Mac, which draws the pages slightly differently.
+
+The text you copy out of the output PDF scores almost the same as the OCR itself, and pages stay
 pixel-identical to the input: specks are cleaned only from the copy the OCR reads. Full results, method
 and how to reproduce: [BENCHMARK.md](BENCHMARK.md). Every pull request that touches OCR is
 checked against a quick set of these pages; the full benchmark runs every week.
