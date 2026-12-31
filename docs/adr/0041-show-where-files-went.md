@@ -18,7 +18,8 @@ away from the files it converts, and itself at the bottom edge.
 
 - **The page scrolls to the first new card**, near the top of the window (24 px below it), unless
   that card already starts in the upper half of the window, where its pages have room to open below
-  it. The scroll glides, or jumps under `prefers-reduced-motion: reduce`. A card that is not a PDF
+  it. The part of the window behind the top bar (ADR 60), and the 24 px under it, do not count as in
+  view. The scroll glides, or jumps under `prefers-reduced-motion: reduce`. A card that is not a PDF
   counts, so a rejected file is seen too.
 - **Once its pages open, the card is scrolled to again** if it now runs past the bottom of the window.
   The first card is usually the last thing on the page, so the page can be too short to bring it near
