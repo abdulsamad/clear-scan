@@ -17,8 +17,9 @@ import type { PageResult } from './pipeline';
 // faint ink, pages of a few words are tried turned too, and pages carry `unreadInk` (ADR 57).
 // 12: pages with missed lines are read again as one block, and "|" is never read (ADR 65).
 // 13: pages carry their `doubtful` words (ADR 68).
+// 14: pages with missed lines are read again with one grey for ink first, pages with many empty lines too (ADR 69).
 /** Bump when a change to the pipeline would make previously saved page results differ. */
-export const PIPELINE_VERSION = 13;
+export const PIPELINE_VERSION = 14;
 /** Saved results nobody came back for are deleted after this long. */
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 /** Brand-neutral database name, so a rename never orphans saved work. */

@@ -1,7 +1,7 @@
 # Accuracy benchmark
 
 ClearScan is measured on a fixed, public corpus of scanned pages with known correct text.
-Lower is better. Numbers below are from the full run on 2026-12-30.
+Lower is better. Numbers below are from the full run on 2026-12-31.
 
 | Category           | What it tests                                                                      | Pages | OCR CER    | OCR WER | Copy-paste CER | Native Tesseract CER |
 | ------------------ | ---------------------------------------------------------------------------------- | ----- | ---------- | ------- | -------------- | -------------------- |
@@ -25,12 +25,12 @@ Lower is better. Numbers below are from the full run on 2026-12-30.
 | `bitonal`          | Black-and-white scan: 8 pt text, 200 dpi, 1 bit                                    | 20    | **0.16%**  | 0.92%   | 0.16%          | 0.83%                |
 | `faint`            | Faint print: light grey ink on white, 200 dpi scan                                 | 12    | **0.09%**  | 0.46%   | 0.09%          | 1.92%                |
 | `turned-short`     | Short pages (12 words) scanned sideways or upside down, no /Rotate                 | 12    | **6.10%**  | 8.33%   | 6.10%          | 57.92%               |
-| `register`         | Register entries (codes, e-mails) in 7 pt, every second page smeared, 220 dpi scan | 12    | **4.15%**  | 18.85%  | 4.16%          | 6.34%                |
-| `register-columns` | The same register entries in two columns                                           | 12    | **11.82%** | 22.54%  | 11.83%         | 3.91%                |
+| `register`         | Register entries (codes, e-mails) in 7 pt, every second page smeared, 220 dpi scan | 12    | **3.57%**  | 16.95%  | 3.58%          | 6.34%                |
+| `register-columns` | The same register entries in two columns                                           | 12    | **3.65%**  | 12.30%  | 3.65%          | 3.91%                |
 | `historical-1827`  | Real 1827 book scan (Wikisource-validated transcription)                           | 15    | **0.70%**  | 3.28%   | 0.70%          | 0.77%                |
-| `typescripts`      | Real typewritten reports, 200 dpi black-and-white scans (Wikisource-validated)     | 21    | **7.90%**  | 27.26%  | 7.90%          | 17.62%               |
-| `letters`          | Real typed letters, 300 dpi greyscale archive scans (Wikisource-validated)         | 9     | **6.54%**  | 19.09%  | 6.54%          | 24.54%               |
-| **All**            |                                                                                    | 549   | **1.12%**  | 3.10%   | 1.13%          | 3.71%                |
+| `typescripts`      | Real typewritten reports, 200 dpi black-and-white scans (Wikisource-validated)     | 21    | **7.95%**  | 27.18%  | 7.94%          | 17.62%               |
+| `letters`          | Real typed letters, 300 dpi greyscale archive scans (Wikisource-validated)         | 9     | **6.52%**  | 18.82%  | 6.52%          | 24.54%               |
+| **All**            |                                                                                    | 549   | **0.82%**  | 2.83%   | 0.82%          | 3.71%                |
 
 - **OCR CER / WER** - character / word error rate of the text ClearScan recognised. Chinese has no
   WER ("-"): it isn't written with spaces between words. The **All** row's WER leaves it out.

@@ -182,9 +182,10 @@ Key details:
   fewer than 20 words only if Tesseract trusts that reading outright, at 50 or more (ADR 57). The layer
   of a page read turned `rotation` degrees clockwise is placed as if the page had that much more `/Rotate`.
   Last, if a line came out empty, the marks of writing outside every word read are counted: with 25 or more,
-  and 5% of the page's, layout analysis has dropped lines (smeared print does that), and the page is read
-  once more as one block of text. That reading is kept only if it has at least half of them and the first
-  reading's words in their order, which columns read as one block don't (ADR 65).
+  and 5% of the page's, layout analysis has dropped lines, as small or smeared print makes it do (ADR 65).
+  Such a page, or any with 10 empty lines, is read again with one grey for ink (Otsu). If that has at most
+  half the empty lines, and neither loses many words nor is trusted clearly less, it is read once more as one
+  block of text, which is kept if the words are in the same order: in columns they aren't (ADR 69).
   Tesseract writes right-to-left words mirrored, which viewers copy backwards; `engine/layer.ts` writes
   them in visual order over the same boxes, as other PDFs do (ADR 30).
 - **Stripping** (`strip/tokenizer.ts`) is a small PDF content-stream tokenizer: it drops `Tj`, `TJ`, `'`
@@ -388,73 +389,74 @@ that touch OCR, not again after a merge; e2e in all three browsers when started 
 
 ## 9. Decision index
 
-| ADR                                         | Decision                                                                         |
-| ------------------------------------------- | -------------------------------------------------------------------------------- |
-| [1](adr/0001-recognition-assembly-split.md) | Recognition and assembly are separate phases; no engine interface yet            |
-| [2](adr/0002-ocr-model.md)                  | tessdata_fast models, pinned by commit and hash                                  |
-| [3](adr/0003-rendering-determinism.md)      | OCR output depends on the browser rasteriser; pin it for benchmarks              |
-| [4](adr/0004-resume-storage.md)             | IndexedDB for resume                                                             |
-| [5](adr/0005-cdn-models-csp.md)             | Path-scoped CSP for CDN models                                                   |
-| [6](adr/0006-skew-correction.md)            | Deskew: read a straightened copy, turn the text layer back                       |
-| [7](adr/0007-orientation-retry.md)          | Sideways pages: low-confidence retry                                             |
-| [8](adr/0008-large-file-memory.md)          | Memory on very large PDFs; incremental save planned                              |
-| [9](adr/0009-background-throttling.md)      | Hidden-tab throttling: warn the user                                             |
-| [10](adr/0010-page-segmentation-mode.md)    | Tesseract page segmentation mode 3                                               |
-| [11](adr/0011-language-models.md)           | Language models: hosted + pinned CDN, hash-checked; Tesseract.js patch           |
-| [12](adr/0012-output-quality.md)            | Smaller output, digital pages kept as is, confidence surfaced                    |
-| [13](adr/0013-anonymous-usage-counter.md)   | Anonymous usage counter: one coarse event per job, with rough quality            |
-| [14](adr/0014-review-before-converting.md)  | Review before converting: try a few pages first; summary after                   |
-| [15](adr/0015-strip-visible.md)             | Stripping old text never changes what the page looks like                        |
-| [16](adr/0016-steep-tilt.md)                | Steep tilts: measure from the pixels when Tesseract reads nothing                |
-| [17](adr/0017-kept-form.md)                 | Clean shared objects copy-on-write; kept pages draw the originals                |
-| [18](adr/0018-hidden-text-in-forms.md)      | Hidden text in nested forms and inherited render modes                           |
-| [19](adr/0019-dup-objects.md)               | Objects defined twice: pdf-lib uses the copy the xref points at                  |
-| [20](adr/0020-one-page-list.md)             | One page list: pdf.js's pages, matched to pdf-lib's copy by object               |
-| [21](adr/0021-page-boxes.md)                | Text layer covers the area pdf.js renders, by pdf.js's box rules                 |
-| [24](adr/0024-object-streams.md)            | Save the output with object streams                                              |
-| [25](adr/0025-error-messages.md)            | Error messages: only core's `OcrError`s are shown, the rest is logged            |
-| [26](adr/0026-form-fields-not-read.md)      | Form fields are not read: OCR and classification skip their values               |
-| [27](adr/0027-parent-loops.md)              | `/Parent` loops: pages get pdf.js's inherited values, the loop is cut            |
-| [28](adr/0028-page-failures.md)             | A page that fails is kept as it was; the rest of the file is delivered           |
-| [29](adr/0029-repeated-visible-text.md)     | A page whose OCR only repeats its visible text is kept as is                     |
-| [30](adr/0030-right-to-left-layer.md)       | Right-to-left words written in visual order, as other PDFs write them            |
-| [31](adr/0031-vertical-models.md)           | Japanese and Traditional Chinese load their vertical models too                  |
-| [32](adr/0032-annotation-hidden-text.md)    | Old hidden text is removed from annotation appearances too                       |
-| [33](adr/0033-text-under-images.md)         | Text under an opaque full-page image is old hidden text too                      |
-| [34](adr/0034-clip-only-text.md)            | Clip-only text (mode 7) goes where its clip changes nothing                      |
-| [35](adr/0035-owner-password-files.md)      | Owner-password PDFs convert, and stay protected the same way                     |
-| [36](adr/0036-page-ranges-and-compare.md)   | Pages to try typed as ranges; results compared side by side                      |
-| [37](adr/0037-exact-quarter-turns.md)       | Text layers drawn with exact quarter turns; pdf.js keeps lines whole             |
-| [38](adr/0038-scan-resolution.md)           | Scans read at their own resolution, not always 300 dpi                           |
-| [39](adr/0039-motion-rules.md)              | Motion rules: purposeful, fast, transform and opacity, reduced = fades           |
-| [40](adr/0040-noise-rows-kept.md)           | Rows of small specks kept, not dropped as noise: Arabic lines stay               |
-| [41](adr/0041-show-where-files-went.md)     | Added files scrolled into view and glow once; Convert all beside them            |
-| [42](adr/0042-original-text-selectable.md)  | The original in the comparison is as selectable as the file itself               |
-| [43](adr/0043-page-menu-for-text-only.md)   | A right-click on a compared page opens a menu only for selected text             |
-| [44](adr/0044-compare-after-converting.md)  | Compare pages after converting: same dialog, opened on demand                    |
-| [45](adr/0045-download-all.md)              | Download all as a ZIP (fflate, streamed), save all to a folder                   |
-| [46](adr/0046-offline-and-open-with.md)     | Offline after a first visit (service worker); installed app opens PDFs           |
-| [47](adr/0047-unfinished-work.md)           | Unfinished files listed; tab progress, language hint, Cancel all                 |
-| [48](adr/0048-seo.md)                       | Sitemap, structured data, a real 404 page and a Questions section                |
-| [49](adr/0049-find-in-the-comparison.md)    | One find box for both sides of the comparison, across every page                 |
-| [50](adr/0050-image-input.md)               | JPEG, PNG and WebP images in: one PDF of their own pixels, upright               |
-| [51](adr/0051-non-latin-benchmark.md)       | Hindi, Urdu, Arabic and Chinese in the benchmark; no system fonts                |
-| [52](adr/0052-noisy-scans.md)               | Specks cleaned from Tesseract's copy; ink told from paper locally                |
-| [53](adr/0053-password-files.md)            | PDFs that need a password ask for it in their card; output keeps it              |
-| [54](adr/0054-guides.md)                    | Guides for searches people make, linked from every page; no script               |
-| [55](adr/0055-faq-answers-grow.md)          | Questions' answers grow and shrink: the one size that animates                   |
-| [56](adr/0056-theme-toggle.md)              | A theme picker (Auto, Light, Dark), kept per browser                             |
-| [57](adr/0057-faint-ink-short-turns.md)     | Faint ink read again; short pages tried turned; unread pages flagged             |
-| [58](adr/0058-theme-button.md)              | A sun and moon button instead of the picker; the page crossfades                 |
-| [59](adr/0059-result-card.md)               | A finished card: files first, chart with the chosen page, Copy text              |
-| [60](adr/0060-calmer-page.md)               | A still backdrop, a top bar that stays, facts as one quiet row                   |
-| [61](adr/0061-first-screen.md)              | The tool fills the first screen; the questions start below it                    |
-| [62](adr/0062-guides-layout.md)             | The guides look like the tool's page: intro, example, facts, two columns         |
-| [63](adr/0063-sample.md)                    | "Try a sample": six real scanned pages, never counted or saved                   |
-| [64](adr/0064-try-longer-files.md)          | Trying pages first is offered from six pages; shorter files just convert         |
-| [65](adr/0065-missed-lines.md)              | A page with missed lines is read again as one block; no 1 read as a pipe         |
-| [66](adr/0066-compare-on-a-phone.md)        | On a phone the comparison shows one side at a time, the result first             |
-| [67](adr/0067-zoom-in-the-comparison.md)    | The comparison zooms, both sides as one, drawn again to stay sharp               |
-| [68](adr/0068-doubtful-words.md)            | The comparison marks words the OCR doubted, and steps through them               |
-| [70](adr/0070-zoom-glides.md)               | A zoom step in the comparison glides; a pinch follows the fingers                |
-| [71](adr/0071-zoom-around-the-word.md)      | Zooming keeps the word being checked in view; the arrows move over a zoomed page |
+| ADR                                         | Decision                                                                 |
+| ------------------------------------------- | ------------------------------------------------------------------------ |
+| [1](adr/0001-recognition-assembly-split.md) | Recognition and assembly are separate phases; no engine interface yet    |
+| [2](adr/0002-ocr-model.md)                  | tessdata_fast models, pinned by commit and hash                          |
+| [3](adr/0003-rendering-determinism.md)      | OCR output depends on the browser rasteriser; pin it for benchmarks      |
+| [4](adr/0004-resume-storage.md)             | IndexedDB for resume                                                     |
+| [5](adr/0005-cdn-models-csp.md)             | Path-scoped CSP for CDN models                                           |
+| [6](adr/0006-skew-correction.md)            | Deskew: read a straightened copy, turn the text layer back               |
+| [7](adr/0007-orientation-retry.md)          | Sideways pages: low-confidence retry                                     |
+| [8](adr/0008-large-file-memory.md)          | Memory on very large PDFs; incremental save planned                      |
+| [9](adr/0009-background-throttling.md)      | Hidden-tab throttling: warn the user                                     |
+| [10](adr/0010-page-segmentation-mode.md)    | Tesseract page segmentation mode 3                                       |
+| [11](adr/0011-language-models.md)           | Language models: hosted + pinned CDN, hash-checked; Tesseract.js patch   |
+| [12](adr/0012-output-quality.md)            | Smaller output, digital pages kept as is, confidence surfaced            |
+| [13](adr/0013-anonymous-usage-counter.md)   | Anonymous usage counter: one coarse event per job, with rough quality    |
+| [14](adr/0014-review-before-converting.md)  | Review before converting: try a few pages first; summary after           |
+| [15](adr/0015-strip-visible.md)             | Stripping old text never changes what the page looks like                |
+| [16](adr/0016-steep-tilt.md)                | Steep tilts: measure from the pixels when Tesseract reads nothing        |
+| [17](adr/0017-kept-form.md)                 | Clean shared objects copy-on-write; kept pages draw the originals        |
+| [18](adr/0018-hidden-text-in-forms.md)      | Hidden text in nested forms and inherited render modes                   |
+| [19](adr/0019-dup-objects.md)               | Objects defined twice: pdf-lib uses the copy the xref points at          |
+| [20](adr/0020-one-page-list.md)             | One page list: pdf.js's pages, matched to pdf-lib's copy by object       |
+| [21](adr/0021-page-boxes.md)                | Text layer covers the area pdf.js renders, by pdf.js's box rules         |
+| [24](adr/0024-object-streams.md)            | Save the output with object streams                                      |
+| [25](adr/0025-error-messages.md)            | Error messages: only core's `OcrError`s are shown, the rest is logged    |
+| [26](adr/0026-form-fields-not-read.md)      | Form fields are not read: OCR and classification skip their values       |
+| [27](adr/0027-parent-loops.md)              | `/Parent` loops: pages get pdf.js's inherited values, the loop is cut    |
+| [28](adr/0028-page-failures.md)             | A page that fails is kept as it was; the rest of the file is delivered   |
+| [29](adr/0029-repeated-visible-text.md)     | A page whose OCR only repeats its visible text is kept as is             |
+| [30](adr/0030-right-to-left-layer.md)       | Right-to-left words written in visual order, as other PDFs write them    |
+| [31](adr/0031-vertical-models.md)           | Japanese and Traditional Chinese load their vertical models too          |
+| [32](adr/0032-annotation-hidden-text.md)    | Old hidden text is removed from annotation appearances too               |
+| [33](adr/0033-text-under-images.md)         | Text under an opaque full-page image is old hidden text too              |
+| [34](adr/0034-clip-only-text.md)            | Clip-only text (mode 7) goes where its clip changes nothing              |
+| [35](adr/0035-owner-password-files.md)      | Owner-password PDFs convert, and stay protected the same way             |
+| [36](adr/0036-page-ranges-and-compare.md)   | Pages to try typed as ranges; results compared side by side              |
+| [37](adr/0037-exact-quarter-turns.md)       | Text layers drawn with exact quarter turns; pdf.js keeps lines whole     |
+| [38](adr/0038-scan-resolution.md)           | Scans read at their own resolution, not always 300 dpi                   |
+| [39](adr/0039-motion-rules.md)              | Motion rules: purposeful, fast, transform and opacity, reduced = fades   |
+| [40](adr/0040-noise-rows-kept.md)           | Rows of small specks kept, not dropped as noise: Arabic lines stay       |
+| [41](adr/0041-show-where-files-went.md)     | Added files scrolled into view and glow once; Convert all beside them    |
+| [42](adr/0042-original-text-selectable.md)  | The original in the comparison is as selectable as the file itself       |
+| [43](adr/0043-page-menu-for-text-only.md)   | A right-click on a compared page opens a menu only for selected text     |
+| [44](adr/0044-compare-after-converting.md)  | Compare pages after converting: same dialog, opened on demand            |
+| [45](adr/0045-download-all.md)              | Download all as a ZIP (fflate, streamed), save all to a folder           |
+| [46](adr/0046-offline-and-open-with.md)     | Offline after a first visit (service worker); installed app opens PDFs   |
+| [47](adr/0047-unfinished-work.md)           | Unfinished files listed; tab progress, language hint, Cancel all         |
+| [48](adr/0048-seo.md)                       | Sitemap, structured data, a real 404 page and a Questions section        |
+| [49](adr/0049-find-in-the-comparison.md)    | One find box for both sides of the comparison, across every page         |
+| [50](adr/0050-image-input.md)               | JPEG, PNG and WebP images in: one PDF of their own pixels, upright       |
+| [51](adr/0051-non-latin-benchmark.md)       | Hindi, Urdu, Arabic and Chinese in the benchmark; no system fonts        |
+| [52](adr/0052-noisy-scans.md)               | Specks cleaned from Tesseract's copy; ink told from paper locally        |
+| [53](adr/0053-password-files.md)            | PDFs that need a password ask for it in their card; output keeps it      |
+| [54](adr/0054-guides.md)                    | Guides for searches people make, linked from every page; no script       |
+| [55](adr/0055-faq-answers-grow.md)          | Questions' answers grow and shrink: the one size that animates           |
+| [56](adr/0056-theme-toggle.md)              | A theme picker (Auto, Light, Dark), kept per browser                     |
+| [57](adr/0057-faint-ink-short-turns.md)     | Faint ink read again; short pages tried turned; unread pages flagged     |
+| [58](adr/0058-theme-button.md)              | A sun and moon button instead of the picker; the page crossfades         |
+| [59](adr/0059-result-card.md)               | A finished card: files first, chart with the chosen page, Copy text      |
+| [60](adr/0060-calmer-page.md)               | A still backdrop, a top bar that stays, facts as one quiet row           |
+| [61](adr/0061-first-screen.md)              | The tool fills the first screen; the questions start below it            |
+| [62](adr/0062-guides-layout.md)             | The guides look like the tool's page: intro, example, facts, two columns |
+| [63](adr/0063-sample.md)                    | "Try a sample": six real scanned pages, never counted or saved           |
+| [64](adr/0064-try-longer-files.md)          | Trying pages first is offered from six pages; shorter files just convert |
+| [65](adr/0065-missed-lines.md)              | A page with missed lines is read again as one block; no 1 read as a pipe |
+| [66](adr/0066-compare-on-a-phone.md)        | On a phone the comparison shows one side at a time, the result first     |
+| [67](adr/0067-zoom-in-the-comparison.md)    | The comparison zooms, both sides as one, drawn again to stay sharp       |
+| [68](adr/0068-doubtful-words.md)            | The comparison marks words the OCR doubted, and steps through them       |
+| [69](adr/0069-one-grey-second-reading.md)   | A page whose layout broke up is read again with one grey for ink         |
+| [70](adr/0070-zoom-glides.md)               | A zoom step in the comparison glides; a pinch follows the fingers        |
+| [71](adr/0071-zoom-around-the-word.md)      | Zooming keeps the word being checked; arrows move over a zoomed page     |

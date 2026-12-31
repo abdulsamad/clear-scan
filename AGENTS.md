@@ -102,28 +102,28 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 
 ### Core modules (`packages/core/src`)
 
-| Module                       | Responsibility                                                                                                                |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `pipeline.ts`                | `ocrPdf()`: orchestration, progress, cancellation, the `PageResult` contract                                                  |
-| `open.ts`                    | Opening a PDF: pdf-lib (editable copy, `OcrError`s) and pdf.js (render copy). Pipeline and preview share it                   |
-| `images.ts`                  | `imagesToPdf()`: JPEG, PNG and WebP images as one PDF, their own pixels drawn upright, sized from their dpi (ADR 50)          |
-| `xref.ts`                    | `loadEditable()`: pdf-lib load where objects defined twice resolve through the xref, as in pdf.js (ADR 19)                    |
-| `encryption.ts`, `crypto.ts` | Protected PDFs: decrypted on opening, with a typed password if needed; encrypted again on saving (ADR 35, 53)                 |
-| `pages.ts`                   | The one page list: pdf.js's pages matched to pdf-lib's copy by object, never by number (ADR 20)                               |
-| `preview.ts`, `sample.ts`    | `openPreview()`: page count, chosen pages cut into a small PDF to try, both sides' pages and text (ADR 14, 36, 42, 49)        |
-| `prepare.ts`, `download.ts`  | Engine scripts and models with byte progress; one shared transfer per URL (preload and job can share)                         |
-| `engine/tesseract.ts`        | Everything Tesseract-specific: core build, workers, PSM 3, Sauvola, deskew, faint ink, turned pages (ADR 1, 7, 40, 52, 57)    |
-| `engine/layer.ts`            | Tesseract's layer with right-to-left words in visual order, as other PDFs write them (ADR 30)                                 |
-| `skew.ts`                    | A page's tilt measured from its pixels (Leptonica's method), for tilts Tesseract misses (ADR 16)                              |
-| `clean.ts`                   | Tesseract's copy cleaned before reading: specks, gaps in 1-bit strokes (ADR 52); counts marks of writing (ADR 57, 65)         |
-| `doubtful.ts`                | The words Tesseract trusts too little, placed on the page as shown, for the comparison to mark (ADR 68)                       |
-| `render.ts`                  | pdf.js page -> RGB image at the scan's resolution or 300 dpi (ADR 38, form fields left out); turning, halving; yields ~15 ms  |
-| `classify.ts`                | Does the page already have real text? (>= 50 visible glyphs, < 50% images; or OCR repeats it, ADR 12, 29)                     |
-| `strip/`                     | Content-stream tokenizer that removes old hidden text (mode 3, mode 7, under a full-page image), in forms and annotations too |
-| `graft.ts`                   | Places a text layer on a page: crop boxes, `/Rotate` 0/90/180/270 as exact turns, deskewed layers (ADR 6, 37)                 |
-| `compact.ts`                 | One shared glyph-less font for all layers; removes unreachable objects before saving                                          |
-| `store.ts`, `resume.ts`      | IndexedDB page results for resume (ADR 4), kept with the file's name; `unfinishedJobs()`; `PIPELINE_VERSION` (ADR 47)         |
-| `langs/`                     | `catalog.ts` (`LANGUAGES`, `BUNDLED_LANGUAGES`, `VERTICAL_MODELS`), `manifest.json` (commit + SHA-256s), verified loader      |
+| Module                       | Responsibility                                                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `pipeline.ts`                | `ocrPdf()`: orchestration, progress, cancellation, the `PageResult` contract                                                   |
+| `open.ts`                    | Opening a PDF: pdf-lib (editable copy, `OcrError`s) and pdf.js (render copy). Pipeline and preview share it                    |
+| `images.ts`                  | `imagesToPdf()`: JPEG, PNG and WebP images as one PDF, their own pixels drawn upright, sized from their dpi (ADR 50)           |
+| `xref.ts`                    | `loadEditable()`: pdf-lib load where objects defined twice resolve through the xref, as in pdf.js (ADR 19)                     |
+| `encryption.ts`, `crypto.ts` | Protected PDFs: decrypted on opening, with a typed password if needed; encrypted again on saving (ADR 35, 53)                  |
+| `pages.ts`                   | The one page list: pdf.js's pages matched to pdf-lib's copy by object, never by number (ADR 20)                                |
+| `preview.ts`, `sample.ts`    | `openPreview()`: page count, chosen pages cut into a small PDF to try, both sides' pages and text (ADR 14, 36, 42, 49)         |
+| `prepare.ts`, `download.ts`  | Engine scripts and models with byte progress; one shared transfer per URL (preload and job can share)                          |
+| `engine/tesseract.ts`        | Everything Tesseract-specific: core build, workers, PSM 3, Sauvola, deskew, faint ink, turned pages (ADR 1, 7, 40, 52, 57, 69) |
+| `engine/layer.ts`            | Tesseract's layer with right-to-left words in visual order, as other PDFs write them (ADR 30)                                  |
+| `skew.ts`                    | A page's tilt measured from its pixels (Leptonica's method), for tilts Tesseract misses (ADR 16)                               |
+| `clean.ts`                   | Tesseract's copy cleaned before reading: specks, gaps in 1-bit strokes (ADR 52); counts marks of writing (ADR 57, 65)          |
+| `doubtful.ts`                | The words Tesseract trusts too little, placed on the page as shown, for the comparison to mark (ADR 68)                        |
+| `render.ts`                  | pdf.js page -> RGB image at the scan's resolution or 300 dpi (ADR 38, form fields left out); turning, halving; yields ~15 ms   |
+| `classify.ts`                | Does the page already have real text? (>= 50 visible glyphs, < 50% images; or OCR repeats it, ADR 12, 29)                      |
+| `strip/`                     | Content-stream tokenizer that removes old hidden text (mode 3, mode 7, under a full-page image), in forms and annotations too  |
+| `graft.ts`                   | Places a text layer on a page: crop boxes, `/Rotate` 0/90/180/270 as exact turns, deskewed layers (ADR 6, 37)                  |
+| `compact.ts`                 | One shared glyph-less font for all layers; removes unreachable objects before saving                                           |
+| `store.ts`, `resume.ts`      | IndexedDB page results for resume (ADR 4), kept with the file's name; `unfinishedJobs()`; `PIPELINE_VERSION` (ADR 47)          |
+| `langs/`                     | `catalog.ts` (`LANGUAGES`, `BUNDLED_LANGUAGES`, `VERTICAL_MODELS`), `manifest.json` (commit + SHA-256s), verified loader       |
 
 ### Dependency rules (the main thing to protect)
 
