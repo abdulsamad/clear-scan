@@ -33,8 +33,11 @@ export function rememberAsked(): void {
   }
 }
 
-/** Whether a file came out well enough to ask after it: its card sends nobody to check a page. */
-export function readWell(summary: Pick<Summary, 'lowPages' | 'failedPages' | 'unreadPages'>): boolean {
+/** Whether a file came out well enough to ask after it: it has text, and its card sends nobody to check a page. */
+export function readWell(
+  summary: Pick<Summary, 'read' | 'kept' | 'lowPages' | 'failedPages' | 'unreadPages'>,
+): boolean {
+  if (!summary.read && !summary.kept) return false; // nothing but blank pages
   return !summary.lowPages.length && !summary.failedPages.length && !summary.unreadPages.length;
 }
 

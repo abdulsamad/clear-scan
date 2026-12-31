@@ -329,18 +329,9 @@ function absorb(): void {
 let arrivals: IntersectionObserver | null = null;
 /** The first card of the latest drop, and what the page scrolled to show it, until its pages open. */
 let arrival: { card: HTMLElement; target: HTMLElement } | null = null;
-/** Whether the visitor has done anything since the ZIP or folder save under way was asked for. */
-let movedOn = false;
 // Once the visitor scrolls, clicks or types, the page no longer scrolls on its own (settleArrival).
 for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const) {
-  addEventListener(
-    type,
-    () => {
-      arrival = null;
-      movedOn = true;
-    },
-    { capture: true, passive: true },
-  );
+  addEventListener(type, () => (arrival = null), { capture: true, passive: true });
 }
 
 /**
@@ -1552,11 +1543,16 @@ const finished = new Set<Job>();
 const untaken = new Set<Job>();
 const taken = (jobs: readonly Job[]) => {
   for (const job of jobs) untaken.delete(job);
-  // Then one card may offer the app (ADR 75), never the sample's. A ZIP can end long after its tap: not
-  // if the visitor has moved on, as the card's parts below would move under their thumb.
+  // Then one card may offer the app (ADR 75), never the sample's. Not after a ZIP or folder
+  // save that took a while: the card's parts below would move just as a thumb reaches for them.
   const own = jobs.filter(({ added }) => !added.sample);
   const [job] = own;
-  if (!job || !own.every(({ readWell }) => readWell) || (saving && movedOn)) return;
+  if (
+    !job ||
+    !own.every(({ readWell }) => readWell) ||
+    (saving && performance.now() - savingSince > TAP_LASTS)
+  )
+    return;
   offerInstall(job.actions, (update) => {
     // The comparison is part of the card: with it open there is nothing to see glide.
     if (job.el.querySelector('dialog[open]')) update();
@@ -1565,6 +1561,9 @@ const taken = (jobs: readonly Job[]) => {
 };
 /** A ZIP or a folder save is under way: further clicks are ignored (focus stays where it is). */
 let saving = false;
+let savingSince = 0;
+/** Up to this long after a tap, what moves is still its answer (as browsers count layout shifts). */
+const TAP_LASTS = 500;
 const ZIP_NAME = 'searchable-pdfs.zip';
 const canPickFolder = 'showDirectoryPicker' in window;
 
@@ -1635,7 +1634,7 @@ async function saveAll(
 ): Promise<void> {
   if (saving) return;
   saving = true;
-  movedOn = false;
+  savingSince = performance.now();
   for (const each of [zipButton, saveButton]) each.setAttribute('aria-disabled', 'true');
   sayResult('');
   try {

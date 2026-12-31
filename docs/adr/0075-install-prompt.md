@@ -15,11 +15,12 @@ Asking is easy to overdo. A question on arrival, a popup or a reminder would cos
 - **One line on the finished card, under its buttons**, on phones and tablets (`pointer: coarse`): "Scan often? Keep
   ClearScan on your home screen." with "Add" and "Not now". Not a popup.
 - **After the first download of the visitor's own file that read well.** Never the sample, never without the browser's
-  offer (`beforeinstallprompt`), never in the installed app, and not on a card with a page worth checking: low on
+  offer (`beforeinstallprompt`), never in the installed app, not for a file with no text, and not on a card with a page worth checking: low on
   confidence, not read, or without text though not blank. A ZIP or a folder save counts, if every file in it read well;
   the line is on the first of their cards.
 - **Nothing moves when it shows.** Its room opens with the tap on the download, which is above it, and the line fades in
-  there 1.5 seconds later. A ZIP can end long after its tap: if the visitor has touched the page since, it isn't asked.
+  there 1.5 seconds later. A ZIP or folder save that ends over half a second after its tap offers nothing, as opening the
+  room then would move the cards below.
 - **Asked once.** That it was asked is kept on the device (`install-asked`) from when the line shows, so ignoring it is
   an answer too. Cancelling the browser's dialog is a no. Without storage it is asked once a visit.
 - **"Install app" in the footer** while the browser can install, on any device, so a no can be taken back.

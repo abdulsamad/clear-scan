@@ -4,9 +4,13 @@ import { ASKED_KEY, readWell, rememberAsked, wasAsked } from '../src/install';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('readWell', () => {
-  const well = { lowPages: [], failedPages: [], unreadPages: [] };
+  const well = { read: 3, kept: 0, lowPages: [], failedPages: [], unreadPages: [] };
   it('is a file with no page worth checking', () => {
     expect(readWell(well)).toBe(true);
+  });
+  it('is not one with no text at all, but one that had its text already is', () => {
+    expect(readWell({ ...well, read: 0 })).toBe(false);
+    expect(readWell({ ...well, read: 0, kept: 2 })).toBe(true);
   });
   it('is not one with a page low on confidence, not read, or without text though not blank', () => {
     expect(readWell({ ...well, lowPages: [2] })).toBe(false);

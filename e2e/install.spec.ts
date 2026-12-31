@@ -163,11 +163,22 @@ test.describe('on a phone', () => {
     await expect(line(page)).toHaveCount(0);
   });
 
-  test('after a ZIP, on the first of its cards', async ({ page }) => {
+  test('after a ZIP, on the first of its cards, but not after one that took a while', async ({ page }) => {
     await page.goto('/');
     await offer(page);
     await finish(page, 'one.pdf');
     await finish(page, 'two.pdf');
+    // Each look at the clock is a second later, then none is, however busy the machine.
+    await page.evaluate(() => {
+      let now = performance.now();
+      performance.now = () => (now += 1000);
+    });
+    await page.locator('#zip-all').tap();
+    await expect(page.locator('#results-note')).toContainText('Downloaded');
+    await settled(page);
+    await expect(line(page)).toHaveCount(0);
+
+    await page.evaluate(() => (performance.now = () => 0));
     await page.locator('#zip-all').tap();
     await expect(line(page)).toBeVisible();
     await expect(line(page)).toHaveCount(1);
