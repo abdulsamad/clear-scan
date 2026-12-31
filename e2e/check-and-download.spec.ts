@@ -340,19 +340,27 @@ test('doubtful words are marked, and stepped through over the pages (ADR 68)', a
     // Marked on the searchable side only; ringed at the same spot on both.
     await expect(result.locator('.doubt-mark').first()).toBeVisible();
     await expect(original.locator('.doubt-mark')).toHaveCount(0);
-    const place = async (pane: Locator) => {
-      const [ring, box] = [
-        (await pane.locator('.doubt-ring').boundingBox())!,
-        (await pane.locator('.compare-page').boundingBox())!,
-      ];
-      return { x: ring.x - box.x + ring.width / 2, y: ring.y - box.y + ring.height / 2 };
-    };
+    // Measured at one moment: the word is scrolled to again once its page is laid out.
+    const place = (pane: Locator) =>
+      pane.locator('.compare-page').evaluate((page) => {
+        const [ring, box] = [
+          page.querySelector('.doubt-ring')!.getBoundingClientRect(),
+          page.getBoundingClientRect(),
+        ];
+        return { x: ring.x - box.x + ring.width / 2, y: ring.y - box.y + ring.height / 2 };
+      });
     const [there, here] = [await place(original), await place(result)];
     expect(here.x).toBeCloseTo(there.x, 0);
     expect(here.y).toBeCloseTo(there.y, 0);
     // And that spot is where its text lies: the run in the text layer that holds what was read.
     const run = result.locator('.textLayer span', { hasText: read }).first();
-    const [text, ring] = [(await run.boundingBox())!, (await result.locator('.doubt-ring').boundingBox())!];
+    const [text, ring] = await run.evaluate((span) => {
+      const ring = span.closest('.compare-page')!.querySelector('.doubt-ring')!;
+      return [
+        span.getBoundingClientRect().toJSON() as DOMRect,
+        ring.getBoundingClientRect().toJSON() as DOMRect,
+      ];
+    });
     expect(ring.x + ring.width / 2).toBeGreaterThan(text.x - 4);
     expect(ring.x + ring.width / 2).toBeLessThan(text.x + text.width + 4);
     expect(Math.abs(ring.y + ring.height / 2 - (text.y + text.height / 2))).toBeLessThan(8);
