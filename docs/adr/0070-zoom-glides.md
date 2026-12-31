@@ -1,4 +1,4 @@
-# 69. A zoom step in the comparison glides
+# 70. A zoom step in the comparison glides
 
 Date: 2026-12-31 - Status: accepted - Changes one point of ADR 67, by the rules of ADR 39
 

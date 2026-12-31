@@ -1612,7 +1612,7 @@ footer {
   --zoom: 1;
   --fit: calc((100cqi - 56px) / 2); /* a page's width at zoom 1: the padding and the gap taken off */
   width: calc(100cqi + var(--fit) * (var(--zoom) - 1));
-  /* A page gliding to a smaller size (ADR 69) starts out larger than this: cut off here, out of view, it can't
+  /* A page gliding to a smaller size (ADR 70) starts out larger than this: cut off here, out of view, it can't
      bring back a scrollbar, which would resize the pages. */
   min-height: 100%;
   overflow: clip;
@@ -1634,7 +1634,7 @@ footer {
   margin: 0;
 }
 /* Clipped, not hidden: a hidden overflow could still be scrolled, by a selection dragged past its edge.
-   Sideways only: a page gliding to a smaller size starts out taller than its window (ADR 69). */
+   Sideways only: a page gliding to a smaller size starts out taller than its window (ADR 70). */
 .compare-window {
   overflow: clip visible;
 }
@@ -1689,7 +1689,7 @@ footer {
   width: calc(var(--fit) * var(--zoom));
   aspect-ratio: 612 / 792; /* until the page's own size is known */
   overflow: hidden;
-  transform-origin: 0 0; /* for the glide between two zooms (compare.ts, ADR 69) */
+  transform-origin: 0 0; /* for the glide between two zooms (compare.ts, ADR 70) */
   border-radius: 6px;
   border: 1px solid var(--hairline);
   background: color-mix(in srgb, var(--ink) 6%, transparent);
