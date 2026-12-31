@@ -159,17 +159,41 @@ export async function renderPreview(
     task.onContinue = (next: () => void) => void yieldToMain().then(next);
     await task.promise;
     page.cleanup();
-    return await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob(
-        (blob) => (blob ? resolve(blob) : reject(new Error('Could not encode the page image'))),
-        'image/jpeg',
-        0.82,
-      ),
-    );
+    return await toJpeg(canvas);
   } finally {
     canvas.width = 0;
     canvas.height = 0; // release the bitmap now
   }
+}
+
+const JPEG = ['image/jpeg', 0.82] as const;
+/** How long toBlob may take before the image is encoded without it. It mostly takes under 150 ms. */
+const ENCODE_WAIT_MS = 500;
+
+/**
+ * Chromium's toBlob encodes in the main thread's idle time and, when a busy machine leaves none, only
+ * after 1 or 6.7 seconds (measured), with every page waiting its turn behind it. toDataURL doesn't wait,
+ * but holds up the page while it encodes, so it is only for then.
+ */
+function toJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const late = setTimeout(() => {
+      const [head, base64] = canvas.toDataURL(...JPEG).split(',');
+      if (!base64 || !head?.startsWith('data:image/jpeg')) return; // toBlob will say so
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
+      resolve(new Blob([bytes], { type: 'image/jpeg' }));
+    }, ENCODE_WAIT_MS);
+    canvas.toBlob(
+      (blob) => {
+        clearTimeout(late);
+        if (blob) resolve(blob);
+        else reject(new Error('Could not encode the page image'));
+      },
+      ...JPEG,
+    );
+  });
 }
 
 /** Rows read and converted per step; a 300 dpi letter page is about 13 steps of a few ms each. */
