@@ -2,7 +2,7 @@
 // batch of finished files in one go (ADR 45).
 
 import { readFile } from 'node:fs/promises';
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 import { unzipSync } from 'fflate';
 import { type FixturePage, makeScannedPdf, OLD_PAGE_TEXT } from './fixtures';
 
@@ -122,6 +122,8 @@ test('both sides zoom and move as one, and stay sharp and selectable (ADR 67)', 
   const zoomOut = compare.getByRole('button', { name: 'Zoom out' });
   const fit = compare.locator('.compare-zoom-fit');
 
+  // It opens growing from 97% of its size: measured from then on.
+  await compare.evaluate((dialog) => Promise.all(dialog.getAnimations().map((a) => a.finished)));
   const word = compare.locator('.result .textLayer span', { hasText: 'quick' }).first();
   const fittedWord = (await word.boundingBox())!;
   /** Each side: where its page sits in its window, how many times as wide it is, its image's pixels. */
@@ -247,9 +249,9 @@ test('on a phone a zoomed page moves under the fingers, and the other side is at
   const original = compare.locator('.compare-pane.original .compare-page');
   await expect(compare.locator('.compare-image[src]')).toHaveCount(2);
   await compare.evaluate((dialog) => Promise.all(dialog.getAnimations().map((a) => a.finished)));
-  // The footer keeps to one line: every control in it is as high up as the others.
+  // The footer keeps to one line, but for the doubtful words: every other control is as high up as the rest.
   const tops = await compare
-    .locator('.compare-foot .btn')
+    .locator('.compare-foot .btn:not(.compare-doubt .btn)')
     .evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)));
   expect(new Set(tops).size).toBe(1);
 
@@ -281,6 +283,139 @@ test('on a phone a zoomed page moves under the fingers, and the other side is at
   await compare.getByRole('radio', { name: 'Original' }).check();
   await expect(original).toBeVisible();
   expect(await original.boundingBox()).toEqual(after);
+});
+
+/** Letters English doesn't have, one word to a page: read as something else, and with little confidence. */
+const ODD: FixturePage = { lines: [...FOX.lines, 'How \u046a\u0464\u046e quick daft zebras jump.'] };
+/** Tesseract may doubt another word there too, a different one in each browser: go to the odd one. */
+async function goToOddWord(compare: Locator, original: Locator) {
+  const next = compare.getByRole('button', { name: 'Next doubtful word' });
+  for (;;) {
+    await next.click();
+    await expect(original.locator('.doubt-ring')).toHaveCount(1);
+    const read = await compare.locator('.doubt-read bdi').textContent();
+    if (!/^[a-z]+\W?$/i.test(read ?? '')) return read as string;
+  }
+}
+
+test('doubtful words are marked, and stepped through over the pages (ADR 68)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  // Straight, tilted, and upside down: the marks are on the word wherever it lies.
+  const pdf = await makeScannedPdf(page, [FOX, ODD, { ...ODD, skew: 4 }, { ...ODD, turned: 180 }]);
+  await page.setInputFiles('#file', pdfFile('report.pdf', pdf));
+  const card = page.locator('.job').first();
+  await card.getByRole('button', { name: 'Convert all 4 pages' }).click();
+  await expect(card).toHaveClass(/\bdone\b/, { timeout: 120_000 });
+  await card.getByRole('button', { name: 'Compare pages' }).click();
+  const compare = card.getByRole('dialog');
+  const [original, result] = [
+    compare.locator('.compare-pane.original'),
+    compare.locator('.compare-pane.result'),
+  ];
+  const status = compare.locator('.compare-doubt-status');
+  const previous = compare.getByRole('button', { name: 'Previous doubtful word' });
+  // Counted, but marked only when asked for.
+  const show = compare.getByRole('checkbox', { name: 'Doubtful words' });
+  await expect(show).not.toBeChecked();
+  await expect(status).toHaveText(/^\d+$/);
+  await expect(previous).toBeHidden();
+  await compare.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(compare).toHaveAccessibleName('Page 2');
+  await expect(compare.locator('.doubt-mark')).toHaveCount(0);
+  await show.check();
+  await expect(result.locator('.doubt-mark').first()).toBeVisible();
+  await show.uncheck();
+  await compare.getByRole('button', { name: 'Previous', exact: true }).click();
+  await show.check();
+  await expect(previous).toHaveAttribute('aria-disabled', 'true');
+  await expect(compare.locator('.doubt-ring')).toHaveCount(0); // none looked at yet
+
+  for (const n of [2, 3, 4]) {
+    const read = await goToOddWord(compare, original);
+    await expect(compare).toHaveAccessibleName(`Page ${n}`);
+    await expect(compare.getByRole('status')).toHaveText(
+      new RegExp(`^Page ${n}, doubtful word \\d+ of \\d+, read as `),
+    );
+    // Marked on the searchable side only; ringed at the same spot on both.
+    await expect(result.locator('.doubt-mark').first()).toBeVisible();
+    await expect(original.locator('.doubt-mark')).toHaveCount(0);
+    // Measured at one moment: the word is scrolled to again once its page is laid out.
+    const place = (pane: Locator) =>
+      pane.locator('.compare-page').evaluate((page) => {
+        const [ring, box] = [
+          page.querySelector('.doubt-ring')!.getBoundingClientRect(),
+          page.getBoundingClientRect(),
+        ];
+        return { x: ring.x - box.x + ring.width / 2, y: ring.y - box.y + ring.height / 2 };
+      });
+    const [there, here] = [await place(original), await place(result)];
+    expect(here.x).toBeCloseTo(there.x, 0);
+    expect(here.y).toBeCloseTo(there.y, 0);
+    // And that spot is where its text lies: the run in the text layer that holds what was read.
+    const run = result.locator('.textLayer span', { hasText: read }).first();
+    const [text, ring] = await run.evaluate((span) => {
+      const ring = span.closest('.compare-page')!.querySelector('.doubt-ring')!;
+      return [
+        span.getBoundingClientRect().toJSON() as DOMRect,
+        ring.getBoundingClientRect().toJSON() as DOMRect,
+      ];
+    });
+    expect(ring.x + ring.width / 2).toBeGreaterThan(text.x - 4);
+    expect(ring.x + ring.width / 2).toBeLessThan(text.x + text.width + 4);
+    expect(Math.abs(ring.y + ring.height / 2 - (text.y + text.height / 2))).toBeLessThan(8);
+  }
+
+  // Back over the pages, to the first one of all; there the button stops, but keeps the focus.
+  await previous.focus();
+  while ((await previous.getAttribute('aria-disabled')) !== 'true') await page.keyboard.press('Enter');
+  await expect(status).toHaveText(/^1 of \d+$/);
+  await expect(previous).toBeFocused();
+
+  // With a word in the find box, what was read is still what is read out, on another page too: the find
+  // box speaks half a second after a page changes, and would talk over it.
+  await compare.getByRole('searchbox').fill('fox');
+  await expect(compare.getByRole('status')).toHaveText(/with a match\.$/);
+  await goToOddWord(compare, original);
+  await page.waitForTimeout(1000);
+  await expect(compare.getByRole('status')).toHaveText(/doubtful word \d+ of \d+, read as /);
+  // Until the find box is used again.
+  await compare.getByRole('searchbox').fill('quick');
+  await expect(compare.getByRole('status')).toHaveText(/with a match\.$/);
+  await compare.getByRole('searchbox').fill('');
+
+  // Zoomed in, the next one is brought into view.
+  for (let i = 0; i < 3; i++) await compare.getByRole('button', { name: 'Zoom in' }).click();
+  await goToOddWord(compare, original);
+  await expect(result.locator('.doubt-ring')).toBeInViewport({ ratio: 1 });
+  await expect(result.locator('.doubt-read')).toBeInViewport({ ratio: 1 });
+  // Turning the page leaves the word behind.
+  await compare.getByRole('button', { name: 'Previous', exact: true }).click();
+  await expect(compare.locator('.doubt-ring')).toHaveCount(0);
+  await expect(status).toHaveText(/^\d+$/);
+  // Off again, nothing is left on the pages.
+  await compare.getByRole('button', { name: 'Next doubtful word' }).click();
+  await expect(compare.locator('.doubt-ring')).toHaveCount(2);
+  await show.uncheck();
+  await expect(compare.locator('.compare-doubts > *')).toHaveCount(0);
+  await expect(status).toHaveText(/^\d+$/);
+});
+
+test('on a phone a doubtful word is shown on the searchable side (ADR 68)', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/');
+  await page.setInputFiles('#file', pdfFile('report.pdf', await makeScannedPdf(page, [FOX, ODD])));
+  const card = page.locator('.job').first();
+  await card.getByRole('button', { name: 'Convert all 2 pages' }).click();
+  await expect(card).toHaveClass(/\bdone\b/, { timeout: 120_000 });
+  await card.getByRole('button', { name: 'Compare pages' }).click();
+  const compare = card.getByRole('dialog');
+  await compare.getByRole('checkbox', { name: 'Doubtful words' }).check();
+  await compare.getByRole('radio', { name: 'Original' }).check();
+  await goToOddWord(compare, compare.locator('.compare-pane.original'));
+  await expect(compare.getByRole('radio', { name: 'Searchable' })).toBeChecked();
+  await expect(compare.locator('.doubt-read')).toBeInViewport({ ratio: 1 });
+  expect(await compare.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
 test('on a phone one side shows at a time, the searchable one first (ADR 66)', async ({ page }) => {

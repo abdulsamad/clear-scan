@@ -1,3 +1,4 @@
+export type { DoubtfulWord } from './doubtful';
 export { type ByteProgress } from './download';
 export { defaultWorkerCount, type TesseractAssets } from './engine/tesseract';
 export { type Box, layerPlacement, type Placement } from './graft';

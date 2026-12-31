@@ -9,6 +9,7 @@ import {
   type TesseractWorker,
 } from './engine/tesseract';
 import type { PDFPageProxy } from 'pdfjs-dist';
+import type { DoubtfulWord } from './doubtful';
 import { analysePage, existingText, hasRealText, repeatsVisibleText } from './classify';
 import { removeUnreachableObjects, saveCompact, shareIdenticalFonts } from './compact';
 import { encryptionOf } from './encryption';
@@ -98,6 +99,8 @@ export interface PageResult {
   rotation: Rotation;
   /** No text was read, though the page has marks the size of writing, in rows: worth a look (ADR 57). */
   unreadInk: boolean;
+  /** The words Tesseract was unsure of, in reading order, and where they are on the page (ADR 68). */
+  doubtful: DoubtfulWord[];
 }
 
 export interface OcrResult {
@@ -109,6 +112,7 @@ export interface OcrResult {
    * `failed`: the page couldn't be read; it is in the PDF as it was, and its text is empty.
    * `unreadInk`: read, and no text found, though the page has marks the size of writing (ADR 57).
    * Such a page is not blank to look at, and is among `emptyPages`.
+   * `doubtful`: the words Tesseract was unsure of, and where they are on the page (ADR 68).
    */
   pages: {
     text: string;
@@ -118,6 +122,7 @@ export interface OcrResult {
     rotation: Rotation;
     failed: boolean;
     unreadInk: boolean;
+    doubtful: DoubtfulWord[];
   }[];
   /**
    * Pages that couldn't be read (0-based), with what each failed with, for the console (ADR 28). The
@@ -259,7 +264,16 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
       // Born-digital page: its text is already real. Keep the page exactly as it is.
       const kept = async (page: PDFPageProxy): Promise<PageResult> => {
         const text = await unlessAborted(existingText(page));
-        return { index, text, layerPdf: null, confidence: null, skew: 0, rotation: 0, unreadInk: false };
+        return {
+          index,
+          text,
+          layerPdf: null,
+          confidence: null,
+          skew: 0,
+          rotation: 0,
+          unreadInk: false,
+          doubtful: [],
+        };
       };
       // Analysed even when OCR is forced: the page is read at its scan's resolution (ADR 38).
       const page = await unlessAborted(source.getPage(index + 1));
@@ -320,6 +334,7 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
             skew: 0,
             rotation: 0,
             unreadInk: false,
+            doubtful: [],
           };
           done++;
           onProgress({ stage: 'recognizing', done, total, restored: restoredPages });
@@ -377,7 +392,7 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
   // Cancelled while saving: never hand back a result the user asked to discard.
   throwIfAborted();
   const failed = new Set(failures.map(({ index }) => index));
-  const pages = results.map(({ index, text, confidence, layerPdf, skew, rotation, unreadInk }) => ({
+  const pages = results.map(({ index, text, confidence, layerPdf, skew, rotation, unreadInk, doubtful }) => ({
     text,
     confidence,
     ocr: layerPdf !== null,
@@ -385,6 +400,7 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
     rotation,
     failed: failed.has(index),
     unreadInk,
+    doubtful,
   }));
   return {
     pdf,

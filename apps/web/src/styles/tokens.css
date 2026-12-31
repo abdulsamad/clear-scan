@@ -41,6 +41,9 @@
      the scan's ink to read through, with a line under it at 4.6:1 against the paper. */
   --find-mark: rgb(255 204 0 / 0.42);
   --find-line: #b25e00;
+  /* Under a word the OCR was unsure of, and around the one being looked at (ADR 68): a spelling checker's
+     red, 5.5:1 against the paper. */
+  --doubt-line: #c4342a;
 
   /* Charts (summary.ts). Low and accent are checked for colour-blind separation in both modes. */
   --chart-low: #8a4b00;

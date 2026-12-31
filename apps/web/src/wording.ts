@@ -1,6 +1,6 @@
 // Wording for small features, as pure text with no DOM so it can be tested: the hint that the
-// document's language may be wrong, the rows of "Unfinished from earlier" (ADR 47), and the find box of
-// the comparison (ADR 49).
+// document's language may be wrong, the rows of "Unfinished from earlier" (ADR 47), and the find box
+// and the doubtful words of the comparison (ADR 49, 68).
 
 import { plural } from './format';
 
@@ -122,4 +122,9 @@ export function findAnnouncement(
     .join(', ');
   const status = state.searched < state.total ? 'Searching' : findStatusText(state);
   return `${page}${sides ? `: ${sides}` : ''}. ${status}.`;
+}
+
+/** How many doubtful words the comparison has (ADR 68): "12", or "3 of 12" at the one with index `at`. */
+export function doubtText(at: number | null, total: number): string {
+  return at === null ? total.toLocaleString() : `${(at + 1).toLocaleString()} of ${total.toLocaleString()}`;
 }

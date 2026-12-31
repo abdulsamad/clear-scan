@@ -116,6 +116,7 @@ function fakeEngine(failing: Map<number, Error>, read = (page: number) => `Page$
         skew: 0,
         rotation: 0,
         unreadInk: false,
+        doubtful: [],
       };
     },
   );

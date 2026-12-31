@@ -79,7 +79,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `packages/core` (`@clearscan/core`)         | The OCR pipeline. No UI. Entry point: `ocrPdf()` in `src/pipeline.ts`.                                                                                         |
 | `apps/web`                                  | The website: Vite + plain TypeScript, no framework. `index.html`, `src/main.ts` (review cards, queue, progress, downloads), `src/languages.ts`, `src/styles/`. |
 | `apps/web/src/review.ts`, `summary.ts`      | Pages to try as ranges, compared side by side (`compare.ts`), before and after converting. The summary: figures, chart, chosen page. ADR 14, 36, 44, 59.       |
-| `apps/web/src/compare.ts`, `find.ts`        | The comparison dialog and its find box for both sides: matching rules in `find.ts`, other pages read with core's `readText`. ADR 36, 42-44, 49, 66, 67.        |
+| `apps/web/src/compare.ts`, `find.ts`        | The comparison dialog and its find box for both sides: matching rules in `find.ts`, other pages read with core's `readText`. ADR 36, 42-44, 49, 66-68.         |
 | `apps/web/src/inputs.ts`                    | What a drop becomes: a card per PDF, and one for its images, sorted by name, made into one PDF by core's `imagesToPdf`. ADR 50.                                |
 | `apps/web/src/unlock.ts`                    | The password field of a card whose PDF needs one; the password stays on the card, in the tab's memory. ADR 53.                                                 |
 | `apps/web/src/save.ts`                      | Download all as a ZIP (fflate, loaded on click) or save all to a folder: names, limits, streaming. ADR 45.                                                     |
@@ -116,6 +116,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `engine/layer.ts`            | Tesseract's layer with right-to-left words in visual order, as other PDFs write them (ADR 30)                                 |
 | `skew.ts`                    | A page's tilt measured from its pixels (Leptonica's method), for tilts Tesseract misses (ADR 16)                              |
 | `clean.ts`                   | Tesseract's copy cleaned before reading: specks, gaps in 1-bit strokes (ADR 52); counts marks of writing (ADR 57, 65)         |
+| `doubtful.ts`                | The words Tesseract trusts too little, placed on the page as shown, for the comparison to mark (ADR 68)                       |
 | `render.ts`                  | pdf.js page -> RGB image at the scan's resolution or 300 dpi (ADR 38, form fields left out); turning, halving; yields ~15 ms  |
 | `classify.ts`                | Does the page already have real text? (>= 50 visible glyphs, < 50% images; or OCR repeats it, ADR 12, 29)                     |
 | `strip/`                     | Content-stream tokenizer that removes old hidden text (mode 3, mode 7, under a full-page image), in forms and annotations too |

@@ -1730,6 +1730,64 @@ footer {
   opacity: 1;
   visibility: visible;
 }
+/* The words the OCR was unsure of, over the page (compare.ts, ADR 68): a dotted line under each on the
+   searchable side; around the one looked at a ring on both sides, and below it what was read. In the
+   paper's colours, whatever the theme. Selecting and copying go through to the text layer. */
+.compare-doubts {
+  --line: 2px;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.compare-doubts > span {
+  position: absolute;
+}
+/* The line is outside the word's box, clear of its letters. */
+.doubt-mark {
+  box-sizing: content-box;
+  border: 0 dotted var(--doubt-line);
+  border-bottom-width: var(--line);
+}
+/* Text that runs sideways or upside down: under the word as it reads, not as the page lies. */
+.compare-doubts[data-rotation='90'] .doubt-mark {
+  border-width: 0 var(--line) 0 0;
+}
+.compare-doubts[data-rotation='180'] .doubt-mark {
+  border-width: var(--line) 0 0;
+  margin-top: calc(-1 * var(--line));
+}
+.compare-doubts[data-rotation='270'] .doubt-mark {
+  border-width: 0 0 0 var(--line);
+  margin-left: calc(-1 * var(--line));
+}
+@media (max-width: 640px) {
+  .compare-doubts {
+    --line: 1px; /* a page's print is small there */
+  }
+}
+.doubt-ring {
+  outline: 2px solid var(--doubt-line);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.doubt-read {
+  z-index: 1;
+  max-width: 50%;
+  margin: 8px 0;
+  padding: 4px 8px;
+  border: 1px solid transparent; /* drawn in forced colours, where the background goes */
+  border-radius: 6px;
+  background: var(--paper-ink);
+  color: var(--paper);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.doubt-read bdi {
+  font-weight: 600;
+}
 /* A page still being drawn shows its empty box; once drawn it fades in rather than popping (the
    fade is the transition on .compare-image below). A page drawn before swaps in at once, as arrow
    keys expect: review.ts moves its src straight from one page to the other, never through none.
@@ -1748,14 +1806,13 @@ footer {
   padding: 12px 20px 16px;
   border-top: 1px solid var(--hairline);
 }
-.compare-show {
-  margin-right: auto;
+.compare-foot .option {
   padding: 0;
 }
 .compare-zoom {
   display: flex;
   gap: 4px;
-  margin-right: auto;
+  margin-inline: auto;
 }
 .compare-zoom .btn {
   justify-content: center;
@@ -1766,8 +1823,34 @@ footer {
   width: 52px; /* one width whatever it says, so the buttons beside it stay under the pointer */
   font-variant-numeric: tabular-nums;
 }
+.compare-doubt {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px; /* its buttons', which come and go with its marks */
+  margin-left: 12px;
+}
+.compare-doubt .btn {
+  justify-content: center;
+  width: 36px;
+  padding: 0;
+}
+.compare-doubt-status {
+  margin-left: 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
 .compare-foot > .btn svg {
   display: none;
+}
+/* Not all on one line: stepping through the doubtful words takes a line of its own above. */
+@media (max-width: 860px) {
+  .compare-doubt {
+    order: -1;
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
 }
 /* Too narrow for the words beside the zoom buttons: arrows, the words kept for screen readers. */
 @media (max-width: 480px) {

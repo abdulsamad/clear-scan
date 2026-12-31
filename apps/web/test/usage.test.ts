@@ -15,6 +15,7 @@ const page = (text: string, confidence: number | null, extra: Partial<ResultPage
   rotation: 0,
   failed: false,
   unreadInk: false,
+  doubtful: [],
   ...extra,
 });
 const good = page('Read well', 90);
