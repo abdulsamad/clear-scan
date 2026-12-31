@@ -3,15 +3,16 @@
 // sample's) and after a conversion (main.ts, where it is the whole file's, ADR 44). It works on core's
 // PageViews, so it draws a tried page and a converted one the same way. Its find box marks a word on
 // both sides of the page shown and finds the other pages that have it (ADR 49). On a phone one side shows
-// at a time, the result first, in the same place (ADR 66). Both sides zoom and move as one (ADR 67).
+// at a time, the result first, in the same place (ADR 66). Both sides zoom and move as one (ADR 67). The words
+// the OCR was unsure of can be marked on the result and stepped through (ADR 68).
 
-import type { PageSize, PageViews } from '@clearscan/core';
+import type { DoubtfulWord, PageSize, PageViews } from '@clearscan/core';
 import { closeAnimated } from './dialog';
 import { logError } from './errors';
 import { type Folded, findMatches, fold, type Needle, needle, sameNeedle } from './find';
 import { formatTilt, formatTurn } from './format';
 import { type PagePoint, UNREAD_LABEL } from './summary';
-import { type FindState, findAnnouncement, findStatusText, matchCountText } from './wording';
+import { doubtText, type FindState, findAnnouncement, findStatusText, matchCountText } from './wording';
 
 /** One stop of the comparison: a page of the original, and the page of the result that shows it. */
 export interface CompareStep {
@@ -207,6 +208,7 @@ export function createCompare({
   const [originalBox, resultBox] = dialog.querySelectorAll<HTMLElement>('.compare-page');
   const [originalWindow, resultWindow] = dialog.querySelectorAll<HTMLElement>('.compare-window');
   const [originalText, resultText] = dialog.querySelectorAll<HTMLElement>('.textLayer');
+  const [originalDoubts, resultDoubts] = dialog.querySelectorAll<HTMLElement>('.compare-doubts');
   const [originalCount, resultCount] = dialog.querySelectorAll<HTMLElement>('.compare-count');
   const originalLabel = q<HTMLElement>('.compare-pane.original .compare-label');
   const hint = q<HTMLElement>('.compare-hint');
@@ -215,6 +217,11 @@ export function createCompare({
   const zoomOut = q<HTMLButtonElement>('.compare-zoom-out');
   const zoomFit = q<HTMLButtonElement>('.compare-zoom-fit');
   const zoomIn = q<HTMLButtonElement>('.compare-zoom-in');
+  const doubtBox = q<HTMLElement>('.compare-doubt');
+  const showDoubts = q<HTMLInputElement>('.show-doubts');
+  const doubtPrev = q<HTMLButtonElement>('.compare-doubt-prev');
+  const doubtNext = q<HTMLButtonElement>('.compare-doubt-next');
+  const doubtStatus = q<HTMLElement>('.compare-doubt-status');
   const prevButton = q<HTMLButtonElement>('.compare-prev');
   const nextButton = q<HTMLButtonElement>('.compare-next');
   const closeButton = q<HTMLButtonElement>('.compare-close');
@@ -236,6 +243,8 @@ export function createCompare({
     !resultWindow ||
     !originalText ||
     !resultText ||
+    !originalDoubts ||
+    !resultDoubts ||
     !originalCount ||
     !resultCount
   )
@@ -448,8 +457,7 @@ export function createCompare({
           ? (ZOOMS.find((z) => z > zoom) ?? MAX_ZOOM)
           : (ZOOMS.findLast((z) => z < zoom) ?? 1);
     if (to !== zoom) setZoom(to, grabMiddle());
-    // At once, over whatever the find box said last: a press asks for it, unlike a key typed there.
-    spoken = announcer.textContent = zoom === 1 ? 'Page fits' : `Zoom ${zoomFit.textContent}`;
+    sayNow(zoom === 1 ? 'Page fits' : `Zoom ${zoomFit.textContent}`);
   };
 
   // --- Finding (ADR 49) ------------------------------------------------------------------------
@@ -466,13 +474,15 @@ export function createCompare({
   /** Matches on both sides of each page read, for the query typed. */
   let hits = new Map<number, number>();
   let reading: AbortController | null = null;
-  /** Once the page moved to by find is laid out, bring its first match into view. */
-  let reveal = false;
+  /** Once the page moved to is laid out, bring into view what it was moved to for. */
+  let reveal: (() => void) | null = null;
   let frame = 0;
-  /** What the live region says, once it is said; and what waits to be said once typing pauses. */
+  /** What the find box had the live region say, once said; and what waits to be said once typing pauses. */
   let spoken = '';
   let pending = '';
   let speaking: ReturnType<typeof setTimeout> | undefined;
+  /** A doubtful word was read out last: the find box says no more over it until it is used again. */
+  let findQuiet = false;
   /** The last find arrow was pressed from the keyboard (a click with no pointer has detail 0). */
   let arrowByKeyboard = false;
 
@@ -535,7 +545,7 @@ export function createCompare({
     clearTimeout(speaking);
     pending = '';
     if (!text) {
-      spoken = announcer.textContent = '';
+      if (spoken) spoken = announcer.textContent = '';
       return;
     }
     if (text === spoken) return;
@@ -544,6 +554,12 @@ export function createCompare({
       pending = '';
       spoken = announcer.textContent = text;
     }, ANNOUNCE_AFTER_MS);
+  };
+  /** At once, over whatever the find box said last: a press asks for it, unlike a key typed there. */
+  const sayNow = (text: string) => {
+    clearTimeout(speaking);
+    spoken = pending = '';
+    announcer.textContent = text;
   };
 
   /** Show the counts, the status and what the arrows can go to. Cheap: runs on every key. */
@@ -569,6 +585,7 @@ export function createCompare({
       arrowByKeyboard ? findInput : ([nextButton, prevButton].find((b) => !b.disabled) ?? closeButton);
     if (focused === findNext && findNext.disabled) (findPrev.disabled ? fallback() : findPrev).focus();
     if (focused === findPrev && findPrev.disabled) (findNext.disabled ? fallback() : findNext).focus();
+    if (findQuiet) return;
     say(
       query
         ? findAnnouncement(title.textContent ?? '', countTexts[0] ?? null, countTexts[1] ?? null, state)
@@ -599,6 +616,24 @@ export function createCompare({
   };
 
   /**
+   * Scroll the pages, if `rect` isn't all in `view`, for it to start a third of the way in or, if its end
+   * would be out of view then, as far in as it can.
+   */
+  const bringIntoView = (rect: DOMRect, view: ReturnType<typeof viewOf>) => {
+    const by = (start: number, end: number, from: number, to: number) => {
+      if (start >= from && end <= to) return 0;
+      const room = Math.max(0, to - from - (end - start));
+      return start - from - Math.min((to - from) / 3, room);
+    };
+    pagesBox.scrollBy({
+      top: by(rect.top, rect.bottom, view.top, view.bottom),
+      left: zoom === 1 ? 0 : by(rect.left, rect.right, view.left, view.right),
+      behavior: 'instant',
+    });
+    pan();
+  };
+
+  /**
    * Scroll the pages so the first match shows (with `ifNoneShows`, only if none does yet). At once,
    * with no smooth scrolling: finding is a keyboard action, repeated often (ADR 39).
    */
@@ -618,17 +653,7 @@ export function createCompare({
         if (!first || rect.top < first.rect.top) first = { rect, view };
       }
     }
-    if (!first) return;
-    const { rect, view } = first;
-    /** How far to go for the match to start a third of the way in; nowhere if all of it shows already. */
-    const by = (start: number, end: number, from: number, to: number) =>
-      start >= from && end <= to ? 0 : start - from - (to - from) / 3;
-    pagesBox.scrollBy({
-      top: by(rect.top, rect.bottom, view.top, view.bottom),
-      left: zoom === 1 ? 0 : by(rect.left, rect.right, view.left, view.right),
-      behavior: 'instant',
-    });
-    pan();
+    if (first) bringIntoView(first.rect, first.view);
   };
 
   /**
@@ -738,6 +763,7 @@ export function createCompare({
     const typed = needle(findInput.value);
     if (sameNeedle(typed, query)) return; // a space at the end, say
     query = typed;
+    findQuiet = false;
     hits = new Map();
     rebuild();
     update();
@@ -746,6 +772,93 @@ export function createCompare({
     showSideWithMatch();
     // As a browser's find does while typing: if no match on this page shows, the first comes into view.
     showFirstMatch(true);
+  };
+
+  // --- Doubtful words (ADR 68) -----------------------------------------------------------------
+  // Marked where they are on the page, not in its text layer: the layer's words come in another order
+  // (right-to-left ones), and the original may have no text at all.
+
+  const doubts = steps.flatMap(({ point }, step) => (point?.doubtful ?? []).map((word) => ({ step, word })));
+  doubtBox.hidden = !doubts.length;
+  // As wide as its longest text, so the buttons beside it stay under the pointer.
+  doubtStatus.style.minWidth = `${doubtText(doubts.length - 1, doubts.length).length}ch`;
+  /** The one being looked at, on the page shown: an index into `doubts`. */
+  let doubt: number | null = null;
+
+  /** The doubtful word to go to from here: beside the one looked at, else the nearest from the page shown. */
+  const doubtBeside = (direction: -1 | 1): number | null => {
+    const k =
+      doubt !== null
+        ? doubt + direction
+        : direction > 0
+          ? doubts.findIndex(({ step }) => step >= at)
+          : doubts.findLastIndex(({ step }) => step < at);
+    return doubts[k] ? k : null;
+  };
+
+  /** Only while asked for: a poor page has a hundred, in the way of whoever just looks at the result. */
+  const markDoubts = () => {
+    const on = showDoubts.checked;
+    if (!on) doubt = null;
+    doubtPrev.hidden = doubtNext.hidden = !on;
+    const { skew = 0, rotation = 0, doubtful = [] } = (on && steps[at]?.point) || {};
+    const boxOver = ({ x, y, width, height }: DoubtfulWord, className: string) => {
+      const box = document.createElement('span');
+      box.className = className;
+      const [left, top, wide, high] = [x, y, width, height].map((share) => `${share * 100}%`);
+      Object.assign(box.style, { left, top, width: wide, height: high, rotate: `${-skew}deg` });
+      return box;
+    };
+    resultDoubts.dataset.rotation = String(rotation);
+    resultDoubts.replaceChildren(...doubtful.map((word) => boxOver(word, 'doubt-mark')));
+    originalDoubts.replaceChildren();
+    const word = doubt === null ? undefined : doubts[doubt]?.word;
+    if (word) {
+      for (const layer of [originalDoubts, resultDoubts]) layer.append(boxOver(word, 'doubt-ring'));
+      // What was read, which the page can't show: its text is the scan's. Towards the middle of the
+      // page from the word, where there is room for it however short the page is.
+      const label = document.createElement('span');
+      label.className = 'doubt-read';
+      const read = document.createElement('bdi');
+      read.textContent = word.text;
+      label.append('Read as ', read);
+      if (word.x + word.width / 2 < 0.5) label.style.left = `${Math.max(0, word.x) * 100}%`;
+      else label.style.right = `${Math.max(0, 1 - word.x - word.width) * 100}%`;
+      if (word.y + word.height / 2 < 0.5) label.style.top = `${(word.y + word.height) * 100}%`;
+      else label.style.bottom = `${(1 - word.y) * 100}%`;
+      resultDoubts.append(label);
+    }
+    doubtStatus.textContent = doubtText(doubt, doubts.length);
+    doubtPrev.setAttribute('aria-disabled', String(doubtBeside(-1) === null));
+    doubtNext.setAttribute('aria-disabled', String(doubtBeside(1) === null));
+  };
+
+  const showDoubt = () => {
+    const [ring, label] = [...resultDoubts.children].slice(-2);
+    if (doubt === null || !ring || !label) return;
+    const [a, b] = [ring.getBoundingClientRect(), label.getBoundingClientRect()];
+    const [left, top] = [Math.min(a.left, b.left), Math.min(a.top, b.top)];
+    const [right, bottom] = [Math.max(a.right, b.right), Math.max(a.bottom, b.bottom)];
+    bringIntoView(new DOMRect(left, top, right - left, bottom - top), viewOf(1));
+  };
+
+  /** Look at the doubtful word before or after, on its own page: at once, as finding is (ADR 39). */
+  const goToDoubt = (direction: -1 | 1) => {
+    const k = doubtBeside(direction);
+    const to = k === null ? undefined : doubts[k];
+    if (!to) return;
+    if (oneSide() && !sideShows(1)) {
+      getSelection()?.removeAllRanges(); // as when the switch hides the original
+      setView(1);
+    }
+    const moved = to.step !== at;
+    if (moved) showPair(to.step);
+    doubt = k;
+    markDoubts();
+    if (!moved) showDoubt();
+    reveal = showDoubt; // again if the page is still being laid out, and in place of a match to show
+    findQuiet = true;
+    sayNow(`${title.textContent}, doubtful word ${doubtText(doubt, doubts.length)}, read as ${to.word.text}`);
   };
 
   // --- Pages -----------------------------------------------------------------------------------
@@ -796,7 +909,9 @@ export function createCompare({
     dropSharp();
     const run = new AbortController();
     pairRun = run;
-    reveal = false;
+    reveal = null;
+    doubt = null;
+    findQuiet = false;
     imageOnly = false;
     hideHint();
 
@@ -819,6 +934,7 @@ export function createCompare({
     shown[0] = shown[1] = null;
     rebuild();
     update();
+    markDoubts();
     // As pdf.js's viewer does: an element past the text for a drag to end on, so selecting into the
     // margin doesn't jump to selecting the whole page.
     const endText = (layer: HTMLElement) => {
@@ -874,10 +990,9 @@ export function createCompare({
     ]);
     sharpen();
     void Promise.all(texts).then(() => {
-      if (pairRun !== run || !reveal) return;
-      reveal = false;
-      showSideWithMatch();
-      showFirstMatch(false);
+      if (pairRun !== run) return;
+      reveal?.();
+      reveal = null;
     });
   };
 
@@ -887,7 +1002,10 @@ export function createCompare({
     const k = direction < 0 ? previous : next;
     if (k === null) return;
     showPair(k);
-    reveal = true;
+    reveal = () => {
+      showSideWithMatch();
+      showFirstMatch(false);
+    };
   };
 
   prevButton.addEventListener('click', () => showPair(at - 1), listen);
@@ -945,6 +1063,9 @@ export function createCompare({
     },
     listen,
   );
+  showDoubts.addEventListener('change', markDoubts, listen);
+  doubtPrev.addEventListener('click', () => goToDoubt(-1), listen);
+  doubtNext.addEventListener('click', () => goToDoubt(1), listen);
   showText.addEventListener('change', () => dialog.classList.toggle('show-text', showText.checked), listen);
   pagesBox.addEventListener('scroll', pan, { ...listen, passive: true });
   // At a limit a button stays focusable (aria-disabled): focus isn't lost to pressing it once more.

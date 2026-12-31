@@ -50,6 +50,7 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
                         counts the marks the size of writing on a page that read as empty (ADR 57)
   src/engine/tesseract.ts  everything Tesseract-specific (workers, PSM, deskew, faint ink, turned pages, recognise)
   src/engine/layer.ts   Tesseract's layer with right-to-left words in visual order (ADR 30)
+  src/doubtful.ts       the words Tesseract was unsure of, and where they are on the page (ADR 68)
   src/skew.ts           measures a page's tilt from its pixels, for tilts Tesseract misses (ADR 16)
   src/strip/            content-stream tokenizer that removes old hidden text (ADRs 15, 18, 32-34)
   src/graft.ts          places a text layer on a page (crop box, /Rotate, deskew)
@@ -62,7 +63,7 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   src/main.ts           review cards, queue, progress, downloads
   src/inputs.ts         what a drop becomes: a card per PDF, one for its images in name order (pure; ADR 50)
   src/review.ts         pages to try typed as ranges, tried (ADR 14, 36)
-  src/compare.ts        the side-by-side dialog: a tried page, or a converted file's, its find box and zoom (ADR 36, 42-44, 49, 66, 67)
+  src/compare.ts        the side-by-side dialog: a tried page, or a converted file's, its find box, zoom and doubtful words (ADR 36, 42-44, 49, 66-68)
   src/find.ts           the find box's matching rules: case, NFKC, spaces, marks, CJK, right-to-left (pure; ADR 49)
   src/summary.ts        the summary of a finished file: figures, confidence chart, chosen page, size bars
   src/save.ts           download all as a ZIP, save all to a folder: names, limits, streaming (ADR 45)
@@ -184,7 +185,7 @@ Key details:
   and 5% of the page's, layout analysis has dropped lines, as small or smeared print makes it do (ADR 65).
   Such a page, or any with 10 empty lines, is read again with one grey for ink (Otsu). If that has at most
   half the empty lines, and neither loses many words nor is trusted clearly less, it is read once more as one
-  block of text, which is kept if the words are in the same order: in columns they aren't (ADR 68).
+  block of text, which is kept if the words are in the same order: in columns they aren't (ADR 69).
   Tesseract writes right-to-left words mirrored, which viewers copy backwards; `engine/layer.ts` writes
   them in visual order over the same boxes, as other PDFs do (ADR 30).
 - **Stripping** (`strip/tokenizer.ts`) is a small PDF content-stream tokenizer: it drops `Tj`, `TJ`, `'`
@@ -246,7 +247,9 @@ copies of the file are released. After converting, the same comparison opens on 
 and its output (`openPreview` and `openResult` again, on request, released when it closes; ADR 44).
 Its find box searches both sides: the page shown in its text layers, the other pages in the same text
 read without layout (`PageViews.readText`), in the background from the first query (ADR 49). Both sides zoom
-and scroll as one, and the page shown is drawn again at the size it is zoomed to (ADR 67).
+and scroll as one, and the page shown is drawn again at the size it is zoomed to (ADR 67). The words the OCR
+was unsure of are marked on the result, to step through: `doubtful.ts` keeps those Tesseract trusts less
+than 80, with their place on the page as shown (ADR 68).
 
 ## 4. Assets, caching and deployment
 
@@ -453,4 +456,5 @@ that touch OCR, not again after a merge; e2e in all three browsers when started 
 | [65](adr/0065-missed-lines.md)              | A page with missed lines is read again as one block; no 1 read as a pipe |
 | [66](adr/0066-compare-on-a-phone.md)        | On a phone the comparison shows one side at a time, the result first     |
 | [67](adr/0067-zoom-in-the-comparison.md)    | The comparison zooms, both sides as one, drawn again to stay sharp       |
-| [68](adr/0068-one-grey-second-reading.md)   | A page whose layout broke up is read again with one grey for ink         |
+| [68](adr/0068-doubtful-words.md)            | The comparison marks words the OCR doubted, and steps through them       |
+| [69](adr/0069-one-grey-second-reading.md)   | A page whose layout broke up is read again with one grey for ink         |

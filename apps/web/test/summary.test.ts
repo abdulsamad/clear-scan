@@ -29,6 +29,7 @@ const page = (
   rotation: rotation as 0 | 90 | 180 | 270,
   failed,
   unreadInk,
+  doubtful: [],
 });
 
 const result = {
@@ -57,6 +58,22 @@ describe('summarize', () => {
     expect(summary.lowPages).toEqual([2]);
     expect(summary.failedPages).toEqual([5]);
     expect(summary.unreadPages).toEqual([]);
+  });
+
+  it('keeps the doubtful words of the pages read, for the comparison (ADR 68)', () => {
+    const doubtful = [{ text: 'teh', confidence: 40, x: 0.1, y: 0.2, width: 0.1, height: 0.02 }];
+    const marked = summarize(
+      {
+        pdf: new Uint8Array(1),
+        restoredPages: 0,
+        pages: [
+          { ...page('teh fox', 90), doubtful },
+          { ...page('', 0), doubtful },
+        ],
+      },
+      { inputBytes: 1, elapsedMs: 1, workMs: 1, languages: [] },
+    );
+    expect(marked.series.map((p) => p.doubtful)).toEqual([doubtful, []]);
   });
 
   it('lists blank pages that are not blank to look at, still counted as blank (ADR 57)', () => {
@@ -129,6 +146,7 @@ describe('chartBars', () => {
     skew: i === 11 ? 1.5 : 0,
     rotation: 0,
     unreadInk: false,
+    doubtful: [],
   }));
 
   it('draws one bar per page when they fit', () => {
@@ -150,9 +168,9 @@ describe('chartBars', () => {
   it('shows a group with a page that could not be read as failed, above a low page', () => {
     const bars = chartBars(
       [
-        { page: 1, kind: 'low', confidence: 40, skew: 0, rotation: 0, unreadInk: false },
-        { page: 2, kind: 'failed', confidence: null, skew: 0, rotation: 0, unreadInk: false },
-        { page: 3, kind: 'read', confidence: 90, skew: 0, rotation: 0, unreadInk: false },
+        { page: 1, kind: 'low', confidence: 40, skew: 0, rotation: 0, unreadInk: false, doubtful: [] },
+        { page: 2, kind: 'failed', confidence: null, skew: 0, rotation: 0, unreadInk: false, doubtful: [] },
+        { page: 3, kind: 'read', confidence: 90, skew: 0, rotation: 0, unreadInk: false, doubtful: [] },
       ],
       1,
     );
@@ -163,8 +181,8 @@ describe('chartBars', () => {
 
   it('marks kept and blank groups without a confidence', () => {
     const bars = chartBars([
-      { page: 1, kind: 'kept', confidence: null, skew: 0, rotation: 0, unreadInk: false },
-      { page: 2, kind: 'blank', confidence: null, skew: 0, rotation: 0, unreadInk: false },
+      { page: 1, kind: 'kept', confidence: null, skew: 0, rotation: 0, unreadInk: false, doubtful: [] },
+      { page: 2, kind: 'blank', confidence: null, skew: 0, rotation: 0, unreadInk: false, doubtful: [] },
     ]);
     expect(bars.map((b) => [b.kind, b.confidence])).toEqual([
       ['kept', null],
@@ -176,8 +194,8 @@ describe('chartBars', () => {
     const blank = { kind: 'blank' as const, confidence: null, skew: 0, rotation: 0 };
     const bars = chartBars(
       [
-        { page: 1, ...blank, unreadInk: true },
-        { page: 2, ...blank, unreadInk: false },
+        { page: 1, ...blank, unreadInk: true, doubtful: [] },
+        { page: 2, ...blank, unreadInk: false, doubtful: [] },
       ],
       1,
     );
@@ -194,6 +212,7 @@ describe('the page shown under the chart', () => {
     skew: 0,
     rotation: 0,
     unreadInk: false,
+    doubtful: [],
   }));
 
   it('starts at the first page worth checking, else at the first page', () => {

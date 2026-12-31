@@ -3,6 +3,7 @@ import type { LoadedModel } from '../langs/models';
 import { halveImage, renderedPixels, type Rotation, turnImage, yieldToMain } from '../render';
 import { readableRightToLeft } from './layer';
 import { marksOfWriting } from '../clean';
+import { type DoubtfulWord, doubtfulWords, type ReadWord } from '../doubtful';
 import { estimateSkew } from '../skew';
 
 export interface TesseractAssets {
@@ -37,14 +38,16 @@ export interface Recognition {
    * showing through. Worth a look; a page that is simply blank is not.
    */
   unreadInk: boolean;
+  /** The words Tesseract was unsure of, in reading order, where they are on the page (ADR 68). */
+  doubtful: DoubtfulWord[];
 }
 
 export type TesseractWorker = Tesseract.Worker;
 
 /** A recognition while it is still being chosen, with what that needs to know. */
-interface Reading extends Recognition {
-  /** Where each word is, in the straightened copy Tesseract read; null when it did not say. */
-  words: { x0: number; y0: number; x1: number; y1: number }[] | null;
+interface Reading extends Omit<Recognition, 'doubtful'> {
+  /** Each word and where it is, in the straightened copy Tesseract read; null when it did not say. */
+  words: ReadWord[] | null;
   /** How many lines layout analysis found there that came out without a word: a sign of dropped ones. */
   emptyLines: number;
 }
@@ -222,7 +225,7 @@ const TURN_TEST_DPI = 150;
 const MIN_MARKS_MISSED = 25;
 const MIN_SHARE_MISSED = 0.05;
 /**
- * With this many empty lines it is read again whatever was missed (ADR 68): the layout is broken up, and
+ * With this many empty lines it is read again whatever was missed (ADR 69): the layout is broken up, and
  * columns may have been read straight across with every word in place. Small print in two columns had 16-35;
  * other pages that read well had 7 at most, those of a register in 7 pt up to 11.
  */
@@ -233,7 +236,7 @@ const MANY_EMPTY_LINES = 10;
  * ink isn't taken for its neighbour's.
  */
 const WORD_MARGIN = 0.4;
-/** Another reading is kept only if it has at most this share of the first one's empty lines (ADR 68)... */
+/** Another reading is kept only if it has at most this share of the first one's empty lines (ADR 69)... */
 const MAX_EMPTY_LINES_LEFT = 0.5;
 /**
  * ...and at least this share as many words: one grey for the whole page loses text in a shadow. It read
@@ -265,7 +268,7 @@ const MIN_WORDS_IN_ORDER = 0.9;
  * trusts most; that reading is kept if Tesseract trusts it more than the first (ADR 7). A page of a
  * few words is tried the same way (a title page, a divider, a caption: ADR 57), and its turned
  * reading kept only if Tesseract trusts it outright. Last, a page whose lines were
- * dropped or broken up is read again with other settings (ADR 65, 68).
+ * dropped or broken up is read again with other settings (ADR 65, 69).
  */
 export async function recognize(
   worker: TesseractWorker,
@@ -274,11 +277,13 @@ export async function recognize(
 ): Promise<Recognition> {
   const upright = await readUpright(worker, image, dpi);
   const {
-    words: _words,
+    words,
     emptyLines: _emptyLines,
     ...recognition
   } = await readMissedLines(worker, upright.image, dpi, upright.reading);
-  return recognition;
+  const size = words && renderedPixels(upright.image);
+  const { skew, rotation } = recognition;
+  return { ...recognition, doubtful: size ? doubtfulWords(words, size, skew, rotation) : [] };
 }
 
 /** The page's best reading in any quarter turn, and the image, so turned, that it was read from. */
@@ -305,7 +310,7 @@ async function readUpright(
 
 /**
  * `first`, or a better reading if layout analysis went wrong in it: where print is small, smeared or
- * doubled it drops whole lines, or breaks columns up (ADR 65, 68). Telling ink from paper by one grey for
+ * doubled it drops whole lines, or breaks columns up (ADR 65, 69). Telling ink from paper by one grey for
  * the whole page (Otsu) mostly mends that; it is not the first choice, as it loses text in shadows (ADR
  * 52). A page of one column is then read best as a single block, with no layout to analyse; that runs
  * columns together (ADR 10), so the order of the words decides between the two.
@@ -541,29 +546,30 @@ async function read(worker: TesseractWorker, image: ArrayBuffer, rotation: Strai
     skew: ((data.rotateRadians ?? 0) * 180) / Math.PI,
     rotation: 0,
     unreadInk: false,
-    ...wordBoxes(data.tsv),
+    ...readWords(data.tsv),
   };
 }
 
 /**
- * Where the words are, from Tesseract's tab-separated output: half the cost of tesseract.js's `blocks`, which
+ * The words and where they are, from Tesseract's tab-separated output: half the cost of tesseract.js's `blocks`, which
  * lists every character and its alternatives too. A row's columns: level (5 is a word), page, block,
  * paragraph, line, word, left, top, width, height, confidence, text. A line that came out empty is listed
  * as a word of spaces as large as the line, or as several lines: not a word, but a sign of missed ones.
  */
-function wordBoxes(tsv: string | null): Pick<Reading, 'words' | 'emptyLines'> {
+function readWords(tsv: string | null): Pick<Reading, 'words' | 'emptyLines'> {
   if (!tsv) return { words: null, emptyLines: 0 };
   const words: NonNullable<Reading['words']> = [];
   let emptyLines = 0;
   for (const row of tsv.split('\n')) {
     if (!row.startsWith('5\t')) continue;
     const columns = row.split('\t');
-    if (!columns.slice(11).join('').trim()) {
+    const text = columns.slice(11).join('').trim();
+    if (!text) {
       emptyLines++;
       continue;
     }
-    const [x0 = 0, y0 = 0, width = 0, height = 0] = columns.slice(6, 10).map(Number);
-    words.push({ x0, y0, x1: x0 + width, y1: y0 + height });
+    const [x0 = 0, y0 = 0, width = 0, height = 0, confidence = 0] = columns.slice(6, 11).map(Number);
+    words.push({ text, confidence, x0, y0, x1: x0 + width, y1: y0 + height });
   }
   return { words, emptyLines };
 }

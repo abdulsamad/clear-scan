@@ -1,4 +1,4 @@
-# 68. A page whose layout broke up is read again with one grey for ink
+# 69. A page whose layout broke up is read again with one grey for ink
 
 Date: 2026-12-31 - Status: accepted - Changes the second reading of ADR 65; builds on ADR 10 and 52
 
@@ -32,7 +32,7 @@ In `readMissedLines` (`packages/core/src/engine/tesseract.ts`):
   is kept.
 - The usual settings are put back after each reading, also when it fails. If one fails, the best reading so
   far is kept and the worker replaced before the next page (ADR 28).
-- `PIPELINE_VERSION` is 13.
+- `PIPELINE_VERSION` is 14.
 
 ## Measured
 

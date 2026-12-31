@@ -518,6 +518,7 @@
                   <div class="compare-page">
                     <img class="compare-image" alt="" />
                     <div class="textLayer"></div>
+                    <div class="compare-doubts" aria-hidden="true"></div>
                     <!-- Where someone tries to select on a page that is only an image; the caption says it to all. -->
                     <p class="compare-hint" aria-hidden="true">
                       This page is only an image, so there is no text to select here.
@@ -537,6 +538,7 @@
                   <div class="compare-page">
                     <img class="compare-image" alt="" />
                     <div class="textLayer"></div>
+                    <div class="compare-doubts" aria-hidden="true"></div>
                   </div>
                 </div>
               </figure>
@@ -548,6 +550,50 @@
             <input type="checkbox" class="show-text" />
             Show text
           </label>
+          <!-- Marks the words the OCR was unsure of and steps through them, over every page here (ADR 68). -->
+          <div class="compare-doubt" role="group" aria-label="Doubtful words" hidden>
+            <label class="option">
+              <input type="checkbox" class="show-doubts" />
+              Doubtful words
+            </label>
+            <button
+              class="btn compare-doubt-prev"
+              type="button"
+              aria-label="Previous doubtful word"
+              title="Previous doubtful word"
+              hidden
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  d="M4 10l4-4 4 4"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+            <button
+              class="btn compare-doubt-next"
+              type="button"
+              aria-label="Next doubtful word"
+              title="Next doubtful word"
+              hidden
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  d="M4 6l4 4 4-4"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+            <span class="compare-doubt-status"></span>
+          </div>
           <div class="compare-zoom" role="group" aria-label="Zoom">
             <button
               class="btn compare-zoom-out"
