@@ -108,6 +108,7 @@ test('a finished file opens beside its original, page by page, and lets go when 
 });
 
 test('both sides zoom and move as one, and stay sharp and selectable (ADR 67)', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' }); // sizes are read as soon as a step is pressed
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await page.setInputFiles('#file', pdfFile('report.pdf', await makeScannedPdf(page, [FOX, JUGS])));
@@ -232,6 +233,189 @@ test('both sides zoom and move as one, and stay sharp and selectable (ADR 67)', 
   await compare.getByRole('button', { name: '300%' }).click();
   await expect(fit).toHaveText('Fit');
   expect((await same()).left).toBe(0);
+});
+
+test('a zoom step glides from what shows, both sides alike, and a pinch does not (ADR 70)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await page.setInputFiles('#file', pdfFile('report.pdf', await makeScannedPdf(page, [FOX])));
+  const card = page.locator('.job').first();
+  await card.getByRole('button', { name: /^Convert/ }).click();
+  await expect(card).toHaveClass(/\bdone\b/, { timeout: 120_000 });
+  await card.getByRole('button', { name: 'Compare pages' }).click();
+  const compare = card.getByRole('dialog');
+  await expect(compare.locator('.compare-image[src]')).toHaveCount(2);
+  await compare.evaluate((dialog) => Promise.all(dialog.getAnimations().map((a) => a.finished)));
+
+  /**
+   * Do `act`, and hold any glide it starts at `at` ms (none by default: to its end). Both pages' widths over
+   * their window's: right before, right after, and there; and how many glides there were.
+   */
+  const step = (act: { click: string } | { wheel: number[] }, at?: number) =>
+    compare.evaluate(
+      (dialog, { act, at }) => {
+        const boxes = [...dialog.querySelectorAll<HTMLElement>('.compare-page')];
+        const ratios = () =>
+          boxes.map((box) => box.getBoundingClientRect().width / box.parentElement!.clientWidth);
+        const before = ratios();
+        if ('click' in act) dialog.querySelector<HTMLElement>(act.click)!.click();
+        else {
+          const [clientX, clientY] = [innerWidth * 0.7, innerHeight / 2];
+          const wheel = { ctrlKey: true, bubbles: true, cancelable: true, clientX, clientY };
+          for (const deltaY of act.wheel)
+            boxes[1]!.dispatchEvent(new WheelEvent('wheel', { ...wheel, deltaY }));
+        }
+        const glides = boxes.flatMap((box) => box.getAnimations());
+        for (const glide of glides) glide.pause();
+        for (const glide of glides) glide.currentTime = 0;
+        const after = ratios();
+        for (const glide of glides) at === undefined ? glide.finish() : (glide.currentTime = at);
+        return { before, after, there: ratios(), glides: glides.length };
+      },
+      { act, at },
+    );
+  const bothAt = ([original, result]: number[], ratio: number) => {
+    expect(original).toBeCloseTo(ratio, 2);
+    expect(result).toBeCloseTo(ratio, 2);
+  };
+
+  // It starts at the size that showed, and goes through the ones between.
+  const first = await step({ click: '.compare-zoom-in' }, 40);
+  expect(first.glides).toBe(2);
+  bothAt(first.after, 1);
+  expect(first.there[1]).toBeGreaterThan(1.05);
+  expect(first.there[1]).toBeLessThan(1.45);
+  expect(first.there[0]).toBeCloseTo(first.there[1]!, 3);
+  // Pressed again on the way, it goes on from there, and ends where two steps lead.
+  const second = await step({ click: '.compare-zoom-in' });
+  bothAt(second.after, first.there[1]!);
+  bothAt(second.there, 2);
+  // A notch of a mouse wheel is a step too. A trackpad's pinch comes in small parts: each shows at once.
+  expect((await step({ wheel: [120] })).glides).toBe(2);
+  // Nor does a large part of one glide, until it has paused.
+  const pinch = await step({ wheel: [-4, -40] });
+  expect(pinch.glides).toBe(0);
+  expect(pinch.there[1]).toBeGreaterThan(pinch.before[1]!);
+  await page.waitForTimeout(300);
+  expect((await step({ wheel: [-40] })).glides).toBe(2);
+  // Movement goes with reduced motion.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForFunction(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const still = await step({ click: '.compare-zoom-fit' });
+  expect(still.glides).toBe(0);
+  bothAt(still.after, 1);
+});
+
+test('zooming keeps the word being checked in view, and the arrows then move over the page (ADR 71)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' }); // places are read as soon as a step is pressed
+  await page.goto('/');
+  await page.setInputFiles('#file', pdfFile('report.pdf', await makeScannedPdf(page, [ODD, FOX])));
+  const card = page.locator('.job').first();
+  await card.getByRole('button', { name: 'Convert all 2 pages' }).click();
+  await expect(card).toHaveClass(/\bdone\b/, { timeout: 120_000 });
+  await card.getByRole('button', { name: 'Compare pages' }).click();
+  const compare = card.getByRole('dialog');
+  const [original, result] = [
+    compare.locator('.compare-pane.original'),
+    compare.locator('.compare-pane.result'),
+  ];
+  await expect(compare.locator('.compare-image[src]')).toHaveCount(2);
+  const fit = compare.locator('.compare-zoom-fit');
+  const zoomIn = compare.getByRole('button', { name: 'Zoom in' });
+
+  /** Is `word` wholly in view on the searchable side? */
+  const wordShows = (word: string) =>
+    compare.evaluate((dialog, word) => {
+      const view = dialog.querySelector('.compare-pages')!.getBoundingClientRect();
+      const frame = dialog.querySelector('.result .compare-window')!.getBoundingClientRect();
+      const text = document.createTreeWalker(
+        dialog.querySelector('.result .textLayer')!,
+        NodeFilter.SHOW_TEXT,
+      );
+      while (text.nextNode()) {
+        const start = text.currentNode.textContent!.indexOf(word);
+        if (start < 0) continue;
+        const range = document.createRange();
+        range.setStart(text.currentNode, start);
+        range.setEnd(text.currentNode, start + word.length);
+        const box = range.getBoundingClientRect();
+        const [left, right] = [box.left - frame.left, frame.right - box.right];
+        const [top, bottom] = [box.top - view.top, view.bottom - box.bottom];
+        return Math.min(left, right, top, bottom) > -1;
+      }
+      return null;
+    }, word);
+
+  // A doubtful word, with what was read, through every step in and back.
+  await compare.getByRole('checkbox', { name: 'Doubtful words' }).check();
+  await goToOddWord(compare, original);
+  for (const key of ['+', '+', '+', '-', '-', '-']) {
+    await page.keyboard.press(key);
+    await expect(result.locator('.doubt-ring')).toBeInViewport({ ratio: 1 });
+    await expect(result.locator('.doubt-read')).toBeInViewport({ ratio: 1 });
+    await expect(original.locator('.doubt-ring')).toBeInViewport({ ratio: 1 });
+  }
+  await expect(fit).toHaveText('Fit');
+  // At the edge of its window it is still the word, though what was read reaches past it.
+  await page.keyboard.press('+');
+  await page.keyboard.press('+');
+  await compare.evaluate(async (dialog) => {
+    const ring = dialog.querySelector('.result .doubt-ring')!.getBoundingClientRect();
+    const frame = dialog.querySelector('.result .compare-window')!.getBoundingClientRect();
+    dialog.querySelector('.compare-pages')!.scrollLeft -= frame.right - ring.right - 8;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  });
+  await expect(result.locator('.doubt-ring')).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('+');
+  await expect(result.locator('.doubt-ring')).toBeInViewport({ ratio: 1 });
+  await expect(result.locator('.doubt-read')).toBeInViewport({ ratio: 1 });
+  // A word searched for after it is the one being checked: this one is at the other end of its line.
+  await page.keyboard.press('0');
+  await compare.getByRole('searchbox').fill('dog');
+  await expect(compare.getByRole('status')).toHaveText(/with a match\.$/);
+  for (const zoom of ['150%', '200%', '300%']) {
+    await zoomIn.click();
+    await expect(fit).toHaveText(zoom);
+    expect(await wordShows('dog')).toBe(true);
+  }
+  await fit.click();
+  await compare.getByRole('checkbox', { name: 'Doubtful words' }).uncheck();
+
+  // A match, which is at the start of its line at the top of the page: far from the middle.
+  await compare.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(compare).toHaveAccessibleName('Page 2');
+  await expect(result.locator('.textLayer')).toContainText('quick');
+  await compare.getByRole('searchbox').fill('quick');
+  await expect(compare.getByRole('status')).toHaveText(/with a match\.$/);
+  for (const zoom of ['150%', '200%', '300%']) {
+    await zoomIn.click();
+    await expect(fit).toHaveText(zoom);
+    expect(await wordShows('quick')).toBe(true);
+  }
+
+  // The focus is on a button: the arrows move over the page all the same, and never turn it.
+  await zoomIn.focus();
+  const scrolled = () =>
+    compare.locator('.compare-pages').evaluate((el) => ({ left: el.scrollLeft, top: el.scrollTop }));
+  const from = await scrolled();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowDown');
+  const to = await scrolled();
+  expect(to.left).toBeGreaterThan(from.left);
+  expect(to.top).toBeGreaterThan(from.top);
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowUp');
+  expect(await scrolled()).toEqual(from);
+  await expect(compare).toHaveAccessibleName('Page 2');
+  // Fitting again, they turn it.
+  await page.keyboard.press('0');
+  await page.keyboard.press('ArrowLeft');
+  await expect(compare).toHaveAccessibleName('Page 1');
 });
 
 test('on a phone a zoomed page moves under the fingers, and the other side is at the same spot (ADR 67)', async ({

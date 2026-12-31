@@ -1,6 +1,6 @@
 # 67. The comparison zooms, both sides as one
 
-Date: 2026-12-31 - Status: accepted - Builds on ADR 36, 39, 42, 49 and 66
+Date: 2026-12-31 - Status: accepted, steps glide since ADR 70, their spot and the arrow keys as in ADR 71 - Builds on ADR 36, 39, 42, 49 and 66
 
 ## Context
 
