@@ -111,8 +111,7 @@ export function askForPages(
   filled: readonly number[],
 ): PagesQuestion {
   const field = formatPageRanges(filled);
-  const example =
-    EXAMPLES.find((text) => text !== field && !('error' in parsePageRanges(text, count))) ?? '';
+  const example = EXAMPLES.find((text) => text !== field && !('error' in parsePageRanges(text, count))) ?? '';
   const left = count - tried.size;
   if (!left) {
     const [before, after] = ['Try some again, like ', ', or convert the whole file.'];

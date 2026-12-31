@@ -13,7 +13,7 @@ screens and for phones.
 - **One bar over the pages and one under them, on a wide screen** (from 1024 pixels). A first version had three, with
   every control in sight; the maintainer's second design gives that height to the pages, about 85% of the window. On
   top are the file, the find box and "Overlays"; at the bottom paging, up to six pages nearby as
-  numbered pictures, the zoom in the middle and the next step (other pages to try, the whole file) at the end. Solid surfaces (`--desk`, `--desk-bar`) in
+  numbered pictures, the zoom in the middle and the next step (other pages to try, the whole file) at the end. Glossy surfaces (ADR 39) in
   light and dark, by the visitor's theme.
 - **"Overlays" is a menu** of switches for what to show over the page, with the page's figures under them. It is a
   `popover`, so Esc or a click outside closes it and not the dialog, and it is tinted while something in it is on. The
@@ -25,8 +25,9 @@ screens and for phones.
   the whole file's score. Its count of doubtful words is a button that marks them.
 - **Ctrl+F (Cmd+F on a Mac) goes to the find box,** as in PDF readers: the browser's own find sees only the page shown.
   Pressed again there, it is the browser's.
-- **Any page at once,** from a menu that is the browser's own `<select>`. "Page 2 of 3" counts the file's
-  pages; a try or a check lists only the pages it has.
+- **Any page at once,** by typing its number over the one shown, between the arrows and at every size. It counts the
+  file's own pages. It was a phone's only, beside a `<select>` on wider screens: finding page 214 in a menu of 300
+  was slow, and two ways to do one thing.
 - **The pictures** are numbered, as a try's pages need not follow each other. They are drawn after the page shown and only when on screen, so a file of
   hundreds of pages opens as fast as before (ADR 36 drew only the page shown).
 - **Zoom says its size and has a button to undo it.** One button used to do both, and looked like a figure. It
@@ -69,17 +70,26 @@ screens and for phones.
     was crowded. What to show over the page and the zoom are in a sheet that comes up over the page's foot, without
     covering the page, so what it changes shows at once; its button has a dot while something in it is on. It is a
     `popover`, so a tap outside or Esc closes it. The find box waits behind a button and is emptied when that
-    closes it. It is glass over the top of the page, so opening it moves nothing, and it grows out of its button
+    closes it, as Close, Esc and the phone's Back do there: with the box open they put it away and leave the
+    comparison open. It is glass over the top of the page, so opening it moves nothing, and it grows out of its button
     and goes back into it; from the keyboard at once (ADR 39).
-  - There, how the page read and its figures come above the page and scroll away with it. The switch says how many
+  - There, how the page read comes above the page and scrolls away with it: the same pill as a wide screen has on the
+    page, the score and then its doubtful words, which marks them. It has their share too ("23 doubtful (6%)"), as
+    the line of figures below it is gone from a phone. That line's height went over the sheet, so more of the page
+    behind shows. The switch says how many
     matches each side has, in place of the captions. The doubtful words' arrows and Fit width float over the page,
     only while the words are marked or the page is zoomed. Away from their checkbox the arrows say "Doubtful words"
     over the count: "5 of 23" alone told nobody what it counted.
-  - Its page number is in the footer only, and is the file's own: a box to type another over. Above it stood "Page 2
+  - Its page number is in the footer only. Above it stood "Page 2
     of 6" beside "1 of 3" below, two numbers for one page. A page that can't be shown (not tried, or not one of the
     pages to check) is said in a note, with the ones that can.
 - **A finger's swipe turns the page** while it fits its width. The page follows the finger and gives less at the
   first and last page. Not from the screen's edge, which is the phone's own gesture, and not while text is selected.
+- **Upright on a phone the comparison is a sheet that a finger can pull down to close** (`pull.ts`). It slid up from
+  the bottom already, but filled the screen, so nothing said so: now the page shows over its rounded top, with a bar
+  to pull. It is pulled by its top or the switch, or by a page scrolled to its own top, as phones' sheets are. It
+  follows the finger; let go, it closes from 30% down or with a flick, and otherwise goes back up. Nothing is lost by
+  closing: it opens again on the same page. On its side a phone has no height to spare, and keeps the full screen.
 - **For fingers everything is 44 pixels to press,** here and on the rest of the site. The one exception: on a narrow
   phone the page arrows give up to 8 pixels of their width to a long file's page number, before "of 350" goes.
 - **The page behind a dialog can't scroll and has no scrollbar** (`openModal` in `dialog.ts`): beside the dialog's

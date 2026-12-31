@@ -5,7 +5,9 @@ import { type Extent, fittingFont, inkExtents, type Measure, splitLine } from '.
 const measure: Measure = (text, family) =>
   [...text].reduce((sum, letter) => {
     if (family === 'monospace') return sum + 0.6;
-    return sum + (/[il.,']/.test(letter) ? 0.28 : /[mwMW]/.test(letter) ? 0.8 : family === 'serif' ? 0.48 : 0.56);
+    return (
+      sum + (/[il.,']/.test(letter) ? 0.28 : /[mwMW]/.test(letter) ? 0.8 : family === 'serif' ? 0.48 : 0.56)
+    );
   }, 0);
 
 describe('inkExtents', () => {

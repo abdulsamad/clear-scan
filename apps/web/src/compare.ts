@@ -8,6 +8,7 @@
 
 import type { DoubtfulWord, PageSize, PageViews } from '@clearscan/core';
 import { closeAnimated, openModal } from './dialog';
+import { createPull } from './pull';
 import { logError } from './errors';
 import { type Folded, findMatches, fold, type Needle, needle, sameNeedle } from './find';
 import { formatTilt, formatTurn, plural } from './format';
@@ -21,6 +22,7 @@ import {
   findAnnouncement,
   findStatusText,
   matchCountText,
+  doubtShare,
   pageStatsText,
 } from './wording';
 
@@ -255,10 +257,8 @@ export function createCompare({
   const dialog = tpl.content.firstElementChild?.cloneNode(true) as HTMLDialogElement;
   const q = <T extends Element>(selector: string) => dialog.querySelector(selector) as T;
   const title = q<HTMLElement>('.compare-title');
-  const position = q<HTMLElement>('.compare-position');
   const startBox = q<HTMLElement>('.compare-start');
   const steppers = q<HTMLElement>('.compare-steps');
-  const jump = q<HTMLSelectElement>('.compare-jump');
   const pageInput = q<HTMLInputElement>('.compare-goto-input');
   const pageNote = q<HTMLElement>('.compare-goto-note');
   const thumbsBox = q<HTMLElement>('.compare-thumbs');
@@ -362,6 +362,12 @@ export function createCompare({
     findBox.toggleAttribute('data-instant', !animate);
     dialog.classList.toggle('finding', open);
     findOpen.setAttribute('aria-expanded', String(open));
+    nameClose();
+  };
+  /** On a phone, with the find box over the page: Close, Esc and Back put that away first. */
+  const findOver = () => phone.matches && dialog.classList.contains('finding');
+  const nameClose = () => {
+    closeButton.ariaLabel = findOver() ? 'Close search' : null;
   };
   // On a phone, beside the way to other pages.
   const triedRow = document.createElement('p');
@@ -371,8 +377,8 @@ export function createCompare({
   triedRow.append(triedCount);
   const place = () => {
     more.hidePopover?.(); // missing in older browsers, where it is no sheet or menu (components.css)
+    nameClose();
     const wide = !compact.matches;
-    (wide ? prevButton : nameBox).after(jump);
     // There an icon, with its name as a tooltip (components.css).
     zoomFit.title = wide ? '' : 'Fit the width (0)';
     if (wide) {
@@ -398,8 +404,9 @@ export function createCompare({
       if (otherPages) triedRow.append(otherPages);
       end.append(actionsBox);
       viewBox.after(bar);
+      stats.remove(); // its doubtful words are in the score there
       info.prepend(score);
-      info.append(stats, otherPages ? triedRow : '');
+      if (otherPages) info.append(triedRow);
       floatBox.append(doubtStep, zoomFit);
       moreTip.before(options, zoomBox);
       // In use: a tablet's keyboard can leave a window as low as a phone's on its side.
@@ -421,16 +428,6 @@ export function createCompare({
   nameBox.textContent = nameBox.title = name; // cut short where it doesn't fit
   actionsBox.append(...actions);
   const pageCount = original.pageCount.toLocaleString();
-  const stops = steps.map(
-    (step, k) => new Option(`Page ${(step.original + 1).toLocaleString()} of ${pageCount}`, String(k)),
-  );
-  if (unit === 'tried page') {
-    const group = document.createElement('optgroup');
-    group.label = 'Pages you tried';
-    group.append(...stops);
-    jump.append(group);
-  } else jump.append(...stops);
-  jump.disabled = steps.length < 2;
   q<HTMLElement>('.compare-goto-total').textContent = `of ${pageCount}`;
   pageInput.ariaLabel = `Go to page, 1 to ${pageCount}`;
   steppers.style.setProperty('--digits', String(String(original.pageCount).length));
@@ -667,7 +664,9 @@ export function createCompare({
     zoomIn.setAttribute('aria-disabled', String(zoom === MAX_ZOOM));
     // But for a tablet, Fit width goes once the page fits.
     if (zoom === 1 && document.activeElement === zoomFit && (phone.matches || !compact.matches))
-      (!phone.matches ? zoomIn : nextButton.disabled ? closeButton : nextButton).focus({ preventScroll: true });
+      (!phone.matches ? zoomIn : nextButton.disabled ? closeButton : nextButton).focus({
+        preventScroll: true,
+      });
     pan(); // the scroller may have had to move back as the pages shrank
     const page = boxes[grab.side].getBoundingClientRect();
     pagesBox.scrollBy({
@@ -892,9 +891,7 @@ export function createCompare({
   };
   /** And how much of the top is under the find box, on a phone. */
   const underFind = () =>
-    phone.matches && dialog.classList.contains('finding')
-      ? findBox.offsetTop + findBox.offsetHeight + 8
-      : 0;
+    phone.matches && dialog.classList.contains('finding') ? findBox.offsetTop + findBox.offsetHeight + 8 : 0;
   /**
    * Scroll the pages, if `rect` isn't all in `view`, for it to start a third of the way in or, if its end
    * would be out of view then, as far in as it can.
@@ -1249,7 +1246,7 @@ export function createCompare({
     clearTimeout(noting);
     pageNote.classList.remove('shown');
   };
-  /** Go to the page typed on a phone, or say why not: after a try, or a check, only some can be shown. */
+  /** Go to the page typed, or say why not: after a try, or a check, only some can be shown. */
   const goToTyped = () => {
     const typed = pageInput.value.trim();
     pageInput.value = String((steps[at]?.original ?? 0) + 1);
@@ -1289,26 +1286,20 @@ export function createCompare({
     hideHint();
 
     hideSelected();
-    jump.value = String(k);
     pageInput.value = String(index + 1);
     hidePageNote();
     markThumbs();
     stats.textContent = '';
     const number = (index + 1).toLocaleString();
     title.textContent = `Page ${number}`;
-    position.textContent = steps.length > 1 ? `${k + 1} of ${steps.length}` : '';
-    if (steps.length > 1 && unit === 'tried page') {
-      const what = document.createElement('span');
-      what.textContent = ' tried'; // a phone says it in the line above the page
-      position.append(what);
-    }
     score.title = scoreLabel.textContent = point ? scoreText(point) : ''; // cut short where there is no room
     const unsure = point?.doubtful.length ?? 0;
     if (!unsure && document.activeElement === scoreDoubts) dialog.focus({ preventScroll: true });
     scoreDoubts.hidden = !unsure;
     const noun = document.createElement('span'); // left out where there is little room
     noun.textContent = unsure === 1 ? ' word' : ' words';
-    scoreDoubts.replaceChildren(`${unsure.toLocaleString()} doubtful`, noun);
+    const share = document.createElement('small'); // on a phone, once the page's words are counted
+    scoreDoubts.replaceChildren(`${unsure.toLocaleString()} doubtful`, noun, share);
     score.classList.toggle('low', point?.kind === 'low' || point?.kind === 'failed');
     score.classList.toggle('good', point?.kind === 'read');
     originalImage.alt = `Page ${number} as scanned`;
@@ -1379,11 +1370,16 @@ export function createCompare({
       drawInto(resultImage, `r${resultIndex}`, () => result.renderPage(resultIndex, width, run.signal), run),
     ] as const;
     const texts = [
-      placeText(1, result.renderTextLayer(resultIndex, resultText, run.signal), drawings[1]).then((hasText) => {
-        if (!run.signal.aborted && hasText)
-          stats.textContent = pageStatsText(countWords(shown[1]?.raw ?? ''), point?.doubtful.length ?? 0);
-        return hasText;
-      }),
+      placeText(1, result.renderTextLayer(resultIndex, resultText, run.signal), drawings[1]).then(
+        (hasText) => {
+          if (!run.signal.aborted && hasText) {
+            const words = countWords(shown[1]?.raw ?? '');
+            stats.textContent = pageStatsText(words, unsure);
+            if (unsure) share.textContent = ` (${doubtShare(words, unsure)})`;
+          }
+          return hasText;
+        },
+      ),
       // The original as selectable as the file itself is (ADR 42). Trying to select on a page
       // with no text shows a hint.
       placeText(0, original.renderTextLayer(index, originalText, run.signal), drawings[0]).then((hasText) => {
@@ -1548,14 +1544,18 @@ export function createCompare({
     );
   }
   findInput.addEventListener('input', onQuery, listen);
+  const closeFind = (animate: boolean) => {
+    if (document.activeElement === findInput) findOpen.focus();
+    showFind(false, animate);
+    findInput.value = ''; // nothing stays marked with no box to say why
+    onQuery();
+  };
   findOpen.addEventListener(
     'click',
     (event) => {
-      const opening = !dialog.classList.contains('finding');
-      showFind(opening, pressed(event));
-      if (opening) return findInput.focus();
-      findInput.value = ''; // nothing stays marked with no box to say why
-      onQuery();
+      if (dialog.classList.contains('finding')) return closeFind(pressed(event));
+      showFind(true, pressed(event));
+      findInput.focus();
     },
     listen,
   );
@@ -1581,6 +1581,10 @@ export function createCompare({
       if (event.key === 'Enter') {
         event.preventDefault();
         if (!event.altKey && !event.ctrlKey && !event.metaKey) goToMatch(event.shiftKey ? -1 : 1);
+      } else if (event.key === 'Escape' && phone.matches) {
+        // There the box lies over the page: Esc puts it away, as its button does, and never the dialog with it.
+        event.preventDefault();
+        closeFind(false);
       } else if (event.key === 'Escape' && findInput.value) {
         // Esc empties the box first, and the dialog stays open: cancelling the key stops the browser's
         // close request. Pressed again in the empty box, it closes the dialog as Esc does anywhere.
@@ -1605,8 +1609,8 @@ export function createCompare({
         findInput.focus();
         return findInput.select();
       }
-      // Typing wins: the arrows move the caret in the find box, and go through the menu of pages.
-      if (event.target === findInput || event.target === jump || event.target === pageInput) return;
+      // Typing wins: the arrows move the caret in the find box and the page box.
+      if (event.target === findInput || event.target === pageInput) return;
       if (event.altKey || event.ctrlKey || event.metaKey) return; // Ctrl and Cmd with + and - zoom the browser
       const zooms = { '+': 1, '=': 1, '-': -1, '0': 0 } as const;
       if (event.key in zooms) {
@@ -1630,7 +1634,6 @@ export function createCompare({
     },
     listen,
   );
-  jump.addEventListener('change', () => showPair(Number(jump.value), true), listen);
   // A phone's number pad may have no Enter: putting it away, or a tap elsewhere, goes to the page as well.
   pageInput.addEventListener('change', goToTyped, listen);
   // Selected, so a page typed takes the place of the one shown.
@@ -1737,23 +1740,61 @@ export function createCompare({
           apart: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
         }
       : null;
+  /** Upright, a phone shows all this as a sheet: pulled down by its top, or by a page that is at its own top. */
+  const upright = matchMedia('(max-width: 640px)');
+  const pull = createPull(dialog);
+  for (const top of [q<HTMLElement>('.compare-head'), viewBox]) {
+    let from: { x: number; y: number } | null = null;
+    const onTouch = (event: TouchEvent) => {
+      const finger = event.touches[0];
+      pull.release(event.timeStamp, event.type === 'touchend');
+      const starts = event.type === 'touchstart' && event.touches.length === 1 && upright.matches;
+      from = starts && finger ? { x: finger.clientX, y: finger.clientY } : null;
+      if (from) pull.touch(from.y, event.timeStamp);
+    };
+    for (const type of ['touchstart', 'touchend', 'touchcancel'] as const)
+      top.addEventListener(type, onTouch, { ...listen, passive: true });
+    top.addEventListener(
+      'touchmove',
+      (event) => {
+        const finger = event.touches[0];
+        if (!from || !finger) return;
+        const [x, y] = [Math.abs(finger.clientX - from.x), finger.clientY - from.y];
+        if (!pull.on && (y < 10 || y < x)) return; // a tap that slips is still a tap
+        if (event.cancelable) event.preventDefault();
+        pull.follow(finger.clientY, event.timeStamp);
+      },
+      { ...listen, passive: false },
+    );
+  }
   /** One finger moving sideways over a page that fits: the pages follow it, and turn when it lets go. */
-  let swipe: { x: number; y: number; since: number; by: number; on: boolean } | null = null;
+  let swipe: { x: number; y: number; since: number; by: number; on: boolean; atTop: boolean } | null = null;
   const lessMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const startSwipe = (event: TouchEvent) => {
     const finger = event.touches[0];
     if (!finger || event.touches.length > 1 || zoom > 1) return;
     const { clientX: x, clientY: y } = finger;
     if (Math.min(x, innerWidth - x) < SWIPE_EDGE) return;
-    swipe = { x, y, since: event.timeStamp, by: 0, on: false };
+    const atTop = upright.matches && pagesBox.scrollTop <= 0;
+    swipe = { x, y, since: event.timeStamp, by: 0, on: false, atTop };
+    pull.touch(y, event.timeStamp);
   };
   const followSwipe = (event: TouchEvent) => {
     const finger = event.touches[0];
     if (!swipe || !finger) return;
     const [x, y] = [finger.clientX - swipe.x, finger.clientY - swipe.y];
+    if (pull.on) {
+      if (event.cancelable) event.preventDefault();
+      return pull.follow(finger.clientY, event.timeStamp);
+    }
     if (!swipe.on) {
       if (Math.hypot(x, y) < 10) return;
       const selecting = getSelection()?.isCollapsed === false;
+      if (swipe.atTop && y > 1.5 * Math.abs(x) && !selecting && event.cancelable) {
+        event.preventDefault();
+        hideHint();
+        return pull.follow(finger.clientY, event.timeStamp);
+      }
       if (Math.abs(x) < 1.5 * Math.abs(y) || selecting || !event.cancelable) {
         swipe = null; // scrolling, or selecting
         return;
@@ -1781,6 +1822,7 @@ export function createCompare({
     pairBox.animate([{ transform: `translateX(${from}px)` }, { transform: 'none' }], motion());
   };
   const onTouches = (event: TouchEvent) => {
+    pull.release(event.timeStamp, event.type === 'touchend');
     endSwipe(event);
     if (event.type === 'touchstart') startSwipe(event);
     const now = event.touches.length === 2 ? fingers(event.touches) : null;
@@ -1893,11 +1935,16 @@ export function createCompare({
     );
   }
   // Close with an exit transition; Esc goes through the same path.
-  closeButton.addEventListener('click', () => void closeAnimated(dialog), listen);
+  closeButton.addEventListener(
+    'click',
+    (event) => (findOver() ? closeFind(pressed(event)) : void closeAnimated(dialog)),
+    listen,
+  );
   dialog.addEventListener(
     'cancel',
     (event) => {
       event.preventDefault();
+      if (findOver()) return closeFind(false);
       void closeAnimated(dialog);
     },
     listen,

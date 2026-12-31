@@ -70,15 +70,50 @@
             >
           </label>
           <div class="langs">
-            <span class="langs-label">Language</span>
-            <span class="langs-chosen" id="langs-chosen"></span>
-            <button type="button" class="link accent" id="langs-change" aria-haspopup="dialog">Change</button>
+            <div class="langs-row">
+              <span class="setting-icon"
+                ><svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="9" />
+                  <path
+                    d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"
+                  /></svg
+              ></span>
+              <span class="langs-label">Language</span>
+              <span class="langs-chosen" id="langs-chosen"></span>
+              <button type="button" class="link accent" id="langs-change" aria-haspopup="dialog">
+                Change
+              </button>
+            </div>
             <button type="button" class="link accent try-sample" id="try-sample">
-              No scan? Try a sample
+              <span>No scan?</span> Try a sample
             </button>
           </div>
           <label class="option">
             <input type="checkbox" id="force-ocr" />
+            <span class="setting-icon"
+              ><svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M20 12a8 8 0 1 1-2.4-5.7M20 3v4.5h-4.5" /></svg
+            ></span>
             Re-read pages that already have real text
           </label>
         </section>
@@ -457,7 +492,6 @@
           </span>
           <div class="compare-file">
             <span class="compare-name"></span>
-            <select class="compare-jump" aria-label="Go to page"></select>
           </div>
           <!-- A phone keeps the find box behind this. -->
           <button
@@ -695,9 +729,9 @@
                 /></svg
               ><span>Previous</span>
             </button>
-            <span class="compare-position"></span>
-            <!-- On a phone, in its place: the file's own page number, to type another over. -->
+            <!-- The file's own page number, to type another over. -->
             <label class="compare-goto">
+              <span class="compare-goto-word">Page</span>
               <input
                 class="compare-goto-input"
                 type="text"

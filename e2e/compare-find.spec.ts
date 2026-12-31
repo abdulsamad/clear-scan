@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { goToPage } from './comparison';
 import { addDigitalPage, type FixturePage, makeScannedPdf } from './fixtures';
 
 /** Pure scans: no text layer at all, so whatever the find box finds there, only OCR found. */
@@ -61,10 +62,6 @@ test('after a try: counts each side, marks the word and steps through the tried 
   await drop(page, 'scan.pdf', await makeScannedPdf(page, [FOX, JUGS, QUARTZ, ZEBRAS, ...REST]));
   const compare = await tryPages(page, '1-4');
   await expect(compare).toHaveAccessibleName('Page 1');
-  // Only the pages tried, counted as the file's own (ADR 72).
-  await expect(compare.getByRole('combobox', { name: 'Go to page' }).locator('option')).toHaveText(
-    [1, 2, 3, 4].map((n) => `Page ${n} of ${4 + REST.length}`),
-  );
   const find = compare.getByRole('searchbox', { name: 'Find a word on both sides' });
   const original = compare.locator('.compare-pane.original .compare-count');
   const result = compare.locator('.compare-pane.result .compare-count');
@@ -76,15 +73,20 @@ test('after a try: counts each side, marks the word and steps through the tried 
   await expect(find).toHaveAttribute('type', 'search');
   await expect(original).toHaveText('');
   await expect(status).toHaveText('');
-  await expect(nextMatch).toBeDisabled();
-  await expect(previousMatch).toBeDisabled();
+  await expect(nextMatch).toBeHidden();
+  await expect(previousMatch).toBeHidden();
+  // Pages are the file's own (ADR 72): one not tried can't be shown, and a note says which can.
+  await expect(compare.locator('.compare-goto')).toContainText(`of ${4 + REST.length}`);
+  await goToPage(compare, 5);
+  await expect(compare.locator('.compare-goto-note')).toHaveText("Page 5 wasn't tried. Tried: 1-4.");
+  await expect(compare).toHaveAccessibleName('Page 1');
 
   // A word only OCR found: the pure scan has no text to search, the searchable side has it once.
   await find.fill('quick');
   await expect(original).toHaveText('No text');
   await expect(result).toHaveText('1 match');
   await expect.poll(() => marked(page)).toBe(1);
-  await expect(status).toHaveText('1 of 2 tried pages with a match');
+  await expect(status).toHaveText('1 of 2 pages');
   await expect(nextMatch).toBeEnabled();
   await expect(previousMatch).toBeDisabled();
   // Read out from a polite live region once typing pauses.
@@ -117,10 +119,10 @@ test('after a try: counts each side, marks the word and steps through the tried 
 
   // Enter goes to the next page with a match, Shift+Enter back.
   await find.fill('quick');
-  await expect(status).toHaveText('1 of 2 tried pages with a match');
+  await expect(status).toHaveText('1 of 2 pages');
   await find.press('Enter');
   await expect(compare).toHaveAccessibleName('Page 4');
-  await expect(status).toHaveText('2 of 2 tried pages with a match');
+  await expect(status).toHaveText('2 of 2 pages');
   await expect(result).toHaveText('1 match');
   await expect(nextMatch).toBeDisabled();
   await expect(previousMatch).toBeEnabled();
@@ -133,14 +135,14 @@ test('after a try: counts each side, marks the word and steps through the tried 
   await compare.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(compare).toHaveAccessibleName('Page 2');
   await expect(result).toHaveText('No matches');
-  await expect(status).toHaveText('2 tried pages with a match');
+  await expect(status).toHaveText('2 pages');
   await nextMatch.click();
   await expect(compare).toHaveAccessibleName('Page 4');
 
   // A word on no page.
   await find.fill('xylophone');
   await expect(result).toHaveText('No matches');
-  await expect(status).toHaveText('No tried pages with a match');
+  await expect(status).toHaveText('No matches');
   await expect.poll(() => marked(page)).toBe(0);
 
   // The query stays across closing and opening again, and is marked again; the registry is emptied
@@ -200,7 +202,7 @@ test('after converting: a phrase on both sides of a digital page, and the pages 
   await find.fill('over the');
   await expect(original.locator('.compare-count')).toHaveText('No text');
   await expect(result.locator('.compare-count')).toHaveText('1 match');
-  await expect(status).toHaveText('1 of 2 pages with a match');
+  await expect(status).toHaveText('1 of 2 pages');
   await expect(compare.locator('.compare-announce[role=status]')).toHaveText(
     'Page 1: original no text, searchable 1 match. 1 of 2 pages with a match.',
   );
@@ -212,7 +214,7 @@ test('after converting: a phrase on both sides of a digital page, and the pages 
   await expect(compare).toHaveAccessibleName('Page 3');
   await expect(original.locator('.compare-count')).toHaveText('1 match');
   await expect(result.locator('.compare-count')).toHaveText('1 match');
-  await expect(status).toHaveText('2 of 2 pages with a match');
+  await expect(status).toHaveText('2 of 2 pages');
   await expect.poll(() => marked(page)).toBe(2);
   await expect(original.locator('.endOfContent')).toHaveCount(1);
   expect(await layerText(original.locator('.textLayer'))).toBe(await readText(input, 3));
@@ -221,7 +223,7 @@ test('after converting: a phrase on both sides of a digital page, and the pages 
   await find.fill('quick brown');
   await expect(original.locator('.compare-count')).toHaveText('1 match');
   await expect(result.locator('.compare-count')).toHaveText('1 match');
-  await expect(status).toHaveText('2 of 2 pages with a match');
+  await expect(status).toHaveText('2 of 2 pages');
 
   // Typing wins over the dialog's page keys.
   await find.press('ArrowLeft');
@@ -233,9 +235,9 @@ test('after converting: a phrase on both sides of a digital page, and the pages 
   // Accents are ignored until the query has some; then only that spelling counts. Page 3, read in the
   // background while page 1 is shown, is folded again for the accented query there, not in the key.
   await find.fill('resume');
-  await expect(status).toHaveText('1 page with a match');
+  await expect(status).toHaveText('1 page');
   await find.fill('r\u00e9sum\u00e9');
-  await expect(status).toHaveText('1 page with a match');
+  await expect(status).toHaveText('1 page');
   await find.press('Enter');
   await expect(compare).toHaveAccessibleName('Page 3');
   await expect(original.locator('.compare-count')).toHaveText('1 match');
@@ -284,7 +286,7 @@ test('finds a word in vertical Japanese, which pdf.js reads a character per line
   await expect(result.locator('.textLayer br').first()).toBeAttached();
   await compare.getByRole('searchbox', { name: 'Find a word on both sides' }).fill('名前');
   await expect(result.locator('.compare-count')).toHaveText('1 match');
-  await expect(compare.locator('.compare-found')).toHaveText('1 of 1 tried page with a match');
+  await expect(compare.locator('.compare-found')).toHaveText('1 of 1 page');
   await expect.poll(() => marked(page)).toBe(1);
 });
 

@@ -1033,6 +1033,13 @@ footer {
   font-size: 13px;
   color: var(--ink-3);
 }
+/* One row of settings on a phone. */
+.langs-row {
+  display: contents;
+}
+.setting-icon {
+  display: none;
+}
 .langs-chosen {
   color: var(--ink);
   font-weight: 500;
@@ -1043,6 +1050,7 @@ footer {
 }
 /* At the end of the row, which costs the panel no height (ADR 63). */
 .try-sample {
+  gap: 0.3em;
   margin-inline-start: auto;
 }
 @media (hover: hover) and (pointer: fine) {
@@ -1064,7 +1072,7 @@ html:has(dialog:modal) body {
   padding: 0;
   border-radius: var(--radius-l);
   color: var(--ink);
-  background: var(--glass-strong);
+  background: var(--gloss-shine), var(--glass-strong);
   overflow: hidden;
   /* Closed (and closing) state. Exits are quicker than enters. languages.ts sets data-closing and
      waits for this transition before calling close(), so the exit plays in every browser. */
@@ -1073,6 +1081,18 @@ html:has(dialog:modal) body {
 }
 .sheet[open] {
   display: flex;
+}
+/* The light on its edge, over whatever is in it. */
+.sheet::after {
+  content: '';
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 1px 0 var(--gloss-edge),
+    inset 0 0 0 1px color-mix(in srgb, var(--gloss-edge) 45%, transparent);
+  pointer-events: none;
 }
 .sheet[open]:not([data-closing]) {
   opacity: 1;
@@ -1167,8 +1187,6 @@ html:has(dialog:modal) body {
   padding: 0 12px;
 }
 .lang-group h3 {
-  position: sticky;
-  top: 0;
   margin: 0;
   padding: 10px 8px 6px;
   font-size: 12px;
@@ -1176,7 +1194,6 @@ html:has(dialog:modal) body {
   letter-spacing: 0.02em;
   text-transform: uppercase;
   color: var(--ink-3);
-  background: var(--glass-strong);
 }
 .lang {
   display: flex;
@@ -1564,7 +1581,9 @@ html:has(dialog:modal) body {
   max-height: none;
   flex-direction: column;
   border: 1px solid var(--hairline);
-  background: var(--desk);
+  background: var(--gloss-shine), var(--gloss-desk);
+  -webkit-backdrop-filter: blur(32px) saturate(180%);
+  backdrop-filter: blur(32px) saturate(180%);
   box-shadow: var(--shadow);
 }
 .compare:modal {
@@ -1597,7 +1616,7 @@ html:has(dialog:modal) body {
   align-items: center;
   gap: 8px 16px;
   padding: 10px 20px;
-  background: var(--desk-bar);
+  background: var(--gloss-bar);
 }
 .compare-head,
 .compare-bar {
@@ -1620,34 +1639,6 @@ html:has(dialog:modal) body {
   white-space: nowrap;
   font-size: 14px;
   font-weight: 500;
-}
-/* The browser's own menu, so it works as the visitor's other menus do; only its face is ours. */
-.compare-jump {
-  appearance: none;
-  field-sizing: content; /* where it can: as wide as the page shown, not as its widest choice */
-  margin-left: -4px;
-  padding: 1px 20px 1px 4px;
-  border: 0;
-  border-radius: 6px;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23858b9a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-    no-repeat right 3px center / 13px;
-  color: var(--ink-2);
-  font: inherit;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-}
-.compare-jump option {
-  background: var(--desk-bar);
-  color: var(--ink);
-}
-.compare-jump:disabled {
-  background: none;
-  opacity: 1;
-  cursor: default;
-}
-.compare-jump:focus-visible {
-  outline: 2px solid var(--accent);
 }
 .compare-close {
   flex: none;
@@ -2073,17 +2064,89 @@ html:has(dialog:modal) body {
   gap: 10px;
   grid-column: 2;
 }
-.compare-position {
-  min-width: 6ch;
+/* The file's own page number, to type another over. Where a long file's total has no room it wraps, out of sight,
+   and the box keeps its place. */
+.compare-goto {
+  --tall: 32px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 6px;
+  min-width: min-content;
+  height: var(--tall);
+  padding-inline: 5px; /* for the focus ring */
+  overflow: hidden;
+  line-height: var(--tall);
   color: var(--ink-2);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.compare-goto-input {
+  flex: none;
+  box-sizing: content-box;
+  width: calc(max(var(--digits), 2) * 1ch);
+  height: calc(var(--tall) - 12px);
+  margin: 5px 0;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: 6px;
+  background: var(--desk-bar);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  line-height: normal;
   text-align: center;
 }
-.compare-position:empty,
-.compare-goto,
+.compare-goto-input:focus {
+  border-color: var(--accent);
+  outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.compare-goto-input:disabled {
+  border-color: transparent;
+  background: none;
+  opacity: 1;
+}
+/* Why a page typed can't be shown: above its box, and above what else floats there. */
 .compare-goto-note {
-  display: none;
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  width: max-content;
+  max-width: min(300px, 100% - 32px);
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid transparent; /* drawn in forced colours, where the background goes */
+  border-radius: 14px;
+  background: var(--paper-ink);
+  box-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.5);
+  color: var(--paper);
+  font-size: 14px;
+  line-height: 1.4;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    visibility var(--dur-fast);
+}
+.compare-goto-note.shown {
+  opacity: 1;
+  visibility: visible;
+}
+.compare-float:has(.compare-doubt-step .btn:not([hidden]), .compare-zoom-fit[aria-disabled='false'])
+  .compare-goto-note {
+  bottom: 76px;
+}
+/* What floats over the page's foot, taking no room. */
+.compare-float {
+  position: relative;
+  z-index: 2; /* over the page fading out */
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 12px;
+  height: 0;
 }
 .compare-start {
   display: flex;
@@ -2300,10 +2363,10 @@ html:has(dialog:modal) body {
 .compare :is(.compare-zoom-fit, .compare-export) svg,
 .compare-thumb-number,
 .compare-score-doubts,
+.compare-score-doubts small,
 .compare .option small,
 .compare-zoom-label,
 .compare-info,
-.compare-float,
 .compare-doubt-label,
 .compare-more {
   display: none;
@@ -2348,8 +2411,7 @@ html:has(dialog:modal) body {
     justify-content: space-between;
   }
 }
-/* For fingers: 44 pixels to press. The page's number is what changes, so it is the larger of the two lines, and
-   its menu opens from the file's name as well. (Under 16 pixels iOS zooms in on it.) */
+/* For fingers: 44 pixels to press. */
 @media (pointer: coarse), (max-width: 640px), (max-height: 500px) {
   .compare .btn,
   .compare .option,
@@ -2375,29 +2437,11 @@ html:has(dialog:modal) body {
     width: 40px;
     height: 52px;
   }
-  .compare-file {
-    position: relative;
-    align-content: start;
-    min-width: 9.5rem;
-    min-height: 44px;
+  .compare-goto {
+    --tall: 42px;
   }
-  .compare-name {
-    font-size: 12px;
-    line-height: 18px;
-    color: var(--ink-2);
-  }
-  .compare-jump {
-    position: absolute;
-    top: 0;
-    left: 16px; /* under the name, past the line before it */
-    max-width: 100%;
-    height: 44px;
-    padding: 19px 22px 1px 4px;
-    background-position: right 3px top 25px;
-    color: var(--ink);
-    font-size: 16px;
-    font-weight: 600;
-    line-height: 24px;
+  .compare-goto-input {
+    font-size: 16px; /* under it iOS zooms in */
   }
 }
 /* Which page shows on a phone (compare.ts, ADR 66): a pill with the two sides, the result first. */
@@ -2414,11 +2458,13 @@ html:has(dialog:modal) body {
     height: 100dvh;
     border: 0;
     border-radius: 0;
+    background: var(--gloss-shine), var(--desk);
+    /* The page behind hardly shows, and blurring it again for every step of a pull is work for a phone. */
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
   .compare-brand,
-  .compare-start,
-  .compare-jump,
-  .compare-position {
+  .compare-start {
     display: none; /* the page is in the footer, by the thumb */
   }
   .compare-head {
@@ -2562,18 +2608,62 @@ html:has(dialog:modal) body {
     color: var(--accent);
     font-size: 14px;
   }
-  /* In full: there is room for two lines, and nothing above it that a wrap would move. */
+  /* The page's score and the way to its doubtful words, as a wide screen has on the page. In full: there is
+     room for two lines, and nothing above it that a wrap would move. */
   .compare-score {
-    padding: 5px 12px;
-    border-radius: 15px;
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 14px;
+    border-color: transparent; /* drawn in forced colours, where the background goes */
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+    color: var(--ink);
+    overflow: visible;
+    line-height: 20px;
     white-space: normal;
   }
-  .compare-stats {
-    justify-self: start;
-    min-height: 20px; /* its line is kept until it comes */
-    padding-left: 2px;
-    font-size: 13px;
-    line-height: 20px;
+  .compare-score:is(.good, .low) {
+    border-color: transparent;
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+    color: var(--ink);
+  }
+  .compare-score:is(.good, .low)::before {
+    flex: none;
+    background: var(--tone);
+  }
+  .compare-score-doubts:not([hidden]) {
+    position: relative;
+    display: block;
+    flex: none;
+    align-self: stretch;
+    margin: 0 -14px 0 14px;
+    padding: 0 14px 0 12px;
+    border: 0;
+    border-left: 1px solid var(--hairline);
+    border-radius: 0 18px 18px 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline dotted 1.5px var(--doubt-line);
+    text-underline-offset: 4px;
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+  .compare-score-doubts::after {
+    content: '';
+    position: absolute;
+    inset: -5px 0; /* a finger's height to press */
+  }
+  .compare-score-doubts[aria-pressed='true'] {
+    background: color-mix(in srgb, var(--doubt-line) 28%, transparent);
+    text-decoration-color: transparent;
+  }
+  .compare-score-doubts span {
+    display: none; /* "words" */
+  }
+  .compare-score-doubts small {
+    display: inline;
+    font-size: inherit;
   }
   .compare-pair {
     padding: 16px 16px 24px;
@@ -2583,15 +2673,6 @@ html:has(dialog:modal) body {
 @media (max-width: 640px), (max-height: 500px), (min-width: 1024px) {
   .compare:has(.show-doubts:checked, .compare-zoom-fit[aria-disabled='false']) .compare-pair {
     padding-bottom: 88px; /* the page's last lines come out from under what floats there */
-  }
-  .compare-float {
-    position: relative;
-    z-index: 2; /* over the page fading out */
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
-    gap: 12px;
-    height: 0;
   }
   /* On the paper, so dark in both themes, as the notes on it are. */
   .compare-doubt-step,
@@ -2690,78 +2771,16 @@ html:has(dialog:modal) body {
     border-radius: 50%;
     background: none;
   }
-  /* Where a long file's total has no room it wraps, out of sight, and the box keeps its place. */
   .compare-goto {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    column-gap: 6px;
-    min-width: min-content;
-    height: 44px;
-    padding-inline: 3px; /* for the focus ring */
-    overflow: hidden;
-    line-height: 44px;
-    color: var(--ink-2);
+    --tall: 44px;
+    padding-inline: 3px;
     font-size: 15px;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
+  }
+  .compare-goto-word {
+    display: none;
   }
   .compare-goto-input {
-    flex: none;
-    box-sizing: content-box;
-    width: calc(max(var(--digits), 2) * 1ch);
-    height: 30px;
-    margin: 6px 0;
-    padding: 0 5px;
-    border: 1px solid var(--hairline);
     border-radius: 9px;
-    background: var(--desk-bar);
-    color: var(--ink);
-    font: inherit;
-    font-size: 16px; /* under it iOS zooms in */
-    font-weight: 600;
-    text-align: center;
-  }
-  .compare-goto-input:focus {
-    border-color: var(--accent);
-    outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
-  }
-  .compare-goto-input:disabled {
-    border-color: transparent;
-    background: none;
-    opacity: 1;
-  }
-  /* Why a page typed can't be shown: above its box, and above what else floats there. */
-  .compare-goto-note {
-    position: absolute;
-    bottom: 16px;
-    left: 16px;
-    display: block;
-    width: max-content;
-    max-width: min(300px, 100% - 32px);
-    margin: 0;
-    padding: 10px 14px;
-    border: 1px solid transparent; /* drawn in forced colours, where the background goes */
-    border-radius: 14px;
-    background: var(--paper-ink);
-    box-shadow: 0 8px 24px -8px rgb(0 0 0 / 0.5);
-    color: var(--paper);
-    font-size: 14px;
-    line-height: 1.4;
-    pointer-events: none;
-    opacity: 0;
-    visibility: hidden;
-    transition:
-      opacity var(--dur-fast) var(--ease-out),
-      visibility var(--dur-fast);
-  }
-  .compare-goto-note.shown {
-    opacity: 1;
-    visibility: visible;
-  }
-  .compare-float:has(.compare-doubt-step .btn:not([hidden]), .compare-zoom-fit[aria-disabled='false'])
-    .compare-goto-note {
-    bottom: 76px;
   }
   .compare-end {
     flex: none;
@@ -2956,8 +2975,10 @@ html:has(dialog:modal) body {
       overscroll-behavior: contain;
       border: 0;
       border-radius: 24px 24px 0 0;
-      background: var(--desk-bar);
-      box-shadow: 0 -12px 48px -12px rgb(0 0 0 / 0.35);
+      background: var(--gloss-shine), var(--desk-bar);
+      box-shadow:
+        0 -12px 48px -12px rgb(0 0 0 / 0.35),
+        inset 0 1px 0 var(--gloss-edge);
       color: var(--ink);
       opacity: 0;
       transition:
@@ -3246,20 +3267,6 @@ html:has(dialog:modal) body {
     border-color: transparent;
     background: none;
   }
-  .compare-position {
-    display: none; /* the menu of pages is between the arrows */
-  }
-  .compare-jump {
-    position: static;
-    height: 30px;
-    margin: 0;
-    padding: 0 20px 0 6px;
-    background-position: right 3px center;
-    color: var(--ink);
-    font-size: 13px;
-    font-weight: 500;
-    line-height: normal;
-  }
   .compare-thumbs:not([hidden]) {
     padding-left: 16px;
     border-left: 1px solid var(--hairline);
@@ -3395,10 +3402,6 @@ html:has(dialog:modal) body {
     .compare .compare-zoom .compare-zoom-fit {
       width: 44px;
     }
-    .compare-jump {
-      height: 44px;
-      font-size: 16px; /* under it iOS zooms in */
-    }
     .compare .compare-more .option {
       height: 48px;
     }
@@ -3440,8 +3443,12 @@ html:has(dialog:modal) body {
       padding: 8px 16px 14px;
       border: 1px solid var(--hairline);
       border-radius: 14px;
-      background: var(--desk-bar);
-      box-shadow: var(--shadow);
+      background: color-mix(in srgb, var(--desk-bar) 84%, transparent);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      backdrop-filter: blur(24px) saturate(180%);
+      box-shadow:
+        var(--shadow),
+        inset 0 1px 0 var(--gloss-edge);
       color: var(--ink);
       opacity: 0;
       transition:
@@ -3520,6 +3527,30 @@ html:has(dialog:modal) body {
   }
 }
 @media (max-width: 640px) {
+  /* A sheet: the page behind shows over its top, and the bar there says it can be pulled down (pull.ts). */
+  .sheet.compare {
+    height: calc(100dvh - 40px - env(safe-area-inset-top, 0px));
+    margin: auto 0 0;
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  }
+  .compare-head {
+    position: relative;
+    padding-top: 20px;
+  }
+  .compare-head::before {
+    content: '';
+    position: absolute;
+    top: 7px;
+    left: calc(50% - 18px);
+    width: 36px;
+    height: 5px;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--ink) 24%, transparent);
+  }
+  .compare-head,
+  .compare-view {
+    touch-action: none; /* a pull on them is the sheet's */
+  }
   .compare-head,
   .compare-bar {
     border-bottom: 0;
@@ -3551,7 +3582,7 @@ html:has(dialog:modal) body {
     display: flex;
     flex: none;
     padding: 0 16px 16px;
-    background: var(--desk-bar);
+    background: var(--gloss-bar);
     border-bottom: 1px solid var(--hairline);
   }
   .compare-view label {
@@ -3678,7 +3709,7 @@ html:has(dialog:modal) body {
     transform: none;
   }
 }
-/* Full screen on a phone, so it rises from the bottom edge as a sheet does there and goes back down
+/* As wide as a phone and nearly as high, so it rises from the bottom edge as a sheet does there and goes back down
    (quicker), rather than growing from the middle with its edges showing. Reduced motion keeps the
    .sheet fade. */
 @media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
@@ -4192,9 +4223,6 @@ html:has(dialog:modal) body {
 .compare-thumb {
   transition: border-color var(--dur-fast) var(--ease-out);
 }
-.compare-jump {
-  transition: background-color var(--dur-fast) var(--ease-out);
-}
 /* The edge of the upload panel and of a file's card, and of nothing else, is a small prism: it splits the light
    where the pointer is near (prism.ts says where). Not inherited, so a move restyles the card and nothing in it. */
 @property --tint {
@@ -4227,7 +4255,8 @@ html:has(dialog:modal) body {
       padding: 2px; /* how wide the edge is */
       border-radius: inherit;
       background: conic-gradient(from 210deg at var(--px) var(--py), var(--prism));
-      mask-image: radial-gradient(260px circle at var(--px) var(--py), #000, transparent), linear-gradient(#000 0 0),
+      mask-image:
+        radial-gradient(260px circle at var(--px) var(--py), #000, transparent), linear-gradient(#000 0 0),
         linear-gradient(#000 0 0);
       mask-clip: border-box, content-box, border-box;
       mask-composite: intersect, exclude, add;
@@ -4277,9 +4306,6 @@ html:has(dialog:modal) body {
   .compare-thumb:not([data-current]):hover {
     border-color: var(--accent);
   }
-  .compare-jump:not(:disabled):hover {
-    background-color: color-mix(in srgb, var(--ink) 6%, transparent);
-  }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   main .btn.primary:not([aria-disabled='true'], :disabled):hover {
@@ -4313,7 +4339,7 @@ html:has(dialog:modal) body {
   .langs {
     align-items: center;
   }
-  :is(.langs, .actions, .job-hint, .unfinished-row, .review-actions) > .link {
+  :is(.langs, .langs-row, .actions, .job-hint, .unfinished-row, .review-actions) > .link {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -4369,16 +4395,11 @@ html:has(dialog:modal) body {
     font-size: 17px;
   }
 
-  /* The zone, then its settings as rows with a line between, then the way in for who has no scan. */
+  /* The zone, then its settings as one group of rows, then the way in for who has no scan. */
   .tool .panel {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
+    grid-template-columns: minmax(0, 1fr);
     padding: 12px;
-  }
-  .tool .panel > :is(.drop, .option),
-  .langs > .try-sample {
-    grid-column: 1 / -1;
   }
   .langs {
     display: contents;
@@ -4391,37 +4412,127 @@ html:has(dialog:modal) body {
   .drop-icon {
     margin-bottom: 14px;
   }
-  .langs-label,
-  .langs-chosen,
-  .langs > #langs-change {
-    margin-top: 8px;
+  .langs-row,
+  .tool .panel > .option {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 60px;
+    padding: 12px;
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
     font-size: 15px;
+    line-height: 1.35;
+    color: var(--ink);
   }
-  .langs-label {
-    padding-left: 8px;
-    color: var(--ink-2);
-  }
-  .langs-chosen {
-    padding-block: 14px;
-    padding-inline: 12px 4px;
-    text-align: end;
+  .langs-row {
+    margin-top: 12px;
+    border-radius: 16px 16px 0 0;
   }
   .tool .panel > .option {
-    gap: 12px;
-    min-height: 56px;
-    padding: 12px 8px;
+    border-radius: 0 0 16px 16px;
+  }
+  /* The line between them starts at their words, as in a phone's own settings. */
+  .tool .panel > .option::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 60px;
     border-top: 1px solid var(--hairline);
-    font-size: 15px;
-    line-height: 1.4;
+  }
+  .setting-icon {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    color: var(--link);
+  }
+  .langs-label {
+    font-weight: 500;
+  }
+  .tool .panel > .option {
+    font-weight: 500;
+  }
+  .langs-chosen {
+    flex: 1;
+    min-width: 0;
+    font-weight: 400;
+    text-align: end;
+    color: var(--ink-2);
+  }
+  /* The whole row opens the list: its button is an arrow there, still called Change. */
+  .langs-row > #langs-change {
+    flex: none;
+    width: 8px;
+    min-height: 0;
+    padding: 0;
+    font-size: 0;
+  }
+  .langs-row > #langs-change::before {
+    content: '';
+    display: block;
+    flex: none;
+    width: 9px;
+    height: 9px;
+    margin-left: -3px;
+    border: solid var(--ink-3);
+    border-width: 2px 2px 0 0;
+    rotate: 45deg;
+  }
+  .langs-row > #langs-change::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+  }
+  .langs-row:active {
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+  .langs-row:has(:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  /* On or off, so a switch, as in the comparison's own sheet. */
+  .tool .panel > .option input {
+    order: 1;
+    place-content: center start;
+    width: 50px;
+    height: 30px;
+    margin: 0 0 0 auto;
+    padding: 2px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: color-mix(in srgb, var(--ink) 20%, transparent);
+  }
+  .tool .panel > .option input:checked {
+    background: var(--accent);
+  }
+  .tool .panel > .option input::before {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+    mask: none;
+    opacity: 1;
+    transform: none;
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+  .tool .panel > .option input:checked::before {
+    transform: translateX(20px);
   }
   .langs > .try-sample {
     order: 1;
     justify-content: center;
     min-height: 48px;
-    margin: 4px 0 0;
-    border-radius: 14px;
-    background: color-mix(in srgb, var(--accent) 9%, transparent);
+    margin: 4px 0 -4px; /* no fill: with one it outdid choosing a file */
     font-size: 15px;
+  }
+  .try-sample span {
+    color: var(--ink-2);
+    font-weight: 400;
   }
   .facts {
     gap: 20px;
@@ -4462,6 +4573,38 @@ html:has(dialog:modal) body {
   }
   .faq .answer > p:not(:last-child) {
     padding-bottom: 12px;
+  }
+
+  /* Nobody drags a file on a phone: there the zone is a button to press, not a dashed box to drop on. */
+  @media (hover: none) and (pointer: coarse) {
+    main.tool:not(:has(.job)) .drop {
+      padding: 20px 8px 8px;
+      border-color: transparent;
+      background: none;
+    }
+    main.tool:not(:has(.job)) .drop-icon {
+      margin-bottom: 12px;
+      background: color-mix(in srgb, var(--accent) 12%, transparent);
+      box-shadow: none;
+      color: var(--link);
+    }
+    main.tool:not(:has(.job)) .drop strong {
+      justify-self: stretch;
+      padding: 15px 20px;
+      border-radius: var(--radius-pill);
+      background: linear-gradient(180deg, var(--accent-2), var(--accent));
+      box-shadow:
+        0 4px 12px -4px color-mix(in srgb, var(--accent) 70%, transparent),
+        inset 0 1px 0 rgb(255 255 255 / 0.25);
+      color: var(--on-accent);
+      line-height: 22px;
+    }
+    main.tool:not(:has(.job)) .drop .sub {
+      margin-top: 6px;
+    }
+    main.tool:not(:has(.job)) .drop .sub .for-touch {
+      display: none; /* the button says it */
+    }
   }
 
   /* With files here the headline has done its work: what is left is a line to add more, and the settings. */
@@ -4672,7 +4815,8 @@ html:has(dialog:modal) body {
     font-size: 16px;
   }
 
-  /* The language picker comes up from the bottom edge, by the thumb, and is solid: it covers most of the page. */
+  /* The language picker comes up from the bottom edge, by the thumb, and nothing shows through: it covers most of
+     the page. */
   #langs-dialog {
     width: 100%;
     max-width: none;
@@ -4681,12 +4825,9 @@ html:has(dialog:modal) body {
     margin-bottom: 0;
     border-width: 1px 0 0;
     border-radius: 20px 20px 0 0;
-    background: var(--desk-bar);
+    background: var(--gloss-shine), var(--desk-bar);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
-  }
-  #langs-dialog .lang-group h3 {
-    background: var(--desk-bar);
   }
   #langs-dialog .sheet-head {
     padding: 24px 20px 16px;
@@ -4729,5 +4870,30 @@ html:has(dialog:modal) body {
       opacity: 1;
       transform: translateY(100%);
     }
+  }
+}
+
+/* ---- Dialogs without glass: asked for, or a browser that can't blur what is behind ------------ */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .sheet,
+  .sheet.compare,
+  .compare-more {
+    background: var(--desk-bar) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .sheet.compare {
+    background: var(--desk) !important;
+  }
+  .compare-head,
+  .compare-bar,
+  .compare-foot,
+  .compare-view {
+    background: var(--desk-bar);
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sheet.compare {
+    background: var(--gloss-shine), var(--desk);
   }
 }

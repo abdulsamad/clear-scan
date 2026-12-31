@@ -44,6 +44,10 @@ already taken from.
   brand's blue, and nothing else does: on every card it was too much (`prism.ts` says where the pointer
   is; only opacity and colour are animated). On a light page the two also take a tint of that blue under the pointer
   (`--pane-tint`), and at rest only a thin rim, without which white glass can't be seen; a tint at rest looked heavy.
+- **Both dialogs have a gloss** (2026-12-31, the maintainer's wish): light from the top left, the brand's blue from the
+  far corner, a bright line on the edge (`--gloss-*`), and from 641 pixels the page behind blurred through them.
+  Not on a phone: a dialog covers nearly all of the page there, and a blur redone for each step of a pull is work.
+  They are solid under `prefers-reduced-transparency` and `prefers-contrast: more`. The scanned pages have none of it.
 - **Reduced motion keeps fades and drops movement.** Under `prefers-reduced-motion: reduce` nothing
   moves, scales or blurs; opacity and colour changes stay. View transitions are off entirely.
 - **Durations, curves and colours come from `tokens.css` only** (AGENTS.md). A new value is a new

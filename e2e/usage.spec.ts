@@ -2,6 +2,7 @@
 // none at all under Global Privacy Control, and nothing stored on the device for it.
 
 import { expect, type Page, test } from '@playwright/test';
+import { goToPage } from './comparison';
 import { convert, type FixturePage, makeScannedPdf } from './fixtures';
 
 /** Every body the page sends to /api/event. */
@@ -93,7 +94,7 @@ test('the sample opens and converts like any file, but is not counted, saved or 
   // One page comes with an old, poor text layer, which the new reading replaces.
   await card.getByRole('button', { name: 'Compare pages' }).click();
   const compare = card.getByRole('dialog');
-  await compare.getByRole('combobox', { name: 'Go to page' }).selectOption({ label: 'Page 2 of 6' });
+  await goToPage(compare, 2);
   const text = (side: string) => compare.locator(`.compare-pane.${side} .textLayer`);
   await expect(text('original')).toContainText('Aeavoured');
   await expect(text('result')).toContainText('THE MUMMY');
@@ -121,25 +122,32 @@ for (const [width, height] of [
 ] as const) {
   test(`the page scrolls to just above the sample's card, even while it glides, at ${width} x ${height}`, async ({
     page,
+    browserName,
   }) => {
-    // Glides far slower than the pages take to open, so the second scroll always comes in the middle of one.
-    await page.addInitScript(() => {
-      const animate = Element.prototype.animate;
-      Element.prototype.animate = function (frames, options) {
-        return animate.call(this, frames, { ...(options as KeyframeAnimationOptions), duration: 6000 });
-      };
-    });
+    // Glides far slower than the pages take to open, so the second scroll always comes in the middle of one. At their
+    // own speed in WebKit, which gives up a smooth scroll partway under a glide of seconds.
+    if (browserName !== 'webkit')
+      await page.addInitScript(() => {
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function (frames, options) {
+          return animate.call(this, frames, { ...(options as KeyframeAnimationOptions), duration: 6000 });
+        };
+      });
     await page.setViewportSize({ width, height });
     await page.goto('/');
     await page.locator('#try-sample').click();
     const card = page.locator('.job');
     await expect(card.locator('.review')).toBeVisible({ timeout: 30_000 });
     // At rest: every glide over, and the card's top below the top bar, near the top of the window.
-    await page.evaluate(() =>
-      Promise.all(
-        [...document.querySelectorAll('main *')].flatMap((el) => el.getAnimations()).map((a) => a.finished),
-      ),
-    );
+    // (Not by their `finished`: WebKit never settles it for one that was cancelled.)
+    const moving = () =>
+      page.evaluate(
+        () =>
+          [...document.querySelectorAll('main *')]
+            .flatMap((el) => el.getAnimations())
+            .filter((a) => a.playState === 'running').length,
+      );
+    await expect.poll(moving, { timeout: 15_000 }).toBe(0);
     const bar = await page.locator('.topbar').evaluate((el) => el.getBoundingClientRect().bottom);
     const top = () => card.evaluate((el) => el.getBoundingClientRect().top);
     await expect.poll(top).toBeGreaterThanOrEqual(bar);

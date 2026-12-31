@@ -66,6 +66,8 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   src/compare.ts        the side-by-side dialog: a tried page, or a converted file's, its find box, zoom and doubtful words (ADR 36, 42-44, 49, 66-68, 70-72)
   src/find.ts           the find box's matching rules: case, NFKC, spaces, marks, CJK, right-to-left (pure; ADR 49)
   src/letters.ts        lays hidden OCR text over the print it stands for, by the ink of the page (ADR 74)
+  src/pull.ts           pulling a sheet down to close it, on a phone (ADR 72)
+  src/prism.ts          where the pointer is over a card, for the light on its edge (ADR 39)
   src/summary.ts        the summary of a finished file: figures, confidence chart, chosen page, size bars
   src/save.ts           download all as a ZIP, save all to a folder: names, limits, streaming (ADR 45)
   src/languages.ts      language picker

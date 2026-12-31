@@ -4,6 +4,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { unzipSync } from 'fflate';
+import { dragDown, goToPage, setOverlay } from './comparison';
 import { type FixturePage, makeScannedPdf, OLD_PAGE_TEXT } from './fixtures';
 
 const FOX: FixturePage = { lines: ['The quick brown fox jumps over the lazy dog.'] };
@@ -37,7 +38,7 @@ test('a finished file opens beside its original, page by page, and lets go when 
   const compare = card.getByRole('dialog');
   await expect(compare).toBeVisible();
   await expect(compare).toHaveAccessibleName('Page 1');
-  await expect(compare.locator('.compare-position')).toHaveText('1 of 2');
+  await expect(compare.getByRole('textbox', { name: 'Go to page, 1 to 2' })).toHaveValue('1');
   await expect(compare.locator('.compare-score')).toHaveText(/\d+% confidence/);
   await expect(compare.locator('.compare-image[src]')).toHaveCount(2);
   // The searchable side has the words read; the original, its old wrong layer (ADR 42).
@@ -347,7 +348,7 @@ test('zooming keeps the word being checked in view, and the arrows then move ove
     }, word);
 
   // A doubtful word, with what was read, through every step in and back.
-  await compare.getByRole('checkbox', { name: 'Doubtful words' }).check();
+  await setOverlay(compare, 'Doubtful words');
   await goToOddWord(compare, original);
   for (const key of ['+', '+', '+', '-', '-', '-']) {
     await page.keyboard.press(key);
@@ -379,7 +380,7 @@ test('zooming keeps the word being checked in view, and the arrows then move ove
     expect(await wordShows('dog')).toBe(true);
   }
   await compare.getByRole('button', { name: 'Fit width' }).click();
-  await compare.getByRole('checkbox', { name: 'Doubtful words' }).uncheck();
+  await setOverlay(compare, 'Doubtful words', false);
 
   // A match, which is at the start of its line at the top of the page: far from the middle.
   await compare.getByRole('button', { name: 'Next', exact: true }).click();
@@ -436,37 +437,51 @@ test('the comparison goes to a page, shows text boxes, copies a selection and sa
   await expect(compare.locator('.compare-name')).toHaveText('report.pdf');
   await expect(compare.locator('.compare-stats')).toHaveText(/^9 words on this page/);
 
-  // Find and paging are in the middle of the window, whatever is on either side of them.
-  const offCentre = await compare.evaluate((el) => {
-    const centre = (e: Element) => e.getBoundingClientRect().left + e.getBoundingClientRect().width / 2;
-    return ['.compare-find', '.compare-steps'].map((s) =>
-      Math.abs(centre(el.querySelector(s)!) - centre(el)),
-    );
-  });
-  expect(Math.max(...offCentre)).toBeLessThan(2);
-  await expect(compare.locator('.compare-head').getByLabel('Show text')).toBeVisible();
-  await expect(compare.locator('.compare-foot').getByRole('button', { name: 'Fit width' })).toBeVisible();
+  // Finding and what shows over the pages are on top; paging, the zoom and what to do next below.
+  const [head, foot] = [compare.locator('.compare-head'), compare.locator('.compare-foot')];
+  await expect(head.getByRole('searchbox')).toBeVisible();
+  await expect(head.getByRole('button', { name: 'Overlays' })).toBeVisible();
+  await expect(foot.getByRole('button', { name: 'Export searchable PDF' })).toBeVisible();
+  // Fit width is there only while there is something to fit, and + stays under the pointer.
+  const [zoomIn, fit] = [
+    foot.getByRole('button', { name: 'Zoom in' }),
+    foot.getByRole('button', { name: 'Fit width' }),
+  ];
+  await expect(fit).toBeHidden();
+  await compare.evaluate((dialog) => Promise.all(dialog.getAnimations().map((a) => a.finished)));
+  const plus = await zoomIn.boundingBox();
+  await zoomIn.click();
+  await expect(fit).toBeVisible();
+  expect(await zoomIn.boundingBox()).toEqual(plus);
+  await fit.click();
+  await expect(fit).toBeHidden();
+  // Ctrl+F, or Cmd+F, is the find box's: the browser's looks at this page only.
+  await page.keyboard.press('ControlOrMeta+f');
+  await expect(head.getByRole('searchbox')).toBeFocused();
 
-  // To any page from the menu, and to those nearby from their pictures; each says where it is.
-  const jump = compare.getByRole('combobox', { name: 'Go to page' });
-  await expect(jump.locator('option')).toHaveText([1, 2, 3, 4].map((n) => `Page ${n} of 4`));
-  await jump.selectOption({ label: 'Page 3 of 4' });
+  // To any page by its number, and to those nearby from their pictures; each says where it is. Esc gives up a
+  // number half typed, and leaves the comparison open.
+  const number = compare.getByRole('textbox', { name: 'Go to page, 1 to 4' });
+  await number.fill('4');
+  await number.press('Escape');
+  await expect(number).toHaveValue('1');
+  await expect(compare).toHaveAccessibleName('Page 1');
+  await goToPage(compare, 3);
   await expect(compare).toHaveAccessibleName('Page 3');
   const nearby = compare.getByRole('group', { name: 'Nearby pages' }).getByRole('button');
-  await expect(nearby.locator('img[src]')).toHaveCount(3);
-  await expect(nearby.nth(1)).toHaveAttribute('aria-current', 'page');
+  await expect(nearby.locator('img[src]')).toHaveCount(4);
+  await expect(nearby.nth(2)).toHaveAttribute('aria-current', 'page');
   await compare.getByRole('button', { name: 'Page 2', exact: true }).click();
   await expect(compare).toHaveAccessibleName('Page 2');
-  await expect(jump).toHaveValue('1');
+  await expect(number).toHaveValue('2');
   await expect(compare.getByRole('button', { name: 'Page 2', exact: true })).toBeFocused();
-  await expect(compare.locator('.compare-position')).toHaveText('2 of 4');
 
   // A box around each run of text, not around the spaces, and only when asked for.
   const layer = compare.locator('.compare-pane.result .textLayer');
   await expect(layer).toContainText('five dozen liquor jugs');
   const word = layer.locator('span', { hasText: 'with' }).first();
   await expect(word).toHaveCSS('outline-style', 'none');
-  await compare.getByRole('checkbox', { name: 'Text boxes' }).check();
+  await setOverlay(compare, 'Text boxes');
   await expect(word).toHaveCSS('outline-style', 'solid');
   for (const blank of await layer.locator('span.blank').all())
     await expect(blank).toHaveCSS('outline-style', 'none');
@@ -591,8 +606,7 @@ test('on a phone a zoomed page moves under the fingers, and the other side is at
     fits: el.scrollWidth <= el.clientWidth,
   }));
   expect(room.pages).toBeGreaterThan(0.5);
-  await expect(compare.locator('.compare-foot').getByLabel('Show text')).toBeVisible();
-  await expect(compare.locator('.compare-bar').getByRole('button', { name: 'Fit width' })).toBeVisible();
+  await expect(compare.locator('.compare-foot').getByRole('button', { name: 'View options' })).toBeVisible();
   expect(room.fits).toBe(true);
 
   const before = (await result.boundingBox())!;
@@ -656,21 +670,27 @@ test('doubtful words are marked, and stepped through over the pages (ADR 68)', a
   const status = compare.locator('.compare-doubt-status');
   const previous = compare.getByRole('button', { name: 'Previous doubtful word' });
   // Counted and marked only when asked for.
-  const show = compare.getByRole('checkbox', { name: 'Doubtful words' });
+  const show = compare.locator('.show-doubts');
   await expect(show).not.toBeChecked();
   await expect(status).toBeHidden();
   await expect(previous).toBeHidden();
   await compare.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(compare).toHaveAccessibleName('Page 2');
   await expect(compare.locator('.doubt-mark')).toHaveCount(0);
-  await show.check();
+  await setOverlay(compare, 'Doubtful words');
   await expect(result.locator('.doubt-mark').first()).toBeVisible();
   await expect(status).toBeVisible();
   await expect(status).toHaveText(/^\d+$/);
-  await show.uncheck();
+  await setOverlay(compare, 'Doubtful words', false);
   await expect(status).toBeHidden();
+  // The score over the page says how many this page has, and marks them too.
+  const score = compare.getByRole('button', { name: /^\d+ doubtful words?$/ });
+  await expect(score).toHaveAttribute('aria-pressed', 'false');
+  await score.click();
+  await expect(score).toHaveAttribute('aria-pressed', 'true');
+  await expect(show).toBeChecked();
+  await expect(result.locator('.doubt-mark').first()).toBeVisible();
   await compare.getByRole('button', { name: 'Previous', exact: true }).click();
-  await show.check();
   await expect(previous).toHaveAttribute('aria-disabled', 'true');
   await expect(compare.locator('.doubt-ring')).toHaveCount(0); // none looked at yet
 
@@ -741,7 +761,7 @@ test('doubtful words are marked, and stepped through over the pages (ADR 68)', a
   // Off again, nothing is left on the pages.
   await compare.getByRole('button', { name: 'Next doubtful word' }).click();
   await expect(compare.locator('.doubt-ring')).toHaveCount(2);
-  await show.uncheck();
+  await setOverlay(compare, 'Doubtful words', false);
   await expect(compare.locator('.compare-doubts > *')).toHaveCount(0);
   await expect(status).toHaveText(/^\d+$/);
 });
@@ -755,7 +775,7 @@ test('on a phone a doubtful word is shown on the searchable side (ADR 68)', asyn
   await expect(card).toHaveClass(/\bdone\b/, { timeout: 120_000 });
   await card.getByRole('button', { name: 'Compare pages' }).click();
   const compare = card.getByRole('dialog');
-  await compare.getByRole('checkbox', { name: 'Doubtful words' }).check();
+  await setOverlay(compare, 'Doubtful words');
   await compare.getByRole('radio', { name: 'Original' }).check();
   await goToOddWord(compare, compare.locator('.compare-pane.original'));
   await expect(compare.getByRole('radio', { name: 'Searchable' })).toBeChecked();
@@ -810,6 +830,8 @@ test('on a phone one side shows at a time, the searchable one first (ADR 66)', a
   // Finding a word only the other side has shows that side: the old layer reads both pages alike, so
   // from page 2 the result's own word is on page 1.
   await showOriginal.check();
+  await compare.getByRole('button', { name: 'Find a word' }).click();
+  await expect(compare.getByRole('searchbox')).toBeFocused();
   await compare.getByRole('searchbox').fill('quick brown');
   await compare.getByRole('button', { name: 'Previous page with a match' }).click();
   await expect(compare).toHaveAccessibleName('Page 1');
@@ -828,6 +850,81 @@ test('on a phone one side shows at a time, the searchable one first (ADR 66)', a
   await expect(original).toBeVisible();
   await expect(result).toBeVisible();
   await expect(result.locator('.textLayer span').first()).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+});
+
+test('on a phone the comparison is a sheet: what lies over it goes first, and it is pulled down to close (ADR 72)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/');
+  await page.setInputFiles('#file', pdfFile('report.pdf', await makeScannedPdf(page, [FOX, JUGS])));
+  const card = page.locator('.job').first();
+  await card.getByRole('button', { name: 'Convert all 2 pages' }).click();
+  await expect(card).toHaveClass(/\bdone\b/, { timeout: 120_000 });
+  const compare = card.getByRole('dialog');
+  const open = async () => {
+    await card.getByRole('button', { name: 'Compare pages' }).click();
+    await expect(compare.locator('.compare-image[src]')).toHaveCount(2);
+    await compare.evaluate((dialog) => Promise.all(dialog.getAnimations().map((a) => a.finished)));
+  };
+  await open();
+  const top = async () => (await compare.boundingBox())!.y;
+  const rest = await top();
+  expect(rest).toBeGreaterThan(0); // the page behind shows over it, and doesn't scroll
+  await expect(page.locator('html')).toHaveCSS('overflow', 'hidden');
+
+  // Close, Esc and Back (a cancel) put the find box away, with what it marked, and leave the comparison.
+  const find = compare.getByRole('button', { name: 'Find a word' });
+  const field = compare.getByRole('searchbox');
+  const away = [
+    () => compare.getByRole('button', { name: 'Close search' }).click(),
+    () => page.keyboard.press('Escape'),
+    () => compare.evaluate((dialog) => dialog.dispatchEvent(new Event('cancel', { cancelable: true }))),
+  ];
+  for (const putAway of away) {
+    await find.click();
+    await field.fill('fox');
+    await expect(compare.locator('.compare-pane.result .compare-count')).toHaveText('1 match');
+    await putAway();
+    await expect(field).toBeHidden();
+    await expect(compare.locator('.compare-pane.result .compare-count')).toHaveText('');
+    await expect(compare).toBeVisible();
+  }
+
+  // How the page read, with its doubtful words' share. The line of figures is a wide screen's.
+  await expect(compare.locator('.compare-score-text')).toHaveText(/^\d+% confidence$/);
+  await expect(compare.locator('.compare-stats')).toHaveCount(0);
+
+  // The page's own number, typed: one the file has, and one it doesn't.
+  const number = compare.getByRole('textbox', { name: 'Go to page, 1 to 2' });
+  await number.fill('2');
+  await number.press('Enter');
+  await expect(compare).toHaveAccessibleName('Page 2');
+  await number.fill('9');
+  await number.press('Enter');
+  await expect(compare.locator('.compare-goto-note')).toHaveText('This file has pages 1 to 2.');
+  await expect(number).toHaveValue('2');
+
+  // Pulled a little and held it goes back up; far, or with a flick, it closes: by its top or by the page.
+  const [head, pages] = [compare.locator('.compare-head'), compare.locator('.compare-pages')];
+  for (const part of [head, pages]) {
+    await dragDown(part, [60, 100, 140, 141, 142], 150);
+    await expect.poll(top).toBe(rest);
+    await dragDown(part, [60, 200, 340, 460, 461], 150);
+    await expect(compare).toHaveCount(0);
+    await open();
+  }
+  await dragDown(head, [60, 110, 160], 16);
+  await expect(compare).toHaveCount(0);
+  await open();
+  // Not while the page is scrolled down: that drag scrolls it.
+  await pages.evaluate((el) => (el.scrollTop = 40));
+  const scrolled = await pages.evaluate((el) => el.scrollTop);
+  expect(scrolled).toBeGreaterThan(0);
+  await dragDown(pages, [60, 200, 340, 460], 16);
+  expect(await top()).toBe(rest);
+  await compare.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(compare).toHaveCount(0);
 });
 
 test('trying to select on an original that is only an image says why nothing happens (ADR 42)', async ({

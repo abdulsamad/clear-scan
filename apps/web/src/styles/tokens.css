@@ -18,9 +18,19 @@
     0 1px 1px rgb(17 18 22 / 0.03), 0 8px 24px -6px rgb(17 18 22 / 0.1),
     0 24px 64px -24px rgb(17 18 22 / 0.12);
   --track: rgb(17 18 22 / 0.08);
-  /* The comparison's window (ADR 72): what the pages lie on, and its bars. Solid, so nothing shows through. */
+  /* The comparison's window (ADR 72): what the pages lie on, and its bars. */
   --desk: #e6e9f1;
   --desk-bar: #fbfcfe;
+  /* The gloss on both dialogs (ADR 39): their see-through desk and bars, the light on their edge, and the shine:
+     light from the top left, the brand's blue coming back from the far corner. */
+  --gloss-desk: rgb(226 230 241 / 0.74);
+  --gloss-bar: rgb(255 255 255 / 0.62);
+  --gloss-edge: rgb(255 255 255 / 0.95);
+  --gloss-light: rgb(255 255 255 / 0.9);
+  --gloss-glow: rgb(53 110 246 / 0.16);
+  --gloss-shine:
+    radial-gradient(110% 70% at 0 0, var(--gloss-light), transparent 70%),
+    radial-gradient(90% 70% at 100% 100%, var(--gloss-glow), transparent 70%);
 
   /* Brand & status */
   --accent: #356ef6;
@@ -115,6 +125,11 @@
     --track: rgb(255 255 255 / 0.1);
     --desk: #0c1424;
     --desk-bar: #141e33;
+    --gloss-desk: rgb(12 20 36 / 0.72);
+    --gloss-bar: rgb(44 60 98 / 0.42);
+    --gloss-edge: rgb(255 255 255 / 0.16);
+    --gloss-light: rgb(150 180 255 / 0.13);
+    --gloss-glow: rgb(91 140 255 / 0.24);
     --accent: #5b8cff;
     --accent-2: #7ea4ff;
     --link: var(--accent);
@@ -156,6 +171,11 @@
   --track: rgb(255 255 255 / 0.1);
   --desk: #0c1424;
   --desk-bar: #141e33;
+  --gloss-desk: rgb(12 20 36 / 0.72);
+  --gloss-bar: rgb(44 60 98 / 0.42);
+  --gloss-edge: rgb(255 255 255 / 0.16);
+  --gloss-light: rgb(150 180 255 / 0.13);
+  --gloss-glow: rgb(91 140 255 / 0.24);
   --accent: #5b8cff;
   --accent-2: #7ea4ff;
   --link: var(--accent);

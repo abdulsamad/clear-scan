@@ -83,7 +83,11 @@ export function splitLine(ink: readonly Extent[], natural: readonly number[]): E
 }
 
 /** How a font's own widths compare with the words': the middle of how far they are stretched, and how unevenly. */
-function stretch(words: readonly Word[], family: string, measure: Measure): { middle: number; spread: number } {
+function stretch(
+  words: readonly Word[],
+  family: string,
+  measure: Measure,
+): { middle: number; spread: number } {
   const ratios = words
     .map(({ text, width }) => ({ ratio: width / measure(text, family), width }))
     .filter(({ ratio }) => Number.isFinite(ratio) && ratio > 0)
@@ -123,11 +127,23 @@ interface Frame {
 
 function frameAt(degrees: number, { width, height }: PageShape): Frame {
   const [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
-  const corners = [[0, 0], [width, 0], [0, height], [width, height]] as const;
+  const corners = [
+    [0, 0],
+    [width, 0],
+    [0, height],
+    [width, height],
+  ] as const;
   const along = corners.map(([x, y]) => x * cos + y * sin);
   const across = corners.map(([x, y]) => y * cos - x * sin);
   const [left, top] = [Math.min(...along), Math.min(...across)];
-  return { cos, sin, along: left, across: top, width: Math.max(...along) - left, height: Math.max(...across) - top };
+  return {
+    cos,
+    sin,
+    along: left,
+    across: top,
+    width: Math.max(...along) - left,
+    height: Math.max(...across) - top,
+  };
 }
 
 /** The print in a band of the page, in points along it, or null where there is none to tell. */
@@ -177,7 +193,10 @@ function inkOf(image: HTMLImageElement, frame: Frame, page: PageShape): Ink | nu
     const sorted = light.slice().sort();
     const paper = sorted[sorted.length >> 1] as number;
     const rare = sorted.length * 0.02;
-    const [dark, bright] = [sorted[Math.floor(rare)] as number, sorted[Math.floor(sorted.length - 1 - rare)] as number];
+    const [dark, bright] = [
+      sorted[Math.floor(rare)] as number,
+      sorted[Math.floor(sorted.length - 1 - rare)] as number,
+    ];
     const contrast = Math.max(paper - dark, bright - paper);
     if (contrast < 40) return null;
     const columns = new Array<boolean>(width).fill(false);
@@ -236,7 +255,9 @@ export function fitLetters(
   const baselineOf = (family: string) => {
     setFont(family);
     const { fontBoundingBoxAscent: up, fontBoundingBoxDescent: down } = canvas.measureText('');
-    return up ? { reckoned: up / (up + down), drawn: 0.5 + (up - down) / MEASURED_AT / 2 } : { reckoned: 0.8, drawn: 0.8 };
+    return up
+      ? { reckoned: up / (up + down), drawn: 0.5 + (up - down) / MEASURED_AT / 2 }
+      : { reckoned: 0.8, drawn: 0.8 };
   };
 
   const turn = Number(layer.dataset.mainRotation ?? 0) % 360;
@@ -282,10 +303,16 @@ export function fitLetters(
     const parts = run.text.split(/(\s+)/).filter(Boolean);
     const words = parts.filter((part) => part.trim());
     if (words.length > 1 && RIGHT_TO_LEFT.test(run.text)) return whole;
-    const follows = next?.frame === run.frame && Math.abs(next.baseline - run.baseline) < run.size / 2 && next.left > run.left;
+    const follows =
+      next?.frame === run.frame &&
+      Math.abs(next.baseline - run.baseline) < run.size / 2 &&
+      next.left > run.left;
     // Up to the next word, but no further than the space Tesseract counts in could have cost it.
     const missing = run.width / [...run.text.trim()].length;
-    const right = Math.min(follows ? next.left : Number.POSITIVE_INFINITY, run.left + run.width + missing * 1.5);
+    const right = Math.min(
+      follows ? next.left : Number.POSITIVE_INFINITY,
+      run.left + run.width + missing * 1.5,
+    );
     const before = words.length > 1 ? run.size * 0.1 : 0;
     const { left, baseline, size } = run;
     const extents = run.ink(left - before, baseline - ABOVE * size, right, baseline + BELOW * size);
@@ -301,7 +328,9 @@ export function fitLetters(
     if (!at) return whole;
     let word = 0;
     return parts.map((text) => {
-      const [a, b] = text.trim() ? (at[word++] as Extent) : [at[word - 1]?.[1] ?? run.left, at[word]?.[0] ?? right];
+      const [a, b] = text.trim()
+        ? (at[word++] as Extent)
+        : [at[word - 1]?.[1] ?? run.left, at[word]?.[0] ?? right];
       return { run, text, left: a, width: Math.max(0, b - a) };
     });
   };
@@ -311,7 +340,10 @@ export function fitLetters(
   const sizes = new Map<Piece, number>();
   const words = [...placed.values()].flat().filter(({ text }) => text.trim());
   for (const piece of words) sizes.set(piece, piece.width / piece.run.size);
-  const fit = fittingFont(words.map((piece) => ({ text: piece.text, width: sizes.get(piece) ?? 0 })), measure);
+  const fit = fittingFont(
+    words.map((piece) => ({ text: piece.text, width: sizes.get(piece) ?? 0 })),
+    measure,
+  );
   const size = fit.size < 0.8 ? fit.size : 1;
   const drawn = baselineOf(fit.family).drawn;
 
@@ -334,9 +366,19 @@ export function fitLetters(
     if (!pieces) {
       // A space of its own fills what is between the words beside it, so a phrase is marked in one piece.
       const next = placed.get(runs[i + 1] as Run)?.[0];
-      const between = end && next?.run.frame === run.frame && end.run.frame === run.frame && Math.abs(next.run.baseline - end.run.baseline) < run.size / 2;
+      const between =
+        end &&
+        next?.run.frame === run.frame &&
+        end.run.frame === run.frame &&
+        Math.abs(next.run.baseline - end.run.baseline) < run.size / 2;
       const left = between && end ? end.left + end.width : run.left;
-      if (run.size > 0) lay(run.span, { run, text: run.text, left, width: between && next ? Math.max(0, next.left - left) : run.width });
+      if (run.size > 0)
+        lay(run.span, {
+          run,
+          text: run.text,
+          left,
+          width: between && next ? Math.max(0, next.left - left) : run.width,
+        });
       continue;
     }
     const others = pieces.slice(1).map((piece) => {

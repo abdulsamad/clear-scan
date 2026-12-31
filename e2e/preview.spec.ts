@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { PDFDocument, PDFName } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { setOverlay } from './comparison';
 import { type FixturePage, makeScannedPdf, OLD_FORM_TEXT, OLD_PAGE_TEXT } from './fixtures';
 
 const STANDARD_FONTS = `${dirname(fileURLToPath(import.meta.resolve('pdfjs-dist/package.json')))}/standard_fonts/`;
@@ -124,7 +125,7 @@ test('tries a few pages before converting, then summarises the whole file', asyn
   page.off('request', onRequest);
   const origin = new URL(page.url()).origin;
   expect(requests.filter((r) => !r.startsWith(`GET ${origin}/`) && !r.includes(' blob:'))).toEqual([]);
-  await expect(compare.locator('.compare-position')).toHaveText('1 of 2 tried');
+  await expect(compare.getByRole('textbox', { name: 'Go to page, 1 to 6' })).toHaveValue('2');
   await expect(compare.locator('.compare-score')).toHaveText(/\d+% confidence/);
   await expect(compare.locator('.compare-image[src]')).toHaveCount(2);
   const layer = compare.locator('.compare-pane.result .textLayer');
@@ -172,7 +173,7 @@ test('tries a few pages before converting, then summarises the whole file', asyn
   expect(await page.evaluate(() => String(getSelection()))).toContain('quick brown fox');
   await page.evaluate(() => getSelection()?.removeAllRanges());
   // "Show text" makes the hidden words visible where they sit, on both sides.
-  await compare.getByLabel('Show text').check();
+  await setOverlay(compare, 'Show text');
   await expect(layer.locator('span').first()).not.toHaveCSS('color', 'rgba(0, 0, 0, 0)');
   await expect(original.locator('.textLayer span').first()).not.toHaveCSS('color', 'rgba(0, 0, 0, 0)');
   // A try is not the file: there is nothing to export yet, but both next steps are here (ADR 72).
@@ -223,6 +224,8 @@ test('tries a few pages before converting, then summarises the whole file', asyn
   await compareButton.click();
   await compare.getByRole('button', { name: 'Try different pages' }).click();
   await expect(compare).toBeHidden();
+  await expect(card.getByRole('heading', { name: 'Which pages should we try next?' })).toBeVisible();
+  await expect(card.locator('.range-help')).toContainText("You've tried pages 2, 4.");
   await expect(pages).toHaveValue('1, 3, 5');
   await expect(pages).toBeFocused();
   await expect(compareButton).toBeHidden();
@@ -580,9 +583,10 @@ test.describe('on a phone', () => {
   test('the drop zone says to choose files, not to drop them (ADR 61)', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByText('Choose PDFs or images')).toBeVisible();
-    await expect(page.locator('#file')).toHaveAccessibleDescription(
-      'Tap here to start. Images added together make one PDF.',
-    );
+    await expect(page.locator('#file')).toHaveAccessibleDescription('Images added together make one PDF.');
+    // The whole language row opens the list.
+    await page.locator('.langs-row').tap({ position: { x: 60, y: 30 } });
+    await expect(page.getByRole('dialog', { name: 'Document languages' })).toBeVisible();
     await expect(page.locator('.drop .for-mouse').first()).toBeHidden();
   });
 });
@@ -635,7 +639,7 @@ test('an original page without any text has nothing to select beside its searcha
   await expect(result.locator('.textLayer')).toContainText('quick brown fox');
   // "Show text" fades only the side with text to read; the scan without any stays in view.
   await expect(compare.locator('.compare-image[src]')).toHaveCount(2);
-  await compare.getByLabel('Show text').check();
+  await setOverlay(compare, 'Show text');
   await expect(result.locator('.compare-image')).toHaveCSS('opacity', '0.15');
   await expect(original.locator('.compare-image')).toHaveCSS('opacity', '1');
 });

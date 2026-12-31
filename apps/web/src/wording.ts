@@ -158,9 +158,13 @@ export function countWords(text: string): number {
   return count;
 }
 
+/** How many of a page's words are doubtful: "6%". */
+export function doubtShare(count: number, doubtful: number): string {
+  return `${Math.min(100, Math.round((doubtful / Math.max(1, count)) * 100)) || '<1'}%`;
+}
+
 /** What the comparison says of the page shown: "384 words on this page, 23 doubtful (6%)". */
 export function pageStatsText(count: number, doubtful: number): string {
-  const share = Math.min(100, Math.round((doubtful / Math.max(1, count)) * 100));
-  const unsure = doubtful ? `, ${doubtful.toLocaleString()} doubtful (${share || '<1'}%)` : '';
+  const unsure = doubtful ? `, ${doubtful.toLocaleString()} doubtful (${doubtShare(count, doubtful)})` : '';
   return `${plural(count, 'word')} on this page${unsure}`;
 }

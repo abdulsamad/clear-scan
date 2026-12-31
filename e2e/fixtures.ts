@@ -181,7 +181,20 @@ export async function makeTextImage(
     },
     [Buffer.from(upright).toString('base64'), type, stored === 'sideways'] as const,
   );
-  return Uint8Array.from(Buffer.from(base64, 'base64'));
+  const image = Buffer.from(base64, 'base64');
+  return Uint8Array.from(type === 'image/jpeg' ? withoutMetadata(image) : image);
+}
+
+/** WebKit writes EXIF of its own into a canvas's JPEG; a photo has one, so the tests' must be the only one. */
+function withoutMetadata(jpeg: Buffer): Buffer {
+  const parts = [jpeg.subarray(0, 2)];
+  let at = 2;
+  while (jpeg[at + 1] !== 0xda) {
+    const end = at + 2 + jpeg.readUInt16BE(at + 2);
+    if (jpeg[at + 1] !== 0xe1 && jpeg[at + 1] !== 0xed) parts.push(jpeg.subarray(at, end));
+    at = end;
+  }
+  return Buffer.concat([...parts, jpeg.subarray(at)]);
 }
 
 /** A JPEG with an EXIF orientation added after its start marker. */

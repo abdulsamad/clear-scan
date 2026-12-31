@@ -85,7 +85,9 @@ describe('parsePageRanges', () => {
     expect(pages('2', 1)).toBe('This file has only 1 page.');
     expect(pages('90-120')).toBe('This file has 100 pages. Type numbers from 1 to 100.');
     // Grouped as the visitor's locale writes numbers (1,200 or 1.200).
-    expect(pages('5000-', 1200)).toBe(`This file has ${(1200).toLocaleString()} pages. Type numbers from 1 to ${(1200).toLocaleString()}.`);
+    expect(pages('5000-', 1200)).toBe(
+      `This file has ${(1200).toLocaleString()} pages. Type numbers from 1 to ${(1200).toLocaleString()}.`,
+    );
   });
 
   it('checks a huge number before counting pages up to it', () => {

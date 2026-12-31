@@ -274,9 +274,7 @@ export function createReview({ preview, stem, workers, runSample, convert }: Rev
       name: `${stem}.pdf`,
       unit: 'tried page',
       actions: [convertAll],
-      otherPages: others
-        ? button('btn compare-other', othersText, afterClosing(pickOthers))
-        : undefined,
+      otherPages: others ? button('btn compare-other', othersText, afterClosing(pickOthers)) : undefined,
     });
     const open = button('btn compare-open', 'Compare pages', () => compare.open());
     const actions = document.createElement('div');

@@ -81,6 +81,8 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `apps/web/src/review.ts`, `summary.ts`      | Pages to try as ranges, compared side by side (`compare.ts`), before and after converting. The summary: figures, chart, chosen page. ADR 14, 36, 44, 59.       |
 | `apps/web/src/compare.ts`, `find.ts`        | The comparison dialog and its find box for both sides: matching rules in `find.ts`, other pages read with core's `readText`. ADR 36, 42-44, 49, 66-68, 70-72.  |
 | `apps/web/src/letters.ts`                   | Lays hidden OCR text over the print it stands for, so what is found or selected is marked where it is. ADR 74.                                                 |
+| `apps/web/src/pull.ts`                      | On a phone the comparison is a sheet: pulled down with a finger, it closes. ADR 72.                                                                            |
+| `apps/web/src/prism.ts`                     | Where the pointer is over the upload panel or a card, for the light on its edge. ADR 39.                                                                       |
 | `apps/web/src/inputs.ts`                    | What a drop becomes: a card per PDF, and one for its images, sorted by name, made into one PDF by core's `imagesToPdf`. ADR 50.                                |
 | `apps/web/src/unlock.ts`                    | The password field of a card whose PDF needs one; the password stays on the card, in the tab's memory. ADR 53.                                                 |
 | `apps/web/src/save.ts`                      | Download all as a ZIP (fflate, loaded on click) or save all to a folder: names, limits, streaming. ADR 45.                                                     |
