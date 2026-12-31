@@ -2,7 +2,7 @@
 #
 # CSP: the page may only load from and connect to its own origin - plus one pinned jsDelivr folder of
 # OCR language models (filled in at build time), and for page views (ADR 76) one pinned Cloudflare script
-# (the address in src/pageviews.ts) and the one address it reports to.
+# (the address in outside.js) and the one address it reports to.
 #   'wasm-unsafe-eval' - Tesseract and pdf.js decoders are WebAssembly
 #   blob: workers      - Tesseract.js starts its workers from blob URLs
 /*

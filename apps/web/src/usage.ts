@@ -11,7 +11,9 @@ import {
   type UsageEvent,
 } from '../../../functions/api/event';
 import { LOW_CONFIDENCE } from './confidence';
-import { globalPrivacyControl } from './privacy';
+
+const globalPrivacyControl = () =>
+  (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true;
 
 /**
  * How much of `whole` is `part`, as a step: none, under 10%, under 50%, half or more. With no `whole` to

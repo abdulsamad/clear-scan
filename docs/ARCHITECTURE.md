@@ -79,13 +79,12 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   src/languages.ts      language picker
   src/install.ts        offers the installed app: a line on one finished card, a link in the footer (ADR 75)
   src/usage.ts          anonymous usage counter: the one event, skipped under GPC (ADR 13)
-  src/pageviews.ts      loads Cloudflare's page view script, pinned, only on the live site (ADR 76)
-  src/privacy.ts        whether Global Privacy Control is on: then nothing is counted
   src/firstscreen.ts    glides the page when the first screen shrinks to make room for files (ADR 61)
   src/tabtitle.ts       a running job's progress in the tab's title (ADR 47)
   src/errors.ts         which errors people see, and the general message for the rest (ADR 25)
   src/assets.ts, dialog.ts, format.ts, wording.ts  small helpers: runtime file URLs, modals, figures, sentences
   src/theme.ts          the top bar's sun and moon button: the system's theme or the other one, kept per browser (ADR 56, 58)
+  public/outside.js     loads Cloudflare's page view script, pinned, only on the live site; nothing needs it (ADR 76)
   public/theme-boot.js  applies the stored theme before the first paint (ADR 56)
   src/styles/           tokens.css (design tokens), base.css, components.css, guide.css, not-found.css
   src/fonts/            Inter, hosted here and preloaded by every page (ADR 73)
@@ -459,7 +458,7 @@ that touch OCR, not again after a merge; e2e in all three browsers when started 
 | [51](adr/0051-non-latin-benchmark.md)       | Hindi, Urdu, Arabic and Chinese in the benchmark; no system fonts        |
 | [52](adr/0052-noisy-scans.md)               | Specks cleaned from Tesseract's copy; ink told from paper locally        |
 | [53](adr/0053-password-files.md)            | PDFs that need a password ask for it in their card; output keeps it      |
-| [54](adr/0054-guides.md)                    | Guides for searches people make, linked from every page; no script       |
+| [54](adr/0054-guides.md)                    | Guides for searches people make, linked from every page; static          |
 | [55](adr/0055-faq-answers-grow.md)          | Questions' answers grow and shrink: the one size that animates           |
 | [56](adr/0056-theme-toggle.md)              | A theme picker (Auto, Light, Dark), kept per browser                     |
 | [57](adr/0057-faint-ink-short-turns.md)     | Faint ink read again; short pages tried turned; unread pages flagged     |

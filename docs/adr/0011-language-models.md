@@ -1,6 +1,7 @@
 # 11. Language models: 25 hosted, the rest from a pinned CDN folder, all hash-checked
 
-Date: 2026-11-27 - Status: accepted - Builds on ADR 5 (CSP spike)
+Date: 2026-11-27 - Status: accepted - Builds on ADR 5 (CSP spike) - Since ADR 76 the CSP also allows Cloudflare's page
+view script, so a visit makes a third-party request unless Global Privacy Control is on
 
 ## Context
 

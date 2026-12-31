@@ -74,37 +74,37 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 
 ### Repository map
 
-| Path                                        | Role                                                                                                                                                           |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/core` (`@clearscan/core`)         | The OCR pipeline. No UI. Entry point: `ocrPdf()` in `src/pipeline.ts`.                                                                                         |
-| `apps/web`                                  | The website: Vite + plain TypeScript, no framework. `index.html`, `src/main.ts` (review cards, queue, progress, downloads), `src/languages.ts`, `src/styles/`. |
-| `apps/web/src/review.ts`, `summary.ts`      | Pages to try as ranges, compared side by side (`compare.ts`), before and after converting. The summary: figures, chart, chosen page. ADR 14, 36, 44, 59.       |
-| `apps/web/src/compare.ts`, `find.ts`        | The comparison dialog and its find box for both sides: matching rules in `find.ts`, other pages read with core's `readText`. ADR 36, 42-44, 49, 66-68, 70-72.  |
-| `apps/web/src/letters.ts`                   | Lays hidden OCR text over the print it stands for, so what is found or selected is marked where it is. ADR 74.                                                 |
-| `apps/web/src/pull.ts`                      | On a phone the comparison is a sheet: pulled down with a finger, it closes. ADR 72.                                                                            |
-| `apps/web/src/name.ts`                      | A file's name on its card and in the comparison: cut in its middle where there is no room, read in its own script's direction.                                 |
-| `apps/web/src/prism.ts`                     | Where the pointer is over the upload panel or a card, for the light on its edge. ADR 39.                                                                       |
-| `apps/web/src/inputs.ts`                    | What a drop becomes: a card per PDF, and one for its images, sorted by name, made into one PDF by core's `imagesToPdf`. ADR 50.                                |
-| `apps/web/src/unlock.ts`                    | The password field of a card whose PDF needs one; the password stays on the card, in the tab's memory. ADR 53.                                                 |
-| `apps/web/src/save.ts`                      | Download all as a ZIP (fflate, loaded on click) or save all to a folder: names, limits, streaming. ADR 45.                                                     |
-| `apps/web/src/install.ts`                   | Offers the installed app: one line on a finished card on phones and tablets, asked once, and a link in the footer. ADR 75.                                     |
-| `apps/web/vite/libs.ts`                     | Build plugin: copies runtime files into versioned `/lib/` folders, fetches and verifies hosted models, fills the CDN URL into the CSP.                         |
-| `apps/web/sw/`, `apps/web/vite/sw.ts`       | The service worker (`sw.ts`, with its pure routing in `rules.ts`) and the build step that compiles it into `/sw.js` with the precache list. ADR 46.            |
-| `apps/web/vite/seo.ts`, `apps/web/404.html` | Build plugin: `sitemap.xml` (every page), `robots.txt` and the home page's JSON-LD from `brand.json`; the real 404 page. ADR 48.                               |
-| `apps/web/vite/pages.ts`, `partials/`       | The site's pages (the one list for build inputs, sitemap and dist check) and the parts they share: head, social tags, top bar, footer. ADR 54.                 |
-| `apps/web/<guide>/index.html`               | The guides: static, no script but the page view count, every claim from README, BENCHMARK.md or an ADR. ADR 54.                                                |
-| `apps/web/src/usage.ts`                     | Sends the one anonymous usage event (skipped under Global Privacy Control).                                                                                    |
-| `apps/web/src/pageviews.ts`                 | Loads the one outside script, Cloudflare's page view count: pinned by address and hash, skipped under Global Privacy Control. ADR 76.                          |
-| `functions/api/event.ts`                    | The only server code: validates and stores the usage event in Workers Analytics Engine.                                                                        |
-| `e2e/`                                      | Playwright tests on synthetic PDFs built in `e2e/fixtures.ts`.                                                                                                 |
-| `tools/bench/`                              | Accuracy benchmark: corpus, runner, scoring, report, per-OS baselines.                                                                                         |
-| `tools/spikes/`, `apps/web/spikes/`         | Measurement spikes behind ADRs 4-9. Harness pages are dev-server only.                                                                                         |
-| `tools/langs/hash-models.ts`                | Maintainer script: rehashes every language model into the manifest (needs `gh`).                                                                               |
-| `scripts/`                                  | Build checks, `THIRD_PARTY_NOTICES.md` generator, brand assets, README and manifest screenshots, the sample PDF (ADR 63).                                      |
-| `test/`                                     | Unit tests for the Pages Function. The web app's own unit tests are in `apps/web/test/` and `apps/web/vite/`.                                                  |
-| `patches/`                                  | pnpm patch for tesseract.js (ADR 11).                                                                                                                          |
-| `brand.json`, `src/styles/tokens.css`       | Single sources for name/links and for colours, radii, motion (`docs/RENAMING.md`).                                                                             |
-| `wrangler.toml`, `apps/web/public/_headers` | Cloudflare Pages config (output dir, Analytics Engine binding) and security/cache headers (CSP).                                                               |
+| Path                                        | Role                                                                                                                                                                |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/core` (`@clearscan/core`)         | The OCR pipeline. No UI. Entry point: `ocrPdf()` in `src/pipeline.ts`.                                                                                              |
+| `apps/web`                                  | The website: Vite + plain TypeScript, no framework. `index.html`, `src/main.ts` (review cards, queue, progress, downloads), `src/languages.ts`, `src/styles/`.      |
+| `apps/web/src/review.ts`, `summary.ts`      | Pages to try as ranges, compared side by side (`compare.ts`), before and after converting. The summary: figures, chart, chosen page. ADR 14, 36, 44, 59.            |
+| `apps/web/src/compare.ts`, `find.ts`        | The comparison dialog and its find box for both sides: matching rules in `find.ts`, other pages read with core's `readText`. ADR 36, 42-44, 49, 66-68, 70-72.       |
+| `apps/web/src/letters.ts`                   | Lays hidden OCR text over the print it stands for, so what is found or selected is marked where it is. ADR 74.                                                      |
+| `apps/web/src/pull.ts`                      | On a phone the comparison is a sheet: pulled down with a finger, it closes. ADR 72.                                                                                 |
+| `apps/web/src/name.ts`                      | A file's name on its card and in the comparison: cut in its middle where there is no room, read in its own script's direction.                                      |
+| `apps/web/src/prism.ts`                     | Where the pointer is over the upload panel or a card, for the light on its edge. ADR 39.                                                                            |
+| `apps/web/src/inputs.ts`                    | What a drop becomes: a card per PDF, and one for its images, sorted by name, made into one PDF by core's `imagesToPdf`. ADR 50.                                     |
+| `apps/web/src/unlock.ts`                    | The password field of a card whose PDF needs one; the password stays on the card, in the tab's memory. ADR 53.                                                      |
+| `apps/web/src/save.ts`                      | Download all as a ZIP (fflate, loaded on click) or save all to a folder: names, limits, streaming. ADR 45.                                                          |
+| `apps/web/src/install.ts`                   | Offers the installed app: one line on a finished card on phones and tablets, asked once, and a link in the footer. ADR 75.                                          |
+| `apps/web/vite/libs.ts`                     | Build plugin: copies runtime files into versioned `/lib/` folders, fetches and verifies hosted models, fills the CDN URL into the CSP.                              |
+| `apps/web/sw/`, `apps/web/vite/sw.ts`       | The service worker (`sw.ts`, with its pure routing in `rules.ts`) and the build step that compiles it into `/sw.js` with the precache list. ADR 46.                 |
+| `apps/web/vite/seo.ts`, `apps/web/404.html` | Build plugin: `sitemap.xml` (every page), `robots.txt` and the home page's JSON-LD from `brand.json`; the real 404 page. ADR 48.                                    |
+| `apps/web/vite/pages.ts`, `partials/`       | The site's pages (the one list for build inputs, sitemap and dist check) and the parts they share: head, social tags, top bar, footer. ADR 54.                      |
+| `apps/web/<guide>/index.html`               | The guides: static, no script but the page view count, every claim from README, BENCHMARK.md or an ADR. ADR 54.                                                     |
+| `apps/web/src/usage.ts`                     | Sends the one anonymous usage event (skipped under Global Privacy Control).                                                                                         |
+| `apps/web/public/outside.js`                | Loads the one outside script, Cloudflare's page view count: pinned by address and hash, skipped under Global Privacy Control, and nothing may depend on it. ADR 76. |
+| `functions/api/event.ts`                    | The only server code: validates and stores the usage event in Workers Analytics Engine.                                                                             |
+| `e2e/`                                      | Playwright tests on synthetic PDFs built in `e2e/fixtures.ts`.                                                                                                      |
+| `tools/bench/`                              | Accuracy benchmark: corpus, runner, scoring, report, per-OS baselines.                                                                                              |
+| `tools/spikes/`, `apps/web/spikes/`         | Measurement spikes behind ADRs 4-9. Harness pages are dev-server only.                                                                                              |
+| `tools/langs/hash-models.ts`                | Maintainer script: rehashes every language model into the manifest (needs `gh`).                                                                                    |
+| `scripts/`                                  | Build checks, `THIRD_PARTY_NOTICES.md` generator, brand assets, README and manifest screenshots, the sample PDF (ADR 63).                                           |
+| `test/`                                     | Unit tests for the Pages Function. The web app's own unit tests are in `apps/web/test/` and `apps/web/vite/`.                                                       |
+| `patches/`                                  | pnpm patch for tesseract.js (ADR 11).                                                                                                                               |
+| `brand.json`, `src/styles/tokens.css`       | Single sources for name/links and for colours, radii, motion (`docs/RENAMING.md`).                                                                                  |
+| `wrangler.toml`, `apps/web/public/_headers` | Cloudflare Pages config (output dir, Analytics Engine binding) and security/cache headers (CSP).                                                                    |
 
 ### Core modules (`packages/core/src`)
 
@@ -211,7 +211,7 @@ and the conversion waits until its copies are released.
 | A runtime dependency version                                 | Confirm the `/lib/` URL changes, run `node scripts/notices.ts`. For tesseract.js, check whether the upstream fix landed and the patch can go (ADR 11).       |
 | The usage event                                              | Update `parseEvent`, both unit tests, `e2e/usage.spec.ts`, ADR 13 and every privacy note (README, FAQ, guides). Old pages stay accepted; columns append.     |
 | The CSP or any network access                                | Needs an ADR. `e2e/languages.spec.ts` asserts other hosts are blocked.                                                                                       |
-| The page view script                                         | Read the new file first, then change `pageviews.ts` and `_headers` together and update ADR 76's list of what it sends.                                       |
+| The page view script                                         | Read the new file first, then change `outside.js` and `_headers` together and update ADR 76's list of what it sends.                                         |
 | UI                                                           | Use tokens from `tokens.css` only; motion follows ADR 39. Check light and dark mode, phone width, keyboard use and `prefers-reduced-motion`.                 |
 | Product facts in README (languages, speed, privacy, limits)  | Keep the Questions (FAQ) in `apps/web/index.html` and the guides (ADR 54) in step. A unit test checks the guides' figures against BENCHMARK.md.              |
 | Product name, tagline or links                               | Edit `brand.json`, then follow `docs/RENAMING.md` (`pnpm brand:assets`, `pnpm readme:screenshots`).                                                          |
