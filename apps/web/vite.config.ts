@@ -39,7 +39,11 @@ function brandPlugin(): Plugin {
 export default defineConfig({
   // The service worker's step comes last: it lists what the others have written (ADR 46).
   plugins: [pagesPlugin(), brandPlugin(), libsPlugin(), seoPlugin(), swPlugin()],
-  define: { __LIBS__: JSON.stringify(libs), __BRAND_NAME__: JSON.stringify(brand.name) },
+  define: {
+    __LIBS__: JSON.stringify(libs),
+    __BRAND_NAME__: JSON.stringify(brand.name),
+    __SITE_HOST__: JSON.stringify(new URL(brand.siteUrl).hostname),
+  },
   build: { target: 'es2022' },
   worker: { format: 'es' },
 });

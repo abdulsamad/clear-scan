@@ -25,12 +25,12 @@ flowchart LR
   page --> out([Searchable PDF + .txt])
 ```
 
-| Property                                               | How it is enforced                                                                                                                                                                                                                                                                                                 |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| PDFs never leave the device                            | Nothing processes files off the device; the CSP (`apps/web/public/_headers`) allows `connect-src` only to the site and one pinned jsDelivr folder of models. An e2e test asserts other hosts are blocked. The only thing sent is a coarse, anonymous usage event (ADR 13), tested: it holds no file name, no text. |
-| Page images are never modified                         | Only invisible-text operators are removed and a new text layer is overlaid. E2E and parity checks compare rendered pages.                                                                                                                                                                                          |
-| Accuracy cannot silently regress                       | PRs that touch OCR run the benchmark quick set against a committed baseline, and the full set runs weekly on `main` ([BENCHMARK.md](../BENCHMARK.md)).                                                                                                                                                             |
-| Third-party code and models are what we think they are | npm packages at exact versions with a lockfile; models checked against committed SHA-256s (ADR 11).                                                                                                                                                                                                                |
+| Property                                               | How it is enforced                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PDFs never leave the device                            | Nothing processes files off the device; the CSP (`apps/web/public/_headers`) allows `connect-src` only to the site, one pinned jsDelivr folder of models and the address page views are reported to (ADR 76). An e2e test asserts other hosts are blocked. All that is sent is a coarse, anonymous usage event (ADR 13) and page view reports (ADR 76), tested: neither holds a file name or text. |
+| Page images are never modified                         | Only invisible-text operators are removed and a new text layer is overlaid. E2E and parity checks compare rendered pages.                                                                                                                                                                                                                                                                          |
+| Accuracy cannot silently regress                       | PRs that touch OCR run the benchmark quick set against a committed baseline, and the full set runs weekly on `main` ([BENCHMARK.md](../BENCHMARK.md)).                                                                                                                                                                                                                                             |
+| Third-party code and models are what we think they are | npm packages at exact versions with a lockfile; models checked against committed SHA-256s (ADR 11); the one outside script pinned by address and hash (ADR 76).                                                                                                                                                                                                                                    |
 
 ## 2. Repository map
 
@@ -79,6 +79,8 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   src/languages.ts      language picker
   src/install.ts        offers the installed app: a line on one finished card, a link in the footer (ADR 75)
   src/usage.ts          anonymous usage counter: the one event, skipped under GPC (ADR 13)
+  src/pageviews.ts      loads Cloudflare's page view script, pinned, only on the live site (ADR 76)
+  src/privacy.ts        whether Global Privacy Control is on: then nothing is counted
   src/firstscreen.ts    glides the page when the first screen shrinks to make room for files (ADR 61)
   src/tabtitle.ts       a running job's progress in the tab's title (ADR 47)
   src/errors.ts         which errors people see, and the general message for the rest (ADR 25)
@@ -95,7 +97,7 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   vite/pages.ts         the site's pages: build inputs, sitemap and dist check; puts partials/ in place (ADR 54)
   partials/             what every page shares: head, social tags and canonical link, top bar, footer
   404.html              the real 404 page: no script, noindex (ADR 48)
-  <guide>/index.html    guides for searches people make: static, no script (ADR 54)
+  <guide>/index.html    guides for searches people make: static, no script but the page view count (ADR 54, 76)
   spikes/, bench/       dev-server-only harness pages (never in the build)
 functions/api/event.ts  Cloudflare Pages Function: validates and stores the usage event (ADR 13)
 wrangler.toml         Pages settings read by every Git build: output dir, Analytics Engine binding
@@ -295,7 +297,7 @@ than 80, with their place on the page as shown (ADR 68).
   without one it serves `index.html` with 200 for all of them. `check-dist.ts` fails if any of the three is
   missing (ADR 48), or any page in `vite/pages.ts`, or if a page doesn't name itself as canonical (ADR 54).
 - The guides (`/make-scanned-pdf-searchable/`, `/fix-bad-ocr-pdf/`, `/ocr-hindi-pdf/`,
-  `/ocr-password-protected-pdf/`) are static pages with no script. Only `/` works offline:
+  `/ocr-password-protected-pdf/`) are static pages with no script but the page view count (ADR 76). Only `/` works offline:
   the service worker answers navigations to it alone. `/?lang=hin,eng` opens the tool with those languages
   for one visit (ADR 54).
 
@@ -393,7 +395,8 @@ that touch OCR, not again after a merge; e2e in all three browsers when started 
 ## 8. Invariants (do not break without an ADR)
 
 1. No code path may send a user's file, its contents, its name, or anything that could identify it off
-   the device. The only thing sent is the coarse usage event of ADR 13.
+   the device. All that is sent is the coarse usage event of ADR 13 and the page view
+   reports of ADR 76.
 2. Visible page content and images are never modified.
 3. Every downloaded model is verified against the committed SHA-256 before use.
 4. Files under `/lib/` and `/assets/` are immutable at their URL.
@@ -478,3 +481,4 @@ that touch OCR, not again after a merge; e2e in all three browsers when started 
 | [73](adr/0073-inter.md)                     | Inter for the site's text, hosted here and never from a font service     |
 | [74](adr/0074-letters-over-the-print.md)    | In the comparison, hidden text is laid over the print it stands for      |
 | [75](adr/0075-install-prompt.md)            | The installed app is offered once, after a good result, and never pushed |
+| [76](adr/0076-page-views.md)                | Page views counted by one pinned Cloudflare script, never under GPC      |

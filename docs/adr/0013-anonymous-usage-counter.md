@@ -1,7 +1,8 @@
 # 13. Anonymous usage counter
 
 Date: 2026-11-28 - Status: accepted (amended 2026-12-24: four coarse fields added, see "How well it
-went"; 2026-12-27: `from` added, see "Which of our sites linked here")
+went"; 2026-12-27: `from` added, see "Which of our sites linked here"; 2026-12-31: Cloudflare Web Analytics, rejected
+below, now counts page views, see ADR 76)
 
 ## Context
 

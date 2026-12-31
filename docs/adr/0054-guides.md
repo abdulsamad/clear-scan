@@ -1,6 +1,6 @@
 # 54. Guides for searches people make
 
-Date: 2026-12-10 - Status: accepted
+Date: 2026-12-10 - Status: accepted (since ADR 76 the guides carry one script, which counts page views)
 
 ## Context
 

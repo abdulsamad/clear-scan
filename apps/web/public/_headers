@@ -1,11 +1,12 @@
 # Cloudflare Pages response headers.
 #
 # CSP: the page may only load from and connect to its own origin - plus one pinned jsDelivr folder of
-# OCR language models (filled in at build time). A PDF can never be sent anywhere.
+# OCR language models (filled in at build time), and for page views (ADR 76) one pinned Cloudflare script
+# (the address in src/pageviews.ts) and the one address it reports to.
 #   'wasm-unsafe-eval' - Tesseract and pdf.js decoders are WebAssembly
 #   blob: workers      - Tesseract.js starts its workers from blob URLs
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; connect-src 'self' blob: data: %MODEL_CDN_URL%; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' blob: https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092; worker-src 'self' blob:; connect-src 'self' blob: data: %MODEL_CDN_URL% https://cloudflareinsights.com/cdn-cgi/rum; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(), microphone=(), geolocation=()
