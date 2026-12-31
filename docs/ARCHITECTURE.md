@@ -71,6 +71,7 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   src/summary.ts        the summary of a finished file: figures, confidence chart, chosen page, size bars
   src/save.ts           download all as a ZIP, save all to a folder: names, limits, streaming (ADR 45)
   src/languages.ts      language picker
+  src/install.ts        offers the installed app: a line on one finished card, a link in the footer (ADR 75)
   src/usage.ts          anonymous usage counter: the one event, skipped under GPC (ADR 13)
   src/firstscreen.ts    glides the page when the first screen shrinks to make room for files (ADR 61)
   src/theme.ts          the top bar's sun and moon button: the system's theme or the other one, kept per browser (ADR 56, 58)
@@ -467,3 +468,4 @@ that touch OCR, not again after a merge; e2e in all three browsers when started 
 | [72](adr/0072-comparison-inspector.md)      | The comparison laid out as an inspector: file, pages, tools, export      |
 | [73](adr/0073-inter.md)                     | Inter for the site's text, hosted here and never from a font service     |
 | [74](adr/0074-letters-over-the-print.md)    | In the comparison, hidden text is laid over the print it stands for      |
+| [75](adr/0075-install-prompt.md)            | The installed app is offered once, after a good result, and never pushed |

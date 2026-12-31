@@ -975,6 +975,18 @@ footer {
     text-underline-offset: 3px;
   }
 }
+/* "Install app", while the browser can (install.ts, ADR 75): as quiet as the guides. */
+.install-link {
+  padding: 6px 10px;
+  color: var(--ink-2);
+}
+@media (hover: hover) and (pointer: fine) {
+  .install-link:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
 .credit {
   display: inline-flex;
   align-items: center;
@@ -1352,6 +1364,18 @@ html:has(dialog:modal) body {
   padding-block: 5px;
   border-radius: 18px;
   line-height: 1.4;
+}
+/* The offer to install (install.ts, ADR 75): its room first, then the line fades in. */
+.job-hint.install {
+  row-gap: 10px;
+  margin-top: 16px;
+}
+.install .hint-text {
+  text-wrap: pretty;
+}
+.job-hint.install.waiting {
+  visibility: hidden;
+  animation: none;
 }
 
 /* ---- Before converting: ready cards, pages to try, comparing them (review.ts) ------------------ */
@@ -4470,6 +4494,9 @@ html:has(dialog:modal) body {
   }
   .guides a {
     padding-block: 12px;
+  }
+  .install-link {
+    min-height: 44px;
   }
 }
 /* Phones: one scale of spaces, 8 and 12 inside a group, 16 to 24 between groups, 32 and more between sections. */

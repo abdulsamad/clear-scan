@@ -41,5 +41,28 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshot-start.jpg",
+      "sizes": "720x1560",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Choose a scanned PDF or photos"
+    },
+    {
+      "src": "/screenshot-done.jpg",
+      "sizes": "720x1560",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Get the same PDF back, searchable"
+    },
+    {
+      "src": "/screenshot-compare.jpg",
+      "sizes": "720x1560",
+      "type": "image/jpeg",
+      "form_factor": "narrow",
+      "label": "Find any word, right on the page"
+    }
   ]
 }

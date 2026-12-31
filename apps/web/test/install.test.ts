@@ -1,0 +1,39 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ASKED_KEY, readWell, rememberAsked, wasAsked } from '../src/install';
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('readWell', () => {
+  const well = { lowPages: [], failedPages: [], unreadPages: [] };
+  it('is a file with no page worth checking', () => {
+    expect(readWell(well)).toBe(true);
+  });
+  it('is not one with a page low on confidence, not read, or without text though not blank', () => {
+    expect(readWell({ ...well, lowPages: [2] })).toBe(false);
+    expect(readWell({ ...well, failedPages: [1] })).toBe(false);
+    expect(readWell({ ...well, unreadPages: [3] })).toBe(false);
+  });
+});
+
+describe('asking once', () => {
+  it('is remembered on the device, under a key without the brand', () => {
+    const stored = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value),
+    });
+    expect(wasAsked()).toBe(false);
+    rememberAsked();
+    expect(wasAsked()).toBe(true);
+    expect([...stored.keys()]).toEqual([ASKED_KEY]);
+    expect(ASKED_KEY).not.toMatch(/clear|scan/i);
+  });
+  it('fails silently where storage is unavailable', () => {
+    const refuse = () => {
+      throw new Error('SecurityError');
+    };
+    vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse });
+    expect(() => rememberAsked()).not.toThrow();
+    expect(wasAsked()).toBe(false);
+  });
+});

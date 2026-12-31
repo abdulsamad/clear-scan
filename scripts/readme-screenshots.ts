@@ -1,6 +1,9 @@
-// Regenerates the README's app screenshots (docs/media/app-{light,dark}.jpg) from the real built site:
-// one file finished, one mid-run. The PDFs are generated test scans (e2e/fixtures.ts), so no real
-// document ever appears. Run after UI changes: `pnpm build && pnpm readme:screenshots`.
+// Regenerates the app's screenshots from the real built site. Run after UI changes:
+// `pnpm build && pnpm readme:screenshots` for all of them, or `... readme` or `... phone` for one set.
+//   readme: docs/media/app-{light,dark}.jpg, one file finished, one mid-run. The PDFs are generated test
+//           scans (e2e/fixtures.ts), so no real document ever appears.
+//   phone:  apps/web/public/screenshot-*.jpg, for the manifest (ADR 75; listed in brand-assets.ts). Only
+//           the built-in sample appears in them.
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,6 +12,9 @@ import { type FixturePage, makeScannedPdf } from '../e2e/fixtures.ts';
 
 const root = join(import.meta.dirname, '..');
 const outDir = join(root, 'docs/media');
+const publicDir = join(root, 'apps/web/public');
+const only = process.argv[2];
+if (only && only !== 'readme' && only !== 'phone') throw new Error(`unknown set of screenshots: ${only}`);
 const PORT = 4179;
 const URL = `http://localhost:${PORT}/`;
 
@@ -73,6 +79,49 @@ async function shoot(browser: Browser, colorScheme: 'light' | 'dark'): Promise<v
   await context.close();
 }
 
+/** Chrome wants 320 to 3840 pixels a side, no longer than 2.3 times as wide, all in one shape. */
+async function shootPhone(browser: Browser): Promise<void> {
+  const context = await browser.newContext({
+    viewport: { width: 360, height: 780 },
+    deviceScaleFactor: 2,
+    isMobile: true,
+    hasTouch: true,
+    colorScheme: 'light',
+    reducedMotion: 'reduce',
+  });
+  // One worker, as on a small phone: the time on the card should not promise a desktop's speed.
+  await context.addInitScript(() => Object.defineProperty(navigator, 'hardwareConcurrency', { value: 2 }));
+  const tab = await context.newPage();
+  const shoot = async (name: string) => {
+    const path = join(publicDir, `screenshot-${name}.jpg`);
+    await tab.screenshot({ path, type: 'jpeg', quality: 82 });
+    console.log(`apps/web/public/screenshot-${name}.jpg`);
+  };
+  await tab.goto(URL);
+  await tab.evaluate(() => document.fonts.ready);
+  await shoot('start');
+
+  await tab.locator('#try-sample').tap();
+  await tab.locator('.job.ready .convert').tap();
+  const card = tab.locator('.job.done');
+  await card.waitFor({ timeout: 120_000 });
+  await card.evaluate((el) => {
+    const bar = document.querySelector('.topbar')?.getBoundingClientRect().height ?? 0;
+    scrollTo({ top: el.getBoundingClientRect().top + scrollY - bar - 16, behavior: 'instant' });
+  });
+  await tab.waitForTimeout(1000); // its parts fade in
+  await shoot('done');
+
+  await card.getByRole('button', { name: 'Compare pages' }).tap();
+  const compare = card.getByRole('dialog');
+  await compare.locator('.compare-pane.result .textLayer span').first().waitFor({ state: 'attached' });
+  await compare.locator('.compare-find-open').tap();
+  await compare.locator('.compare-query').fill('mummy');
+  await tab.waitForTimeout(2500); // the other pages are read, and the match is scrolled to
+  await shoot('compare');
+  await context.close();
+}
+
 mkdirSync(outDir, { recursive: true });
 const server = spawn('pnpm', ['--filter', 'web', 'preview', '--port', String(PORT), '--strictPort'], {
   cwd: root,
@@ -93,11 +142,14 @@ try {
   }
   const browser = await chromium.launch();
   try {
-    await shoot(browser, 'light');
-    await shoot(browser, 'dark');
+    if (only !== 'phone') {
+      await shoot(browser, 'light');
+      await shoot(browser, 'dark');
+    }
+    if (only !== 'readme') await shootPhone(browser);
   } finally {
     await browser.close();
   }
 } finally {
-  if (server.pid) process.kill(-server.pid); // the whole group: pnpm and the vite server it started
+  if (server.pid && server.exitCode === null) process.kill(-server.pid); // the whole group: pnpm and the vite server it started
 }
