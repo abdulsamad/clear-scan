@@ -499,43 +499,109 @@
             <span data-label="Original" aria-hidden="true"></span>
           </label>
         </div>
-        <div class="compare-pages">
-          <!-- Each side as selectable as that PDF is: the original's own text, often an old OCR layer, or none (ADR 42). -->
-          <figure class="compare-pane original">
-            <figcaption>
-              <span class="compare-label">Original</span>
-              <span class="compare-count"></span>
-            </figcaption>
-            <div class="compare-page">
-              <img class="compare-image" alt="" />
-              <div class="textLayer"></div>
-              <!-- Where someone tries to select on a page that is only an image; the caption says it to all. -->
-              <p class="compare-hint" aria-hidden="true">
-                This page is only an image, so there is no text to select here.
-              </p>
+        <!-- One scroller for both pages; the pair stays put in it sideways, and zoomed pages move inside it
+             together (compare.ts, ADR 67). -->
+        <div class="compare-pages" tabindex="0" role="group" aria-label="Pages">
+          <div class="compare-stage">
+            <div class="compare-pair">
+              <!-- Each side as selectable as that PDF is: the original's own text, often an old OCR layer, or none (ADR 42). -->
+              <figure class="compare-pane original">
+                <figcaption>
+                  <span class="compare-label">Original</span>
+                  <span class="compare-count"></span>
+                </figcaption>
+                <div class="compare-window">
+                  <div class="compare-page">
+                    <img class="compare-image" alt="" />
+                    <div class="textLayer"></div>
+                    <!-- Where someone tries to select on a page that is only an image; the caption says it to all. -->
+                    <p class="compare-hint" aria-hidden="true">
+                      This page is only an image, so there is no text to select here.
+                    </p>
+                  </div>
+                </div>
+              </figure>
+              <figure class="compare-pane result">
+                <figcaption>
+                  <span class="compare-label"
+                    >Searchable<span class="label-wide"> - select, copy or find its text</span
+                    ><span class="label-phone"> - select tinted words</span></span
+                  >
+                  <span class="compare-count"></span>
+                </figcaption>
+                <div class="compare-window">
+                  <div class="compare-page">
+                    <img class="compare-image" alt="" />
+                    <div class="textLayer"></div>
+                  </div>
+                </div>
+              </figure>
             </div>
-          </figure>
-          <figure class="compare-pane result">
-            <figcaption>
-              <span class="compare-label"
-                >Searchable<span class="label-wide"> - select, copy or find its text</span
-                ><span class="label-phone"> - select tinted words</span></span
-              >
-              <span class="compare-count"></span>
-            </figcaption>
-            <div class="compare-page">
-              <img class="compare-image" alt="" />
-              <div class="textLayer"></div>
-            </div>
-          </figure>
+          </div>
         </div>
         <div class="compare-foot">
           <label class="option compare-show">
             <input type="checkbox" class="show-text" />
             Show text
           </label>
-          <button class="btn compare-prev" type="button">Previous</button>
-          <button class="btn compare-next" type="button" autofocus>Next</button>
+          <div class="compare-zoom" role="group" aria-label="Zoom">
+            <button
+              class="btn compare-zoom-out"
+              type="button"
+              aria-label="Zoom out"
+              title="Zoom out (-)"
+              aria-disabled="true"
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  d="M3.5 8h9"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+            <button class="btn compare-zoom-fit" type="button" title="Fit the page (0)">Fit</button>
+            <button class="btn compare-zoom-in" type="button" aria-label="Zoom in" title="Zoom in (+)">
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  d="M3.5 8h9M8 3.5v9"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+          </div>
+          <button class="btn compare-prev" type="button">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                d="M10 4l-4 4 4 4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              /></svg
+            ><span>Previous</span>
+          </button>
+          <button class="btn compare-next" type="button" autofocus>
+            <span>Next</span
+            ><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                d="M6 4l4 4-4 4"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
         </div>
       </dialog>
     </template>

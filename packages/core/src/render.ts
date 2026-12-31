@@ -136,7 +136,8 @@ export async function renderPage(
 }
 
 /**
- * A small JPEG of a page for people to look at (thumbnails, sample results), `pixelWidth` wide.
+ * A JPEG of a page for people to look at (thumbnails, the comparison), `pixelWidth` wide, or as wide as
+ * a canvas that works in every browser allows: the comparison asks for more as it is zoomed (ADR 67).
  * JPEG rather than a canvas, so hundreds of thumbnails stay a few KB each.
  */
 export async function renderPreview(
@@ -147,7 +148,9 @@ export async function renderPreview(
 ): Promise<Blob> {
   const page = await doc.getPage(pageNumber);
   const base = page.getViewport({ scale: 1 });
-  const viewport = page.getViewport({ scale: pixelWidth / base.width });
+  // A little under the limit: the canvas's sides are rounded up.
+  const largest = Math.sqrt((0.99 * WEBKIT_SAFE_CANVAS_PIXELS) / (base.width * base.height));
+  const viewport = page.getViewport({ scale: Math.min(pixelWidth / base.width, largest) });
   const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
   try {
     // 'print' and onContinue for the same reasons as renderPage: no requestAnimationFrame, and the

@@ -1593,23 +1593,45 @@ footer {
     height: 1lh;
   }
 }
-/* Both pages scroll together, so the same spot of each stays side by side. */
+/* Both pages scroll together, so the same spot of each stays side by side. Zoomed in (ADR 67), the stage
+   is as much wider than the scroller as a page is than its window: scrolling sideways covers the page,
+   while the pair sticks in view and compare.ts moves both pages inside their windows. */
 .compare-pages {
   flex: 1;
   min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  container-type: inline-size;
+  touch-action: pan-x pan-y; /* a pinch is compare.ts's, not the browser's */
+}
+.compare-pages:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.compare-stage {
+  --zoom: 1;
+  --fit: calc((100cqi - 56px) / 2); /* a page's width at zoom 1: the padding and the gap taken off */
+  width: calc(100cqi + var(--fit) * (var(--zoom) - 1));
+}
+.compare-pair {
+  position: sticky;
+  left: 0;
+  width: 100cqi;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: 16px;
   padding: 16px 20px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 .compare-pane {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* never as wide as a zoomed page */
   gap: 8px;
   margin: 0;
-  container-type: inline-size;
+}
+/* Clipped, not hidden: a hidden overflow could still be scrolled, by a selection dragged past its edge. */
+.compare-window {
+  overflow: clip;
 }
 /* The caption, and the find box's count for that side at its end (ADR 49). The count keeps its room
    while empty, so the caption never rewraps and the page below never moves while typing. */
@@ -1626,8 +1648,9 @@ footer {
   min-width: 0;
 }
 /* A narrow pane (a small window side by side) keeps only the caption's first word, so it still fits on
-   one line beside the count. On a phone the caption is another (.label-phone). */
-@container (max-width: 400px) {
+   one line beside the count. On a phone the caption is another (.label-phone). The width is the
+   scroller's: two panes of 400px. */
+@container (max-width: 856px) {
   .compare-label .label-wide {
     display: none;
   }
@@ -1658,6 +1681,7 @@ footer {
 }
 .compare-page {
   position: relative;
+  width: calc(var(--fit) * var(--zoom));
   aspect-ratio: 612 / 792; /* until the page's own size is known */
   overflow: hidden;
   border-radius: 6px;
@@ -1666,6 +1690,7 @@ footer {
   /* The text layer's sizes are rounded down to whole pixels (pdf.js's viewer CSS). */
   --scale-round-x: 1px;
   --scale-round-y: 1px;
+  --total-scale-factor: calc(var(--fit-scale, 1) * var(--zoom)); /* CSS pixels to a point of the page */
 }
 .compare-image {
   position: absolute;
@@ -1679,7 +1704,6 @@ footer {
 .compare-hint {
   position: absolute;
   z-index: 1;
-  left: 50%;
   width: max-content;
   max-width: min(280px, 100% - 16px);
   margin: 0;
@@ -1728,6 +1752,45 @@ footer {
   margin-right: auto;
   padding: 0;
 }
+.compare-zoom {
+  display: flex;
+  gap: 4px;
+  margin-right: auto;
+}
+.compare-zoom .btn {
+  justify-content: center;
+  width: 36px;
+  padding: 0;
+}
+.compare-zoom .compare-zoom-fit {
+  width: 52px; /* one width whatever it says, so the buttons beside it stay under the pointer */
+  font-variant-numeric: tabular-nums;
+}
+.compare-foot > .btn svg {
+  display: none;
+}
+/* Too narrow for the words beside the zoom buttons: arrows, the words kept for screen readers. */
+@media (max-width: 480px) {
+  .compare-foot > .btn {
+    justify-content: center;
+    width: 36px;
+    padding: 0;
+  }
+  .compare-foot > .btn svg {
+    display: block;
+  }
+  .compare-foot > .btn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .compare-zoom .compare-zoom-fit {
+    width: 48px;
+  }
+}
 /* Which page shows on a phone (compare.ts, ADR 66): a pill with the two sides, the result first. */
 .compare-view,
 .compare-label .label-phone {
@@ -1740,8 +1803,23 @@ footer {
     height: 100dvh;
     border-radius: 0;
   }
-  .compare-pages {
+  /* One page at a time, so a zoomed one simply scrolls: no window, nothing for compare.ts to move. */
+  .compare-stage {
+    --fit: calc(100cqi - 40px);
+  }
+  .compare-pair {
+    position: static;
+    width: auto;
     grid-template-columns: minmax(0, 1fr);
+  }
+  .compare-window {
+    width: var(--fit); /* whatever the zoom, as side by side: compare.ts takes the text's scale from it */
+    overflow: visible;
+  }
+  .compare-pane figcaption {
+    position: sticky;
+    left: 20px;
+    width: calc(100cqi - 40px);
   }
   .compare-view {
     position: relative;
@@ -1908,7 +1986,7 @@ footer {
 /* Each page's text layer: from pdf.js 6.5.438's web/pdf_viewer.css (Apache-2.0), only
    what its TextLayer needs - transparent text placed over each word, there to select, copy and find.
    pdf.js sets each span's position and --font-height, --scale-x and --rotate; this CSS sizes them by
-   --total-scale-factor (review.ts: the box's width over the page's). Check against pdf_viewer.css
+   --total-scale-factor (.compare-page). Check against pdf_viewer.css
    when upgrading pdf.js. */
 .textLayer {
   color-scheme: only light;
