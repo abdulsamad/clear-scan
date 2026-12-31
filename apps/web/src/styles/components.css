@@ -136,13 +136,21 @@
     border-color var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-base) var(--ease-out);
 }
+/* Pressed, a button goes down: a little smaller, shaded inside its edge, and quicker than it comes back. */
 .btn:active {
   transform: scale(0.97);
+  transition-duration: var(--dur-press);
+}
+.btn:not(.primary, [aria-disabled='true'], :disabled):active {
+  box-shadow: inset 0 1px 3px var(--pressed);
 }
 .btn.glass {
   background: var(--glass);
 }
 .btn.primary {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
   color: var(--on-accent);
   border-color: transparent;
   background: linear-gradient(180deg, var(--accent-2), var(--accent));
@@ -167,6 +175,28 @@
       0 6px 16px -4px color-mix(in srgb, var(--accent) 80%, transparent),
       inset 0 1px 0 rgb(255 255 255 / 0.25);
   }
+}
+/* One band of light crosses it, on the way in only: leaving puts it back unseen. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .btn.primary::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: var(--sheen);
+    transform: translateX(-120%);
+    pointer-events: none;
+  }
+  .btn.primary:not([aria-disabled='true'], :disabled):hover::after {
+    transform: translateX(120%);
+    transition: transform var(--dur-sheen) ease;
+  }
+}
+/* Down on the page: the shadow under it closes up. After the hover, which it takes over from. */
+.btn.primary:not([aria-disabled='true'], :disabled):active {
+  box-shadow:
+    0 1px 3px -1px color-mix(in srgb, var(--accent) 70%, transparent),
+    inset 0 2px 4px var(--pressed);
 }
 @media (max-width: 480px) {
   .btn .label-wide {
@@ -1621,6 +1651,70 @@ html:has(dialog:modal) body {
 .sample-result {
   order: 4;
   margin-top: 12px;
+}
+/* Wider than a phone, which has its own spacing further down: room round the card, the button beside the field
+   it is for, and a line between trying a few pages and converting them all. */
+@media (min-width: 641px) {
+  .job {
+    gap: 18px;
+    padding: 24px;
+  }
+  .job-status {
+    margin-top: 4px;
+  }
+  .actions {
+    gap: 12px;
+    margin-top: 20px;
+  }
+  .review {
+    grid-template-columns: minmax(0, 420px) auto 1fr;
+    column-gap: 12px;
+    margin-top: 20px;
+  }
+  .range > *,
+  .sample-status,
+  .sample-result {
+    grid-column: 1 / -1;
+  }
+  .range-heading {
+    grid-row: 1;
+    margin-top: 0;
+    font-size: 15px;
+  }
+  .range-help {
+    grid-row: 2;
+    margin-bottom: 14px;
+  }
+  .range > :is(.range-input, .review-actions) {
+    grid-row: 3;
+    grid-column: 1;
+  }
+  .range > .review-actions {
+    grid-column: 2;
+    margin-top: 0;
+  }
+  .range-input,
+  .try {
+    height: 40px;
+  }
+  .range-hint,
+  .review[data-state='running'] .sample-status {
+    margin-top: 8px;
+  }
+  .review[data-state='result'] .sample-status {
+    margin-top: 0;
+  }
+  .sample-result {
+    margin-top: 16px;
+  }
+  .actions + .summary {
+    margin-top: 20px;
+  }
+  .review + .actions {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--hairline);
+  }
 }
 
 /* Comparing a try: each page as scanned beside the searchable result, one page at a time. Wide,
@@ -4325,7 +4419,8 @@ html:has(dialog:modal) body {
 /* Only what a press does something to answers a pointer, and quietly: a rim or a tint, and at most a pixel or two
    of movement (ADR 39). What has its own hover is beside its other rules. */
 .job,
-.faq details {
+.faq details,
+.credit {
   transition:
     border-color var(--dur-base) var(--ease-out),
     background-color var(--dur-base) var(--ease-out);
@@ -4348,8 +4443,9 @@ html:has(dialog:modal) body {
 .compare-thumb {
   transition: border-color var(--dur-fast) var(--ease-out);
 }
-/* The edge of the upload panel and of a file's card, and of nothing else, is a small prism: it splits the light
-   where the pointer is near (prism.ts says where). Not inherited, so a move restyles the card and nothing in it. */
+/* The edge of the upload panel, of a file's card, of a question and of the credit, and of nothing else, is a small prism:
+   it splits the light where the pointer is near (prism.ts says where). Not inherited, so a move restyles the card
+   and nothing in it. */
 @property --tint {
   syntax: '<color>';
   inherits: false;
@@ -4367,10 +4463,13 @@ html:has(dialog:modal) body {
 }
 @supports (mask-composite: exclude) {
   @media (hover: hover) and (pointer: fine) {
-    .panel {
+    .panel,
+    .tool .faq details,
+    .tool ~ footer .credit {
       position: relative;
     }
-    :is(.panel, .job)::before {
+    /* The tool's own page only: the guides have no script to say where the pointer is. */
+    :is(.panel, .job, .tool .faq details, .tool ~ footer .credit)::before {
       --px: inherit;
       --py: inherit;
       content: '';
@@ -4381,15 +4480,29 @@ html:has(dialog:modal) body {
       border-radius: inherit;
       background: conic-gradient(from 210deg at var(--px) var(--py), var(--prism));
       mask-image:
-        radial-gradient(260px circle at var(--px) var(--py), #000, transparent), linear-gradient(#000 0 0),
-        linear-gradient(#000 0 0);
+        radial-gradient(var(--reach, 260px) circle at var(--px) var(--py), #000, transparent),
+        linear-gradient(#000 0 0), linear-gradient(#000 0 0);
       mask-clip: border-box, content-box, border-box;
       mask-composite: intersect, exclude, add;
       opacity: 0;
       pointer-events: none;
       transition: opacity var(--dur-base) var(--ease-out);
     }
-    :is(.panel, .job):hover::before {
+    .panel:hover::before {
+      opacity: 1;
+    }
+    /* Quieter than the upload panel: a pointer is over a card most of the time. */
+    .job:hover::before {
+      opacity: 0.5;
+    }
+    .tool .faq details:hover::before {
+      opacity: 0.35;
+    }
+    /* At full strength, and near the pointer only: the light for a card would fill something this small. */
+    .tool ~ footer .credit::before {
+      --reach: 80px;
+    }
+    .tool ~ footer .credit:hover::before {
       opacity: 1;
     }
   }
@@ -4398,13 +4511,23 @@ html:has(dialog:modal) body {
   .drop:hover {
     box-shadow: inset 0 0 48px color-mix(in srgb, var(--accent) 9%, transparent);
   }
+  /* A hint of the cards' blue: it is there to be read. */
   .faq details:hover {
-    background: var(--glass-strong);
+    background: color-mix(in srgb, var(--accent) 4%, var(--glass));
+    border-color: color-mix(in srgb, var(--accent) 10%, var(--pane-rim));
+  }
+  .tool ~ footer .credit:hover {
+    background: color-mix(in srgb, var(--accent) 8%, var(--glass));
+    border-color: color-mix(in srgb, var(--accent) 28%, var(--pane-rim));
   }
   /* The one being worked on, of a list that can be long. */
   .glass:is(.panel, .job):hover {
     --tint: var(--pane-tint);
     border-color: color-mix(in srgb, var(--accent) 28%, var(--pane-rim));
+  }
+  .glass.job:hover {
+    --tint: color-mix(in srgb, var(--pane-tint) 45%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 14%, var(--pane-rim));
   }
   .btn:not(.primary, .compare *, [aria-disabled='true'], :disabled):hover {
     border-color: color-mix(in srgb, var(--ink) 18%, transparent);
@@ -4433,7 +4556,7 @@ html:has(dialog:modal) body {
   }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  main .btn.primary:not([aria-disabled='true'], :disabled):hover {
+  main .btn.primary:not([aria-disabled='true'], :disabled):hover:not(:active) {
     translate: 0 -1px;
   }
   a.wordmark:hover .mark {

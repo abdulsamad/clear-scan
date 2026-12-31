@@ -38,6 +38,9 @@
   /* Links: the accent, deep enough to read as small text on the cards under a pointer (--pane-tint). */
   --link: #1f56d6;
   --on-accent: #ffffff;
+  /* The band of light that crosses a main button under a pointer, and the shade inside a pressed button. */
+  --sheen: linear-gradient(110deg, transparent 35%, rgb(255 255 255 / 0.4) 50%, transparent 65%);
+  --pressed: rgb(9 20 58 / 0.28);
   --ok: #10703b;
   --err: #c4342a;
   --warn-bg: rgb(255 244 229 / 0.75);
@@ -102,6 +105,8 @@
   --stagger: 40ms;
   /* One sweep of light over a page still being drawn. */
   --dur-sweep: 1400ms;
+  /* The band of light crossing a main button. */
+  --dur-sheen: 700ms;
   /* A new card's glow: long enough to be found after the page scrolls to it (ADR 41). */
   --dur-glow: 1600ms;
 }

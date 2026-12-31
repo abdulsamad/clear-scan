@@ -32,7 +32,11 @@ already taken from.
 - **Interruptible things use transitions**, not keyframes (dialogs, presses, hovers). Keyframes are
   for one-off arrivals (cards, buttons, the check).
 - **Every pressable responds:** buttons scale to 0.97 for `--dur-press`; the drop zone, a large
-  surface, to 0.99; text buttons (`.link`) dim instead of moving.
+  surface, to 0.99; text buttons (`.link`) dim instead of moving. A pressed button is also shaded inside its
+  edge, and a main button drops from its hover and its shadow closes up, so it goes down like a real one
+  (2027-01-01).
+- **One exception to "nothing for decoration"** (2027-01-01, the maintainer's wish): a band of light crosses a main
+  button once when a pointer comes over it (`--sheen`). Not on leaving, on touch screens or under reduced motion.
 - **Hover only on a real hovering pointer:** hover styles sit in
   `@media (hover: hover) and (pointer: fine)`, so a tap on a touch screen never leaves one stuck on.
 - **Lists:** items arriving together cascade by `--stagger`; a card removed from the list fades out
@@ -44,6 +48,10 @@ already taken from.
   brand's blue, and nothing else does: on every card it was too much (`prism.ts` says where the pointer
   is; only opacity and colour are animated). On a light page the two also take a tint of that blue under the pointer
   (`--pane-tint`), and at rest only a thin rim, without which white glass can't be seen; a tint at rest looked heavy.
+  A file's card has about half of all this (2027-01-01): a pointer is over it most of the time. A question
+  in the Q&A has less again: a hint of the blue in its fill and rim, and a third of the light on its edge (not in the
+  guides, which have no script to follow the pointer). The credit in the home page's footer has the light at full
+  strength, though it is not pressed (the maintainer's wish).
 - **Both dialogs have a gloss** (2026-12-31, the maintainer's wish): light from the top left, the brand's blue from the
   far corner, a bright line on the edge (`--gloss-*`), and from 641 pixels the page behind blurred through them.
   Not on a phone: a dialog covers nearly all of the page there, and a blur redone for each step of a pull is work.
