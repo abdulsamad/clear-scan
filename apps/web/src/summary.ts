@@ -5,6 +5,7 @@
 import type { DoubtfulWord, OcrResult } from '@clearscan/core';
 import { LOW_CONFIDENCE } from './confidence';
 import { formatDuration, formatSize, formatTilt, formatTurn, plural } from './format';
+import { countWords, isWord } from './wording';
 
 export { LOW_CONFIDENCE };
 /** The chart draws at most this many bars; longer files group neighbouring pages into one bar. */
@@ -64,6 +65,8 @@ export interface Summary {
   series: PagePoint[];
   /** Each page's word count and first words, in page order. */
   texts: PageText[];
+  /** The pages' numbers in the visitor's file, when these are only some of its pages (a try). */
+  numbers: readonly number[] | null;
 }
 
 export interface PageText {
@@ -79,9 +82,9 @@ export interface SummaryContext {
   workMs: number;
   /** Language names, as shown to the visitor. */
   languages: readonly string[];
+  /** See `Summary.numbers`. */
+  numbers?: readonly number[];
 }
-
-const countWords = (text: string) => text.match(/\S+/g)?.length ?? 0;
 
 /** The start of a page's text on one line, cut between words where the script has spaces. */
 export function pageExcerpt(text: string, max = EXCERPT_LENGTH): string {
@@ -105,7 +108,8 @@ export function summarize(
     if (!hasText || page.confidence === null)
       return { page: i + 1, kind: 'blank', ...unscored, unreadInk: page.unreadInk };
     const kind = page.confidence < LOW_CONFIDENCE ? 'low' : 'read';
-    const { confidence, skew, rotation, doubtful } = page;
+    const { confidence, skew, rotation } = page;
+    const doubtful = page.doubtful.filter(({ text }) => isWord(text)); // as the page's words are counted
     return { page: i + 1, kind, confidence, skew, rotation, unreadInk: false, doubtful };
   });
   const scored = series.filter((p) => p.confidence !== null);
@@ -139,6 +143,7 @@ export function summarize(
     unreadPages: series.filter((p) => p.unreadInk).map((p) => p.page),
     series,
     texts,
+    numbers: context.numbers ?? null,
   };
 }
 
@@ -328,7 +333,9 @@ function statTiles(summary: Summary): HTMLElement {
       formatDuration(summary.elapsedMs),
       summary.secondsPerPage === null
         ? 'every page restored'
-        : `${summary.secondsPerPage.toFixed(1)} s per page`,
+        : summary.secondsPerPage < 0.05
+          ? 'under 0.1 s per page'
+          : `${summary.secondsPerPage.toFixed(1)} s per page`,
     ),
     stat(
       'Confidence',
@@ -370,9 +377,13 @@ const KIND_LABEL: Record<PageKind, string> = {
 /** With neighbouring pages grouped into one bar, a low bar's height is the group's average. */
 const GROUPED_LOW_LABEL = `Includes a page below ${LOW_CONFIDENCE}%`;
 
-function describeBar(bar: Bar, series: readonly PagePoint[]): string {
+/** What page `page` of the result is called: its number in the visitor's file. */
+const numberOf = ({ numbers }: Summary, page: number) => numbers?.[page - 1] ?? page;
+
+function describeBar(bar: Bar, summary: Summary): string {
+  const { series } = summary;
   if (bar.from === bar.to) {
-    const page = `Page ${bar.from}`;
+    const page = `Page ${numberOf(summary, bar.from)}`;
     if (bar.kind === 'failed') return `${page}: couldn't be read, kept as it was`;
     if (bar.kind === 'kept') return `${page}: already had real text, kept as is`;
     const { skew = 0, rotation = 0, unreadInk = false } = series[bar.from - 1] ?? {};
@@ -393,11 +404,11 @@ function describeBar(bar: Bar, series: readonly PagePoint[]): string {
     kept ? `${kept} kept as is` : '',
     bar.tilted ? `${bar.tilted} tilted` : '',
   ].filter(Boolean);
-  return `Pages ${bar.from}-${bar.to}: ${parts.join(', ')}`;
+  return `Pages ${numberOf(summary, bar.from)}-${numberOf(summary, bar.to)}: ${parts.join(', ')}`;
 }
 
 /**
- * Opens a page (1-based) beside its original. Settles once it is open or couldn't be opened; what went
+ * Opens a page of the result (1-based) beside its original. Settles once it is open or couldn't be opened; what went
  * wrong is written in `note`.
  */
 export type InspectPage = (page: number, note: HTMLElement) => Promise<void>;
@@ -424,8 +435,8 @@ function pagePanel(summary: Summary, onInspect: InspectPage): PagePanel {
   let opening = 0;
   const label = () => {
     inspect.textContent = opening
-      ? `Opening page ${opening.toLocaleString()}`
-      : `Inspect page ${page.toLocaleString()}`;
+      ? `Opening page ${numberOf(summary, opening).toLocaleString()}`
+      : `Inspect page ${numberOf(summary, page).toLocaleString()}`;
     if (opening) inspect.setAttribute('aria-busy', 'true');
     else inspect.removeAttribute('aria-busy');
   };
@@ -448,17 +459,22 @@ function pagePanel(summary: Summary, onInspect: InspectPage): PagePanel {
       page = barPage(bar, summary.series);
       const text = summary.texts[page - 1];
       const words = plural(text?.words ?? 0, 'word');
-      readout.textContent = describeBar(bar, summary.series);
+      readout.textContent = describeBar(bar, summary);
       // A bar of several pages shows one of them: say which.
-      facts.textContent = bar.from === bar.to ? words : `Page ${page.toLocaleString()}: ${words}`;
+      facts.textContent =
+        bar.from === bar.to ? words : `Page ${numberOf(summary, page).toLocaleString()}: ${words}`;
       excerpt.textContent = text?.excerpt ?? '';
       label();
     },
   };
 }
 
-/** The chart and the chosen page under it. A file of one page has no chart: there is nothing to choose. */
-function pageCheck(summary: Summary, onInspect: InspectPage): HTMLElement {
+/**
+ * The chart and the chosen page under it, for a converted file and for a try. One page has no chart: there is
+ * nothing to choose. Null when every page kept its real text, so nothing was read.
+ */
+export function renderPageCheck(summary: Summary, onInspect: InspectPage): HTMLElement | null {
+  if (!summary.read && !summary.blank && !summary.failed) return null;
   const section = el('div', 'page-check');
   const bars = chartBars(summary.series);
   const panel = pagePanel(summary, onInspect);
@@ -519,7 +535,7 @@ function confidenceChart(summary: Summary, bars: readonly Bar[], onShow: (bar: B
     plot.children[index]?.classList.add('chosen');
     show(index);
     chart.setAttribute('aria-valuenow', String(index + 1));
-    chart.setAttribute('aria-valuetext', describeBar(bar, summary.series));
+    chart.setAttribute('aria-valuetext', describeBar(bar, summary));
   };
   choose(firstBar(bars, summary.series));
   const pointedAt = (event: MouseEvent) => {
@@ -598,7 +614,6 @@ export function renderSummary(summary: Summary, fileName: string, onInspect: Ins
   body.append(el('h4', '', 'File size'), sizeMeters(summary), el('h4', '', 'Text'), textTotals(summary));
   details.append(el('summary', '', 'Details'), body);
   section.append(statTiles(summary));
-  if (summary.read || summary.blank || summary.failed) section.append(pageCheck(summary, onInspect));
-  section.append(details);
+  section.append(renderPageCheck(summary, onInspect) ?? '', details);
   return section;
 }

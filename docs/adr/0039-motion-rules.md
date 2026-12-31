@@ -18,12 +18,12 @@ already taken from.
 
 - **Motion needs a purpose:** orientation (where something came from or went), feedback (a press
   registered) or continuity (a change of state that would otherwise jump). Nothing animates for
-  decoration, and actions repeated from the keyboard do not animate: the compare dialog's Previous,
-  Next and arrow keys swap a page that was drawn before at once; only a page still being drawn fades
-  in when it arrives.
+  decoration, and actions repeated from the keyboard do not animate: in the compare dialog they swap a
+  page that was drawn before at once; only a page still being drawn fades in when it arrives. With a
+  mouse or a finger the page left fades out over the next one (ADR 72).
 - **Fast, and ease-out.** Most UI transitions are `--dur-fast` or `--dur-base` (under 250 ms) with
-  `--ease-out`; a sheet that slides in from an edge uses `--ease-drawer` and `--dur-enter`. Exits are
-  quicker than entrances. Nothing uses ease-in.
+  `--ease-out`; a dialog, and a sheet that slides in from an edge, use `--ease-drawer` and
+  `--dur-enter`. Exits are quicker than entrances. Nothing uses ease-in.
 - **Only `transform` and `opacity` move**, plus colour changes, and the slight blur that cards and
   buttons already clear as they arrive (`enter`, `arrive`). Layout changes (a card leaving the list) go
   through a view transition, which moves snapshots, never by animating sizes.
@@ -38,6 +38,16 @@ already taken from.
 - **Lists:** items arriving together cascade by `--stagger`; a card removed from the list fades out
   while the cards below glide up (a view transition scoped to the list, where element-scoped view
   transitions exist; elsewhere it is removed at once, as before).
+- **Only what a press does something to answers a pointer.** A rim or a tint, and at most a pixel or two of
+  movement; text and figures stay still, as moving they would look like buttons. A file's card shows its rim, to say
+  which one is being worked on. Its edge and the upload panel's catch light near the pointer, in shades of the
+  brand's blue, and nothing else does: on every card it was too much (`prism.ts` says where the pointer
+  is; only opacity and colour are animated). On a light page the two also take a tint of that blue under the pointer
+  (`--pane-tint`), and at rest only a thin rim, without which white glass can't be seen; a tint at rest looked heavy.
+- **Both dialogs have a gloss** (2026-12-31, the maintainer's wish): light from the top left, the brand's blue from the
+  far corner, a bright line on the edge (`--gloss-*`), and from 641 pixels the page behind blurred through them.
+  Not on a phone: a dialog covers nearly all of the page there, and a blur redone for each step of a pull is work.
+  They are solid under `prefers-reduced-transparency` and `prefers-contrast: more`. The scanned pages have none of it.
 - **Reduced motion keeps fades and drops movement.** Under `prefers-reduced-motion: reduce` nothing
   moves, scales or blurs; opacity and colour changes stay. View transitions are off entirely.
 - **Durations, curves and colours come from `tokens.css` only** (AGENTS.md). A new value is a new

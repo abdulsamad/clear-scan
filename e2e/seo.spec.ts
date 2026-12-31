@@ -185,3 +185,34 @@ test('dist has a 404 page that is noindex, links home, has no script and has no 
   // Stylesheets and icons are absolute: the page answers at any path.
   for (const [, href] of html.matchAll(/<link[^>]+href="([^"]+)"/g)) expect(href).toMatch(/^\//);
 });
+
+test('every page is in Inter, preloaded once from this site under the production CSP (ADR 73)', async ({
+  page,
+}) => {
+  await withProductionCsp(page);
+  const problems: string[] = [];
+  page.on('console', (message) => {
+    if (/Content.Security.Policy|preload/i.test(message.text())) problems.push(message.text());
+  });
+  let fonts: string[] = [];
+  page.on('request', (request) => {
+    if (request.resourceType() === 'font' || /\.woff2?(\?|$)/.test(request.url())) fonts.push(request.url());
+  });
+  for (const path of ['/', '/ocr-hindi-pdf/', '/404.html']) {
+    fonts = [];
+    await page.goto(path);
+    await page.evaluate(() => document.fonts.ready);
+    const inter = await page.evaluate(() =>
+      [...document.fonts]
+        .filter((f) => /^.?Inter.?$/.test(f.family) && f.status === 'loaded')
+        .map((f) => f.weight),
+    );
+    expect(inter, path).toEqual(['100 900']); // the Latin file, not the further letters
+    await expect(page.locator('body')).toHaveCSS('font-family', /^"?Inter"?,/);
+    const { origin } = new URL(page.url());
+    expect([...new Set(fonts)], path).toEqual([
+      expect.stringMatching(new RegExp(`^${origin}/assets/inter-latin-[\\w-]+\\.woff2$`)),
+    ]);
+  }
+  expect(problems).toEqual([]);
+});

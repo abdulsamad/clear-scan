@@ -2,6 +2,7 @@
 // none at all under Global Privacy Control, and nothing stored on the device for it.
 
 import { expect, type Page, test } from '@playwright/test';
+import { goToPage } from './comparison';
 import { convert, type FixturePage, makeScannedPdf } from './fixtures';
 
 /** Every body the page sends to /api/event. */
@@ -78,18 +79,27 @@ test('the sample opens and converts like any file, but is not counted, saved or 
   await expect(page.locator('#try-sample')).toHaveText('No scan? Try a sample');
   await expect(card).not.toContainText('Download original');
   // Long enough to show trying a few pages too (ADR 64).
-  await expect(card.getByRole('textbox', { name: 'Pages to try' })).toHaveValue('2, 4-5');
+  await expect(card.getByRole('textbox', { name: /^Which pages should we try/ })).toHaveValue('2, 4-5');
   await expect(card.locator('.job-status')).toHaveText('Ready - 6 pages');
   await convert(page);
   await expect(page.locator('.job.done')).toBeVisible({ timeout: 120_000 });
   // Once there is a result, the original scan can be downloaded too.
   // It is the last thing on the card, under Details.
   await expect(card.locator('.job-body > :last-child')).toHaveText(
-    'Still not convinced? Download original PDF (not converted, not searchable), then compare and verify it yourself.',
+    'Still not convinced? Download original PDF (as it was, not converted), then compare and verify it yourself.',
   );
   const downloading = page.waitForEvent('download');
   await card.getByRole('link', { name: 'Download original PDF' }).click();
   expect((await downloading).suggestedFilename()).toBe('sample-book-1827.pdf');
+  // One page comes with an old, poor text layer, which the new reading replaces.
+  await card.getByRole('button', { name: 'Compare pages' }).click();
+  const compare = card.getByRole('dialog');
+  await goToPage(compare, 2);
+  const text = (side: string) => compare.locator(`.compare-pane.${side} .textLayer`);
+  await expect(text('original')).toContainText('Aeavoured');
+  await expect(text('result')).toContainText('THE MUMMY');
+  await expect(text('result')).not.toContainText('Aeavoured');
+  await compare.getByRole('button', { name: 'Close' }).click();
   await page.waitForTimeout(500);
   expect(events).toEqual([]);
 
@@ -112,25 +122,32 @@ for (const [width, height] of [
 ] as const) {
   test(`the page scrolls to just above the sample's card, even while it glides, at ${width} x ${height}`, async ({
     page,
+    browserName,
   }) => {
-    // Glides far slower than the pages take to open, so the second scroll always comes in the middle of one.
-    await page.addInitScript(() => {
-      const animate = Element.prototype.animate;
-      Element.prototype.animate = function (frames, options) {
-        return animate.call(this, frames, { ...(options as KeyframeAnimationOptions), duration: 6000 });
-      };
-    });
+    // Glides far slower than the pages take to open, so the second scroll always comes in the middle of one. At their
+    // own speed in WebKit, which gives up a smooth scroll partway under a glide of seconds.
+    if (browserName !== 'webkit')
+      await page.addInitScript(() => {
+        const animate = Element.prototype.animate;
+        Element.prototype.animate = function (frames, options) {
+          return animate.call(this, frames, { ...(options as KeyframeAnimationOptions), duration: 6000 });
+        };
+      });
     await page.setViewportSize({ width, height });
     await page.goto('/');
     await page.locator('#try-sample').click();
     const card = page.locator('.job');
     await expect(card.locator('.review')).toBeVisible({ timeout: 30_000 });
     // At rest: every glide over, and the card's top below the top bar, near the top of the window.
-    await page.evaluate(() =>
-      Promise.all(
-        [...document.querySelectorAll('main *')].flatMap((el) => el.getAnimations()).map((a) => a.finished),
-      ),
-    );
+    // (Not by their `finished`: WebKit never settles it for one that was cancelled.)
+    const moving = () =>
+      page.evaluate(
+        () =>
+          [...document.querySelectorAll('main *')]
+            .flatMap((el) => el.getAnimations())
+            .filter((a) => a.playState === 'running').length,
+      );
+    await expect.poll(moving, { timeout: 15_000 }).toBe(0);
     const bar = await page.locator('.topbar').evaluate((el) => el.getBoundingClientRect().bottom);
     const top = () => card.evaluate((el) => el.getBoundingClientRect().top);
     await expect.poll(top).toBeGreaterThanOrEqual(bar);
@@ -183,7 +200,7 @@ test('a try sends nothing; the conversion says pages were tried, and roughly how
   await drop(page, 'half-empty.pdf', pdf);
   const card = page.locator('.job');
   await card.locator('.review .try').click();
-  await expect(card.locator('.sample-status')).toContainText('Sample ready', { timeout: 120_000 });
+  await expect(card.locator('.sample-status')).toContainText('Tried pages', { timeout: 120_000 });
   await page.keyboard.press('Escape'); // the comparison a try opens
   await expect(card.getByRole('dialog')).toBeHidden();
   expect(events).toEqual([]); // a try is not a job

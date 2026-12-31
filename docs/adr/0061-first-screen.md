@@ -31,6 +31,11 @@ the one thing to do there. Portrait tablets had the same.
   "here, or anywhere on this page", two answers to one question. On a touch screen, where nobody drags a
   file, they are "Choose PDFs or images. Tap here to start." CSS picks (`hover` and `pointer`), so only the
   words shown are read out.
+- **On a phone the zone is a button** (2026-12-31). A dashed box says "drop here", which nobody does there, and "Try
+  a sample" under it was a filled bar, so it looked like the main thing to do. Now "Choose PDFs or images" is the one
+  filled button, without "Tap here to start", and the sample is a plain line. With a file added the zone is the
+  small "Add more files" row, as before. The language and "Re-read pages" are a group of rows as in a phone's
+  settings: the whole language row opens the list, and re-reading is a switch.
 
 ## Consequences
 

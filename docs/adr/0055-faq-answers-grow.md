@@ -14,6 +14,7 @@ can't make room for the answer, and a view transition needs script, which the gu
 
 - **An answer grows to its height while it fades in, and shrinks while it fades out.** This is ADR 39's
   "continuity" purpose: the text below slides instead of jumping. It is the one place a size animates.
+  Since 2026-12-31 a finished file's "Details" (ADR 59) opens the same way, by the same rules.
 - **CSS only.** The answer sits in one element (`.answer`) inside `::details-content`, a one-row grid
   whose row goes from `0fr` to `1fr`. Chrome, Firefox and Safari animate that, whereas
   `interpolate-size` (animating to `auto`) is Chrome-only. `content-visibility` changes discretely
@@ -37,6 +38,8 @@ can't make room for the answer, and a view transition needs script, which the gu
   at the end of each page, with only the footer below it.
 - Browsers without `::details-content` (before Chrome 131, Firefox 143 and Safari 18.4) open and close
   answers at once, as before; the fade still plays where `@starting-style` is supported.
+- WebKit (27.2, measured 2026-12-31) opens smoothly but closes at once: it doesn't hold `content-visibility` back for
+  the transition. Keeping the closed content drawn instead would cost the browser's find-in-page.
 - `.answer` clips its content (`overflow: clip`). Focus rings on links in answers (2 px plus a 2 px
   offset) fit inside its 4 px top and 16 px side and bottom padding.
 - The e2e test for the section checks that an opened answer ends fully opaque and unclipped in each

@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import { PDFDocument, PDFName } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { setOverlay } from './comparison';
 import { type FixturePage, makeScannedPdf, OLD_FORM_TEXT, OLD_PAGE_TEXT } from './fixtures';
 
 const STANDARD_FONTS = `${dirname(fileURLToPath(import.meta.resolve('pdfjs-dist/package.json')))}/standard_fonts/`;
@@ -101,13 +102,13 @@ test('tries a few pages before converting, then summarises the whole file', asyn
   await expect(card.locator('.job-status')).toHaveText('Ready - 6 pages');
   // Pages to try are typed, as in a print dialog. Filled in: three pages spread through the file, not
   // the first (often a cover). No page is drawn until a try has finished (ADR 36).
-  const pages = card.getByRole('textbox', { name: 'Pages to try' });
+  const pages = card.getByRole('textbox', { name: /^Which pages should we try/ });
   await expect(pages).toHaveValue('2, 4-5');
   await expect(card.locator('.range-hint')).toHaveText(/^3 pages - about \d+ sec$/);
   await expect(card.locator('img[src]')).toHaveCount(0);
   // A page the file doesn't have: said in words, and nothing to try.
   await pages.fill('2, 7');
-  await expect(card.locator('.range-hint')).toHaveText('This file has 6 pages.');
+  await expect(card.locator('.range-hint')).toHaveText('This file has 6 pages. Type numbers from 1 to 6.');
   await expect(card.getByRole('button', { name: 'Try pages' })).toBeDisabled();
   await pages.fill('2, 4');
 
@@ -124,7 +125,7 @@ test('tries a few pages before converting, then summarises the whole file', asyn
   page.off('request', onRequest);
   const origin = new URL(page.url()).origin;
   expect(requests.filter((r) => !r.startsWith(`GET ${origin}/`) && !r.includes(' blob:'))).toEqual([]);
-  await expect(compare.locator('.compare-position')).toHaveText('1 of 2');
+  await expect(compare.getByRole('textbox', { name: 'Go to page, 1 to 6' })).toHaveValue('2');
   await expect(compare.locator('.compare-score')).toHaveText(/\d+% confidence/);
   await expect(compare.locator('.compare-image[src]')).toHaveCount(2);
   const layer = compare.locator('.compare-pane.result .textLayer');
@@ -134,8 +135,8 @@ test('tries a few pages before converting, then summarises the whole file', asyn
   const original = compare.locator('.compare-pane.original');
   await expect(original.locator('.textLayer')).toContainText(OLD_PAGE_TEXT);
   await expect(original.locator('.textLayer')).toContainText(OLD_FORM_TEXT);
-  await expect(original.locator('.endOfContent')).toHaveCount(1); // laid out, caption set
-  await expect(original.locator('figcaption')).toHaveText('Original');
+  await expect(original.locator('.endOfContent')).toHaveCount(1); // laid out
+  await expect(original.locator('.compare-label')).toHaveText('Original');
   // Scaled to its own box: the old text is 14 pt on a 612 pt wide page (fixtures.ts).
   const sizes = await original.evaluate((pane) => {
     const box = pane.querySelector('.compare-page') as HTMLElement;
@@ -172,9 +173,12 @@ test('tries a few pages before converting, then summarises the whole file', asyn
   expect(await page.evaluate(() => String(getSelection()))).toContain('quick brown fox');
   await page.evaluate(() => getSelection()?.removeAllRanges());
   // "Show text" makes the hidden words visible where they sit, on both sides.
-  await compare.getByLabel('Show text').check();
+  await setOverlay(compare, 'Show text');
   await expect(layer.locator('span').first()).not.toHaveCSS('color', 'rgba(0, 0, 0, 0)');
   await expect(original.locator('.textLayer span').first()).not.toHaveCSS('color', 'rgba(0, 0, 0, 0)');
+  // A try is not the file: there is nothing to export yet, but both next steps are here (ADR 72).
+  await expect(compare.getByRole('button', { name: /Export/ })).toHaveCount(0);
+  await expect(compare.getByRole('button', { name: 'Convert all 6 pages' })).toBeVisible();
   // Next page by button and by arrow key; neither steps past the ends.
   await expect(compare.getByRole('button', { name: 'Previous', exact: true })).toBeDisabled();
   await compare.getByRole('button', { name: 'Next', exact: true }).click();
@@ -194,26 +198,47 @@ test('tries a few pages before converting, then summarises the whole file', asyn
   await expect(compare).toBeHidden();
   await expect(compareButton).toBeFocused();
 
-  // The sample is a searchable PDF of just those pages, with the old invisible text gone.
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    card.getByRole('link', { name: /sample pdf/i }).click(),
-  ]);
-  const sample = await pageTexts(new Uint8Array(await readFile(await download.path())));
-  expect(sample).toHaveLength(2);
-  expect(sample[0]).toContain('quick brown fox');
-  expect(sample.join(' ')).not.toContain(OLD_PAGE_TEXT);
+  // The card shows the tried pages as a converted file's are shown, under their own numbers (ADR 72).
+  await expect(card.getByRole('link')).toHaveCount(0); // nothing to download yet
+  const chart = card.getByRole('slider', { name: 'Confidence per page' });
+  await expect(chart).toHaveAttribute('aria-valuemax', '2');
+  await expect(chart).toHaveAttribute('aria-valuetext', /^Page 2: \d+% confidence/);
+  const panel = card.locator('.page-panel');
+  await expect(panel).toContainText('quick brown fox');
+  await chart.press('ArrowRight');
+  await expect(chart).toHaveAttribute('aria-valuetext', /^Page 4: \d+% confidence/);
+  await expect(panel).toContainText('black quartz');
+  await panel.getByRole('button', { name: 'Inspect page 4' }).click();
+  await expect(compare).toHaveAccessibleName('Page 4');
+  await page.keyboard.press('Escape');
+  await expect(compare).toBeHidden();
   // Trying pages is not counted, and nothing is saved for resume.
   expect(events).toEqual([]);
   const databases = await page.evaluate(async () => (await indexedDB.databases()).map((db) => db.name));
   expect(databases).not.toContain('ocr-jobs');
 
+  // Other pages, straight from the comparison: ones not tried yet are filled in, and the last try is
+  // kept until these have a result.
+  await expect(card.locator('.sample-status')).toHaveText(/^Tried pages 2, 4 - average confidence \d+%$/);
+  await expect(pages).toBeHidden();
+  await compareButton.click();
+  await compare.getByRole('button', { name: 'Try different pages' }).click();
+  await expect(compare).toBeHidden();
+  await expect(card.getByRole('heading', { name: 'Which pages should we try next?' })).toBeVisible();
+  await expect(card.locator('.range-help')).toContainText("You've tried pages 2, 4.");
+  await expect(pages).toHaveValue('1, 3, 5');
+  await expect(pages).toBeFocused();
+  await expect(compareButton).toBeHidden();
+  await card.getByRole('button', { name: 'Back to results' }).click();
+  await expect(compareButton).toBeFocused();
+
   // A setting change makes the try out of date: its results go, with a note to try again.
   const reread = page.getByLabel('Re-read pages that already have real text');
   await reread.check();
   await expect(card.getByRole('button', { name: 'Compare pages' })).toHaveCount(0);
-  await expect(card.getByRole('link', { name: /sample pdf/i })).toHaveCount(0);
+  await expect(card.locator('.page-panel')).toHaveCount(0);
   await expect(card.locator('.sample-status')).toContainText('Settings changed');
+  await expect(pages).toHaveValue('2, 4'); // the same pages, to see the difference
   await reread.uncheck();
 
   await card.getByRole('button', { name: 'Convert all 6 pages' }).click();
@@ -439,7 +464,7 @@ test('several files wait together: one preview at a time, and convert them all a
     { name: 'short.pdf', mimeType: 'application/pdf', buffer: Buffer.from(short) },
   ]);
   const [first, second] = [page.locator('.job').nth(0), page.locator('.job').nth(1)];
-  const pagesToTry = { name: 'Pages to try' };
+  const pagesToTry = { name: /^Which pages should we try/ };
   await expect(first.getByRole('textbox', pagesToTry)).toHaveValue('2, 4-5'); // the first file opens straight away
   await expect(second.getByRole('textbox', pagesToTry)).toHaveCount(0);
 
@@ -558,9 +583,10 @@ test.describe('on a phone', () => {
   test('the drop zone says to choose files, not to drop them (ADR 61)', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByText('Choose PDFs or images')).toBeVisible();
-    await expect(page.locator('#file')).toHaveAccessibleDescription(
-      'Tap here to start. Images added together make one PDF.',
-    );
+    await expect(page.locator('#file')).toHaveAccessibleDescription('Images added together make one PDF.');
+    // The whole language row opens the list.
+    await page.locator('.langs-row').tap({ position: { x: 60, y: 30 } });
+    await expect(page.getByRole('dialog', { name: 'Document languages' })).toBeVisible();
     await expect(page.locator('.drop .for-mouse').first()).toBeHidden();
   });
 });
@@ -595,24 +621,25 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   });
 }
 
-test('an original page without any text says so beside its searchable copy (ADR 42)', async ({ page }) => {
+test('an original page without any text has nothing to select beside its searchable copy (ADR 42)', async ({
+  page,
+}) => {
   await page.goto('/');
   const clean = { ...(PAGES[1] as FixturePage), imageOnly: true };
   const six = Array.from({ length: 6 }, () => clean);
   await drop(page, 'clean-scan.pdf', await makeScannedPdf(page, six));
   const card = page.locator('.job');
-  await card.getByRole('textbox', { name: 'Pages to try' }).fill('1');
+  await card.getByRole('textbox', { name: /^Which pages should we try/ }).fill('1');
   await card.getByRole('button', { name: 'Try 1 page' }).click();
   const compare = card.getByRole('dialog');
   await expect(compare).toBeVisible({ timeout: 120_000 });
   const original = compare.locator('.compare-pane.original');
-  await expect(original.locator('figcaption')).toHaveText('Original - no text to select');
   await expect(original.locator('.textLayer span')).toHaveCount(0);
   const result = compare.locator('.compare-pane.result');
   await expect(result.locator('.textLayer')).toContainText('quick brown fox');
   // "Show text" fades only the side with text to read; the scan without any stays in view.
   await expect(compare.locator('.compare-image[src]')).toHaveCount(2);
-  await compare.getByLabel('Show text').check();
+  await setOverlay(compare, 'Show text');
   await expect(result.locator('.compare-image')).toHaveCSS('opacity', '0.15');
   await expect(original.locator('.compare-image')).toHaveCSS('opacity', '1');
 });
@@ -623,7 +650,7 @@ test('a one-page try opens its comparison with focus on Close, as there is no pa
   await page.goto('/');
   await drop(page, 'single.pdf', await makeScannedPdf(page, PAGES));
   const card = page.locator('.job');
-  await card.getByRole('textbox', { name: 'Pages to try' }).fill('2');
+  await card.getByRole('textbox', { name: /^Which pages should we try/ }).fill('2');
   await card.getByRole('button', { name: 'Try 1 page' }).click();
   const compare = card.getByRole('dialog');
   await expect(compare).toBeVisible({ timeout: 120_000 });

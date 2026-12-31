@@ -21,7 +21,7 @@ with ADR 14's default pages (second, middle, second-to-last), written as ranges.
 on how many pages a try has: the hint under the box gives the count and a rough time (about 5 seconds
 per page per worker, from the README's measured speed), the status shows the time left once three
 pages are read, as a conversion does, and a try can be cancelled. Text that can't be read gets a plain
-message ("This file has 100 pages.") that turns into an error only once the visitor leaves the field
+message ("This file has 100 pages. Type numbers from 1 to 100.") that turns into an error only once the visitor leaves the field
 (`:user-invalid`).
 
 **No page is drawn until a try has finished.** The card has no thumbnails; opening a preview still
@@ -35,17 +35,22 @@ find, as in a PDF reader built on pdf.js. "Show text" makes those words visible 
 scan faded behind them. (Since ADR 42 the original has its own text layer too.) Previous and Next (and
 the arrow keys) move between the tried pages; only the pair on screen is drawn. The dialog opens on its
 own when a try finishes, unless the tab is hidden or another dialog is open; "Compare pages" opens it
-again. The per-page text list is gone: the page itself shows the text, and the sample PDF is still
-offered for the visitor's own reader.
+again. The per-page text list is gone: the page itself shows the text. (The sample PDF was offered for
+the visitor's own reader until ADR 72.)
 
 - The result's pdf.js copy uses the original's pdf-lib copy to decide on ImageBitmaps (ADR 8): the
   sample holds a subset of the file's images, so that choice is never less safe. Original and result
-  pages share one drawing turn on the main thread. The result closes with the next try, a settings
-  change, or the preview.
+  pages share one drawing turn on the main thread. The result closes when the next try has one
+  (ADR 72), or with a settings change or the preview.
 - The text layer's CSS is a short excerpt of pdf.js's `web/pdf_viewer.css` in `components.css`
   (credited there). Importing the whole file would add 5,000 lines of viewer styles and make the web
   app depend on pdfjs-dist directly.
 - The dialog reuses the language picker's `.sheet` styles and its exit transition, now in `dialog.ts`.
+
+**The card asks a question and shows how to answer it** (`askForPages`, added 2026-12-31). The field is always filled
+in, so an example in its placeholder was never seen, and "11-13" didn't fit a short file. The heading, which labels the
+field, now asks which pages to try first or next, says when one or none is left, and the line under it names the pages
+tried and gives an example that fits the file.
 
 ## Consequences
 

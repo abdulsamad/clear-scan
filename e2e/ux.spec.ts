@@ -325,7 +325,7 @@ test('a try with low confidence says so, and changing the language clears it', a
   await page.setInputFiles('#file', file('russian.pdf', await pdfOf(page, 6, RUSSIAN)));
   await page.locator('.review .try').click(); // the first card's pages open on their own
   const status = page.locator('.sample-status');
-  await expect(status).toContainText('Sample ready - average confidence', { timeout: 120_000 });
+  await expect(status).toContainText(/Tried pages .+ - average confidence/, { timeout: 120_000 });
   await expect(status).toContainText("If the text isn't in English, change the language");
   // The comparison opens by itself; its dialog sits over the status line.
   await page.getByRole('button', { name: 'Close' }).click();

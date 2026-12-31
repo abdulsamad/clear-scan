@@ -63,8 +63,11 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   src/main.ts           review cards, queue, progress, downloads
   src/inputs.ts         what a drop becomes: a card per PDF, one for its images in name order (pure; ADR 50)
   src/review.ts         pages to try typed as ranges, tried (ADR 14, 36)
-  src/compare.ts        the side-by-side dialog: a tried page, or a converted file's, its find box, zoom and doubtful words (ADR 36, 42-44, 49, 66-68, 70, 71)
+  src/compare.ts        the side-by-side dialog: a tried page, or a converted file's, its find box, zoom and doubtful words (ADR 36, 42-44, 49, 66-68, 70-72)
   src/find.ts           the find box's matching rules: case, NFKC, spaces, marks, CJK, right-to-left (pure; ADR 49)
+  src/letters.ts        lays hidden OCR text over the print it stands for, by the ink of the page (ADR 74)
+  src/pull.ts           pulling a sheet down to close it, on a phone (ADR 72)
+  src/prism.ts          where the pointer is over a card, for the light on its edge (ADR 39)
   src/summary.ts        the summary of a finished file: figures, confidence chart, chosen page, size bars
   src/save.ts           download all as a ZIP, save all to a folder: names, limits, streaming (ADR 45)
   src/languages.ts      language picker
@@ -73,6 +76,7 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   src/theme.ts          the top bar's sun and moon button: the system's theme or the other one, kept per browser (ADR 56, 58)
   public/theme-boot.js  applies the stored theme before the first paint (ADR 56)
   src/styles/           tokens.css (design tokens), base.css, components.css
+  src/fonts/            Inter, hosted here and preloaded by every page (ADR 73)
   vite/libs.ts          copies workers/wasm/models into versioned /lib/ folders
   vite/sw.ts            after the build: lists and hashes the files, compiles the service worker into /sw.js (ADR 46)
   vite/precache.ts      which built files the worker stores at install
@@ -447,7 +451,7 @@ that touch OCR, not again after a merge; e2e in all three browsers when started 
 | [56](adr/0056-theme-toggle.md)              | A theme picker (Auto, Light, Dark), kept per browser                     |
 | [57](adr/0057-faint-ink-short-turns.md)     | Faint ink read again; short pages tried turned; unread pages flagged     |
 | [58](adr/0058-theme-button.md)              | A sun and moon button instead of the picker; the page crossfades         |
-| [59](adr/0059-result-card.md)               | A finished card: files first, chart with the chosen page, Copy text      |
+| [59](adr/0059-result-card.md)               | A finished card: files first, chart with the chosen page                 |
 | [60](adr/0060-calmer-page.md)               | A still backdrop, a top bar that stays, facts as one quiet row           |
 | [61](adr/0061-first-screen.md)              | The tool fills the first screen; the questions start below it            |
 | [62](adr/0062-guides-layout.md)             | The guides look like the tool's page: intro, example, facts, two columns |
@@ -460,3 +464,6 @@ that touch OCR, not again after a merge; e2e in all three browsers when started 
 | [69](adr/0069-one-grey-second-reading.md)   | A page whose layout broke up is read again with one grey for ink         |
 | [70](adr/0070-zoom-glides.md)               | A zoom step in the comparison glides; a pinch follows the fingers        |
 | [71](adr/0071-zoom-around-the-word.md)      | Zooming keeps the word being checked; arrows move over a zoomed page     |
+| [72](adr/0072-comparison-inspector.md)      | The comparison laid out as an inspector: file, pages, tools, export      |
+| [73](adr/0073-inter.md)                     | Inter for the site's text, hosted here and never from a font service     |
+| [74](adr/0074-letters-over-the-print.md)    | In the comparison, hidden text is laid over the print it stands for      |
