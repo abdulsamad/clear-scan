@@ -1,8 +1,6 @@
 // Pulling a sheet down to close it, as a phone's own sheets do (ADR 72). It follows the finger from where it shows,
 // so it can be caught on its way back, and goes on to where the finger was taking it.
 
-import { closeAnimated } from './dialog';
-
 /** Let go this share of its height down, it closes; or from anywhere with a flick this fast (pixels per ms). */
 const CLOSE_FROM = 0.3;
 const FLICK_SPEED = 0.5;
@@ -20,7 +18,8 @@ export interface Pull {
   readonly on: boolean;
 }
 
-export function createPull(sheet: HTMLDialogElement): Pull {
+/** `close` plays the sheet's own way out, from wherever it was let go. */
+export function createPull(sheet: HTMLElement, close: () => void): Pull {
   let grab: number | null = null;
   let by = 0;
   let trail: { y: number; time: number }[] = [];
@@ -52,11 +51,11 @@ export function createPull(sheet: HTMLDialogElement): Pull {
       const moving = last && from && last.time > from.time && time - last.time < REST_MS;
       const speed = moving ? (last.y - from.y) / (last.time - from.time) : 0;
       const far = by > sheet.offsetHeight * CLOSE_FROM && speed >= 0; // on its way back up, it stays
-      const close = closes && (far || speed > FLICK_SPEED);
+      const leaves = closes && (far || speed > FLICK_SPEED);
       // From where it shows: the styles' own transition takes it from there, up or down.
       sheet.style.transition = '';
       getComputedStyle(sheet).transform;
-      if (close) void closeAnimated(sheet);
+      if (leaves) close();
       sheet.style.transform = '';
     },
   };

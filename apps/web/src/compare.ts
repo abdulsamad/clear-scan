@@ -8,7 +8,7 @@
 
 import type { DoubtfulWord, PageSize, PageViews } from '@clearscan/core';
 import { closeAnimated, openModal } from './dialog';
-import { createPull } from './pull';
+import { createPull, type Pull } from './pull';
 import { logError } from './errors';
 import { type Folded, findMatches, fold, type Needle, needle, sameNeedle } from './find';
 import { formatTilt, formatTurn, plural } from './format';
@@ -1742,31 +1742,37 @@ export function createCompare({
       : null;
   /** Upright, a phone shows all this as a sheet: pulled down by its top, or by a page that is at its own top. */
   const upright = matchMedia('(max-width: 640px)');
-  const pull = createPull(dialog);
-  for (const top of [q<HTMLElement>('.compare-head'), viewBox]) {
+  const pull = createPull(dialog, () => void closeAnimated(dialog));
+  const pullBy = (handle: HTMLElement, sheet: Pull) => {
     let from: { x: number; y: number } | null = null;
     const onTouch = (event: TouchEvent) => {
       const finger = event.touches[0];
-      pull.release(event.timeStamp, event.type === 'touchend');
+      sheet.release(event.timeStamp, event.type === 'touchend');
       const starts = event.type === 'touchstart' && event.touches.length === 1 && upright.matches;
-      from = starts && finger ? { x: finger.clientX, y: finger.clientY } : null;
-      if (from) pull.touch(from.y, event.timeStamp);
+      from = starts && finger && handle.scrollTop <= 0 ? { x: finger.clientX, y: finger.clientY } : null;
+      if (from) sheet.touch(from.y, event.timeStamp);
     };
     for (const type of ['touchstart', 'touchend', 'touchcancel'] as const)
-      top.addEventListener(type, onTouch, { ...listen, passive: true });
-    top.addEventListener(
+      handle.addEventListener(type, onTouch, { ...listen, passive: true });
+    handle.addEventListener(
       'touchmove',
       (event) => {
         const finger = event.touches[0];
         if (!from || !finger) return;
         const [x, y] = [Math.abs(finger.clientX - from.x), finger.clientY - from.y];
-        if (!pull.on && (y < 10 || y < x)) return; // a tap that slips is still a tap
+        if (!sheet.on && (y < 10 || y < x)) return; // a tap that slips is still a tap
         if (event.cancelable) event.preventDefault();
-        pull.follow(finger.clientY, event.timeStamp);
+        sheet.follow(finger.clientY, event.timeStamp);
       },
       { ...listen, passive: false },
     );
-  }
+  };
+  pullBy(q('.compare-head'), pull);
+  pullBy(viewBox, pull);
+  pullBy(
+    more,
+    createPull(more, () => more.hidePopover?.()),
+  );
   /** One finger moving sideways over a page that fits: the pages follow it, and turn when it lets go. */
   let swipe: { x: number; y: number; since: number; by: number; on: boolean; atTop: boolean } | null = null;
   const lessMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;

@@ -90,6 +90,7 @@ screens and for phones.
   to pull. It is pulled by its top or the switch, or by a page scrolled to its own top, as phones' sheets are. It
   follows the finger; let go, it closes from 30% down or with a flick, and otherwise goes back up. Nothing is lost by
   closing: it opens again on the same page. On its side a phone has no height to spare, and keeps the full screen.
+  Its sheet of view options closes the same way, and lists them as the home page's settings are (ADR 61).
 - **For fingers everything is 44 pixels to press,** here and on the rest of the site. The one exception: on a narrow
   phone the page arrows give up to 8 pixels of their width to a long file's page number, before "of 350" goes.
 - **The page behind a dialog can't scroll and has no scrollbar** (`openModal` in `dialog.ts`): beside the dialog's

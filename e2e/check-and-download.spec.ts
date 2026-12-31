@@ -442,6 +442,21 @@ test('the comparison goes to a page, shows text boxes, copies a selection and sa
   await expect(head.getByRole('searchbox')).toBeVisible();
   await expect(head.getByRole('button', { name: 'Overlays' })).toBeVisible();
   await expect(foot.getByRole('button', { name: 'Export searchable PDF' })).toBeVisible();
+  // A row of the menu can be pressed right up to the menu's edges.
+  const overlays = compare.locator('.compare-more');
+  await head.getByRole('button', { name: 'Overlays' }).click();
+  await overlays.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  const menuBox = (await overlays.boundingBox())!;
+  const rowBox = (await overlays.locator('.compare-boxes').boundingBox())!;
+  for (const [x, on] of [
+    [menuBox.x + 3, true],
+    [menuBox.x + menuBox.width - 3, false],
+  ] as const) {
+    await page.mouse.click(x, rowBox.y + rowBox.height / 2);
+    await expect(overlays.getByRole('checkbox', { name: 'Text boxes' })).toBeChecked({ checked: on });
+  }
+  await page.keyboard.press('Escape');
+  await expect(overlays).toBeHidden();
   // Fit width is there only while there is something to fit, and + stays under the pointer.
   const [zoomIn, fit] = [
     foot.getByRole('button', { name: 'Zoom in' }),
@@ -894,6 +909,18 @@ test('on a phone the comparison is a sheet: what lies over it goes first, and it
   // How the page read, with its doubtful words' share. The line of figures is a wide screen's.
   await expect(compare.locator('.compare-score-text')).toHaveText(/^\d+% confidence$/);
   await expect(compare.locator('.compare-stats')).toHaveCount(0);
+
+  // The view options are a sheet over it, which a pull closes alone.
+  const options = compare.locator('.compare-more');
+  await compare.getByRole('button', { name: 'View options' }).click();
+  await expect(options).toBeVisible();
+  await options.getByRole('checkbox', { name: 'Text boxes' }).check();
+  await expect(compare).toHaveClass(/\bshow-boxes\b/);
+  await dragDown(options, [500, 520, 540, 541], 150);
+  await expect(options).toBeVisible();
+  await dragDown(options, [500, 560, 620], 16);
+  await expect(options).toBeHidden();
+  await expect(compare).toBeVisible();
 
   // The page's own number, typed: one the file has, and one it doesn't.
   const number = compare.getByRole('textbox', { name: 'Go to page, 1 to 2' });

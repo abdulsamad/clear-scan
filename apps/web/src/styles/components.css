@@ -1037,8 +1037,16 @@ footer {
 .langs-row {
   display: contents;
 }
+/* Before a setting's name, where a phone lists them as rows. */
 .setting-icon {
   display: none;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--link);
 }
 .langs-chosen {
   color: var(--ink);
@@ -2815,25 +2823,40 @@ html:has(dialog:modal) body {
   }
 
   /* The sheet: over the page's foot, so what it changes shows above it as it changes. */
+  .compare-more .setting-icon {
+    display: grid;
+  }
+  .compare-more .compare-options,
+  .compare-more .compare-zoom {
+    margin: 0;
+    overflow: hidden;
+    border-radius: 16px;
+    background: color-mix(in srgb, var(--ink) 4%, transparent);
+  }
   .compare-more .compare-options {
     display: grid;
     gap: 0;
-    margin: 0;
   }
   .compare .compare-more .option {
-    flex-direction: row-reverse;
-    justify-content: space-between;
-    gap: 20px;
+    position: relative;
+    gap: 12px;
     height: auto;
     min-height: 64px;
     margin: 0;
-    padding: 10px 0;
+    padding: 10px 12px;
     border: 0;
     border-radius: 0;
     background: none;
     font-size: 16px;
     line-height: 1.35;
     white-space: normal;
+  }
+  .compare .compare-more .option:active {
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+  }
+  .compare .compare-more .option input {
+    order: 1;
+    margin-left: auto;
   }
   .compare .compare-more .option small {
     display: block;
@@ -2849,9 +2872,15 @@ html:has(dialog:modal) body {
     border-radius: 0;
     background: none;
   }
-  .compare-more .compare-options > * + *,
-  .compare-more .compare-zoom {
-    border-top: 1px solid var(--hairline) !important; /* a line between rows, over what they are elsewhere */
+  /* The line between two rows starts at their words. */
+  .compare .compare-more .compare-options > * + :is(.option, .compare-doubt)::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 60px;
+    border-top: 1px solid var(--hairline);
+  }
+  .compare .compare-more .compare-doubt {
+    position: relative;
   }
 }
 @media (max-width: 640px), (max-height: 500px), (min-width: 1024px) {
@@ -2886,8 +2915,12 @@ html:has(dialog:modal) body {
 }
 @media (max-width: 640px), (max-height: 500px) {
   .compare-more .compare-zoom {
-    gap: 8px;
-    padding: 14px 0;
+    gap: 4px;
+    margin-top: 12px;
+    padding: 8px 12px;
+  }
+  .compare-more .compare-zoom .setting-icon {
+    margin-right: 8px;
   }
   .compare-zoom-label {
     display: block;
@@ -2905,8 +2938,7 @@ html:has(dialog:modal) body {
   }
   .compare-tip {
     margin: 0;
-    padding-top: 14px;
-    border-top: 1px solid var(--hairline);
+    padding: 14px 12px 0;
     color: var(--ink-2);
     font-size: 13px;
   }
@@ -2914,7 +2946,8 @@ html:has(dialog:modal) body {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 4px;
+    margin-bottom: 8px;
+    padding-left: 4px;
   }
   .compare-more-title {
     font-size: 20px;
@@ -2923,7 +2956,7 @@ html:has(dialog:modal) body {
   }
   .compare-more-done {
     min-height: 44px;
-    margin-right: -12px;
+    margin-right: -8px;
     padding-inline: 12px;
     font-size: 16px;
     font-weight: 600;
@@ -2970,7 +3003,7 @@ html:has(dialog:modal) body {
       max-width: 480px;
       max-height: 100dvh;
       margin: 0;
-      padding: 16px 20px 28px;
+      padding: 16px 16px 24px;
       overflow-y: auto;
       overscroll-behavior: contain;
       border: 0;
@@ -3002,6 +3035,18 @@ html:has(dialog:modal) body {
   @media (max-width: 640px) {
     .compare-more {
       max-width: none;
+      padding-top: 20px;
+    }
+    /* Pulled down to close, as the comparison itself is. */
+    .compare-more::before {
+      content: '';
+      position: absolute;
+      top: 7px;
+      left: calc(50% - 18px);
+      width: 36px;
+      height: 5px;
+      border-radius: var(--radius-pill);
+      background: color-mix(in srgb, var(--ink) 24%, transparent);
     }
   }
   @media ((max-width: 640px) or (max-height: 500px)) and (prefers-reduced-motion: no-preference) {
@@ -3139,12 +3184,21 @@ html:has(dialog:modal) body {
   .compare .compare-more .option {
     flex-direction: row-reverse;
     justify-content: space-between;
+    position: relative;
     height: 40px;
     margin: 0;
-    padding: 0;
+    padding: 0 16px; /* from edge to edge of the menu, so all of a row can be pressed */
     border: 0;
     background: none;
     font-size: 14px;
+  }
+  .compare .compare-more .option::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 6px;
+    border-radius: 9px;
+    transition: background-color var(--dur-fast) var(--ease-out);
   }
   .compare .compare-more .option input {
     --size: 21px;
@@ -3158,7 +3212,7 @@ html:has(dialog:modal) body {
   .compare-more .compare-stats {
     justify-self: stretch;
     min-height: 31px; /* its line is kept until it comes */
-    margin-top: 6px;
+    margin: 6px 16px 0;
     padding-top: 12px;
     border-top: 1px solid var(--hairline);
     white-space: normal;
@@ -3419,6 +3473,9 @@ html:has(dialog:modal) body {
     .compare-score-doubts {
     pointer-events: none; /* out of sight, so not in the way of selecting either */
   }
+  .compare .compare-more .option:hover::before {
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+  }
   .compare-score-doubts:not([aria-pressed='true']):hover {
     background: color-mix(in srgb, var(--paper) 16%, transparent);
   }
@@ -3440,7 +3497,7 @@ html:has(dialog:modal) body {
       inset: var(--top, 64px) var(--right, 20px) auto auto;
       width: 284px;
       margin: 0;
-      padding: 8px 16px 14px;
+      padding: 6px 0 14px;
       border: 1px solid var(--hairline);
       border-radius: 14px;
       background: color-mix(in srgb, var(--desk-bar) 84%, transparent);
@@ -4441,13 +4498,6 @@ html:has(dialog:modal) body {
   }
   .setting-icon {
     display: grid;
-    flex: none;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-    color: var(--link);
   }
   .langs-label {
     font-weight: 500;

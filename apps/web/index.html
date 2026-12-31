@@ -516,17 +516,62 @@
           <div class="compare-options">
             <label class="option compare-show">
               <input type="checkbox" class="show-text" />
-              <span>Show text<small> The words in the PDF, over a faded scan</small></span>
+              <span class="setting-icon"
+                ><svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M5 7V5h14v2M12 5v14M9 19h6" /></svg
+              ></span>
+              <span>Show text<small> The PDF's words on a faded scan</small></span>
             </label>
             <label class="option compare-boxes">
               <input type="checkbox" class="show-boxes" />
+              <span class="setting-icon"
+                ><svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M8 12h8"
+                  /></svg
+              ></span>
               <span>Text boxes<small> An outline around each piece of text</small></span>
             </label>
             <!-- Marks the words the OCR was unsure of and steps through them, over every page here (ADR 68). -->
             <div class="compare-doubt" role="group" aria-label="Doubtful words" hidden>
               <label class="option">
                 <input type="checkbox" class="show-doubts" />
-                <span>Doubtful words<small> Marks what may be misread, to step through</small></span>
+                <span class="setting-icon"
+                  ><svg
+                    width="18"
+                    height="18"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M9 9a3 3 0 1 1 4.2 2.75c-.8.35-1.2.95-1.2 1.75M12 17h.01" />
+                    <circle cx="12" cy="12" r="9" /></svg
+                ></span>
+                <span>Doubtful words<small> Marks what may be misread</small></span>
               </label>
               <span class="compare-doubt-step">
                 <span class="compare-doubt-label">Doubtful words</span>
@@ -780,6 +825,21 @@
               </svg>
             </button>
             <div class="compare-zoom" role="group" aria-label="Zoom">
+              <span class="setting-icon"
+                ><svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <circle cx="11" cy="11" r="6.5" />
+                  <path d="M20 20l-4.3-4.3M8.5 11h5M11 8.5v5" /></svg
+              ></span>
               <span class="compare-zoom-label" aria-hidden="true">Zoom</span>
               <button
                 class="btn compare-zoom-out"
