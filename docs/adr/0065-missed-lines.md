@@ -1,6 +1,6 @@
 # 65. A page with missed lines is read again as one block, and a 1 is never read as "|"
 
-Date: 2026-12-31 - Status: accepted, second reading changed by ADR 67 - Builds on ADR 10, 52 and 57
+Date: 2026-12-31 - Status: accepted, second reading changed by ADR 68 - Builds on ADR 10, 52 and 57
 
 ## Context
 

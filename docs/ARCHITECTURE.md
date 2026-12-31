@@ -62,7 +62,7 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   src/main.ts           review cards, queue, progress, downloads
   src/inputs.ts         what a drop becomes: a card per PDF, one for its images in name order (pure; ADR 50)
   src/review.ts         pages to try typed as ranges, tried (ADR 14, 36)
-  src/compare.ts        the side-by-side dialog: a tried page, or a converted file's, and its find box (ADR 36, 42-44, 49)
+  src/compare.ts        the side-by-side dialog: a tried page, or a converted file's, its find box and zoom (ADR 36, 42-44, 49, 66, 67)
   src/find.ts           the find box's matching rules: case, NFKC, spaces, marks, CJK, right-to-left (pure; ADR 49)
   src/summary.ts        the summary of a finished file: figures, confidence chart, chosen page, size bars
   src/save.ts           download all as a ZIP, save all to a folder: names, limits, streaming (ADR 45)
@@ -184,7 +184,7 @@ Key details:
   and 5% of the page's, layout analysis has dropped lines, as small or smeared print makes it do (ADR 65).
   Such a page, or any with 10 empty lines, is read again with one grey for ink (Otsu). If that has at most
   half the empty lines, and neither loses many words nor is trusted clearly less, it is read once more as one
-  block of text, which is kept if the words are in the same order: in columns they aren't (ADR 67).
+  block of text, which is kept if the words are in the same order: in columns they aren't (ADR 68).
   Tesseract writes right-to-left words mirrored, which viewers copy backwards; `engine/layer.ts` writes
   them in visual order over the same boxes, as other PDFs do (ADR 30).
 - **Stripping** (`strip/tokenizer.ts`) is a small PDF content-stream tokenizer: it drops `Tj`, `TJ`, `'`
@@ -245,7 +245,8 @@ Only one preview is open at a time; starting a conversion closes it, and the con
 copies of the file are released. After converting, the same comparison opens on a finished card's file
 and its output (`openPreview` and `openResult` again, on request, released when it closes; ADR 44).
 Its find box searches both sides: the page shown in its text layers, the other pages in the same text
-read without layout (`PageViews.readText`), in the background from the first query (ADR 49).
+read without layout (`PageViews.readText`), in the background from the first query (ADR 49). Both sides zoom
+and scroll as one, and the page shown is drawn again at the size it is zoomed to (ADR 67).
 
 ## 4. Assets, caching and deployment
 
@@ -451,4 +452,5 @@ that touch OCR, not again after a merge; e2e in all three browsers when started 
 | [64](adr/0064-try-longer-files.md)          | Trying pages first is offered from six pages; shorter files just convert |
 | [65](adr/0065-missed-lines.md)              | A page with missed lines is read again as one block; no 1 read as a pipe |
 | [66](adr/0066-compare-on-a-phone.md)        | On a phone the comparison shows one side at a time, the result first     |
-| [67](adr/0067-one-grey-second-reading.md)   | A page whose layout broke up is read again with one grey for ink         |
+| [67](adr/0067-zoom-in-the-comparison.md)    | The comparison zooms, both sides as one, drawn again to stay sharp       |
+| [68](adr/0068-one-grey-second-reading.md)   | A page whose layout broke up is read again with one grey for ink         |

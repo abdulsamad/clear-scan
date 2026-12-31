@@ -79,7 +79,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `packages/core` (`@clearscan/core`)         | The OCR pipeline. No UI. Entry point: `ocrPdf()` in `src/pipeline.ts`.                                                                                         |
 | `apps/web`                                  | The website: Vite + plain TypeScript, no framework. `index.html`, `src/main.ts` (review cards, queue, progress, downloads), `src/languages.ts`, `src/styles/`. |
 | `apps/web/src/review.ts`, `summary.ts`      | Pages to try as ranges, compared side by side (`compare.ts`), before and after converting. The summary: figures, chart, chosen page. ADR 14, 36, 44, 59.       |
-| `apps/web/src/compare.ts`, `find.ts`        | The comparison dialog and its find box for both sides: matching rules in `find.ts`, other pages read with core's `readText`. ADR 36, 42-44, 49.                |
+| `apps/web/src/compare.ts`, `find.ts`        | The comparison dialog and its find box for both sides: matching rules in `find.ts`, other pages read with core's `readText`. ADR 36, 42-44, 49, 66, 67.        |
 | `apps/web/src/inputs.ts`                    | What a drop becomes: a card per PDF, and one for its images, sorted by name, made into one PDF by core's `imagesToPdf`. ADR 50.                                |
 | `apps/web/src/unlock.ts`                    | The password field of a card whose PDF needs one; the password stays on the card, in the tab's memory. ADR 53.                                                 |
 | `apps/web/src/save.ts`                      | Download all as a ZIP (fflate, loaded on click) or save all to a folder: names, limits, streaming. ADR 45.                                                     |
@@ -112,7 +112,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `pages.ts`                   | The one page list: pdf.js's pages matched to pdf-lib's copy by object, never by number (ADR 20)                                |
 | `preview.ts`, `sample.ts`    | `openPreview()`: page count, chosen pages cut into a small PDF to try, both sides' pages and text (ADR 14, 36, 42, 49)         |
 | `prepare.ts`, `download.ts`  | Engine scripts and models with byte progress; one shared transfer per URL (preload and job can share)                          |
-| `engine/tesseract.ts`        | Everything Tesseract-specific: core build, workers, PSM 3, Sauvola, deskew, faint ink, turned pages (ADR 1, 7, 40, 52, 57, 67) |
+| `engine/tesseract.ts`        | Everything Tesseract-specific: core build, workers, PSM 3, Sauvola, deskew, faint ink, turned pages (ADR 1, 7, 40, 52, 57, 68) |
 | `engine/layer.ts`            | Tesseract's layer with right-to-left words in visual order, as other PDFs write them (ADR 30)                                  |
 | `skew.ts`                    | A page's tilt measured from its pixels (Leptonica's method), for tilts Tesseract misses (ADR 16)                               |
 | `clean.ts`                   | Tesseract's copy cleaned before reading: specks, gaps in 1-bit strokes (ADR 52); counts marks of writing (ADR 57, 65)          |

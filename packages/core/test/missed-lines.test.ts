@@ -1,4 +1,4 @@
-// Pages on which layout analysis went wrong (ADR 65, 67): read again with one grey for ink, then as one
+// Pages on which layout analysis went wrong (ADR 65, 68): read again with one grey for ink, then as one
 // block of text, each kept only if it is sound, and the block only on a page of one column.
 import { describe, expect, it, vi } from 'vitest';
 import {

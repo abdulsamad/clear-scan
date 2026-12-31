@@ -16,7 +16,7 @@ import type { PageResult } from './pipeline';
 // from paper by Sauvola's method (ADR 52). 11: pages that read as next to nothing are read again for
 // faint ink, pages of a few words are tried turned too, and pages carry `unreadInk` (ADR 57).
 // 12: pages with missed lines are read again as one block, and "|" is never read (ADR 65).
-// 13: those pages are read again with one grey for ink first, pages with many empty lines too (ADR 67).
+// 13: those pages are read again with one grey for ink first, pages with many empty lines too (ADR 68).
 /** Bump when a change to the pipeline would make previously saved page results differ. */
 export const PIPELINE_VERSION = 13;
 /** Saved results nobody came back for are deleted after this long. */

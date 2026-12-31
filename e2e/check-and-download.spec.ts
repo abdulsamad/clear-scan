@@ -107,6 +107,182 @@ test('a finished file opens beside its original, page by page, and lets go when 
   await expect(card.getByRole('link', { name: /searchable pdf/i })).toBeVisible();
 });
 
+test('both sides zoom and move as one, and stay sharp and selectable (ADR 67)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await page.setInputFiles('#file', pdfFile('report.pdf', await makeScannedPdf(page, [FOX, JUGS])));
+  const card = page.locator('.job').first();
+  await card.getByRole('button', { name: 'Convert all 2 pages' }).click();
+  await expect(card).toHaveClass(/\bdone\b/, { timeout: 120_000 });
+  await card.getByRole('button', { name: 'Compare pages' }).click();
+  const compare = card.getByRole('dialog');
+  await expect(compare.locator('.compare-image[src]')).toHaveCount(2);
+  await expect(compare.locator('.result .textLayer')).toContainText('quick brown fox');
+  const zoomIn = compare.getByRole('button', { name: 'Zoom in' });
+  const zoomOut = compare.getByRole('button', { name: 'Zoom out' });
+  const fit = compare.locator('.compare-zoom-fit');
+
+  const word = compare.locator('.result .textLayer span', { hasText: 'quick' }).first();
+  const fittedWord = (await word.boundingBox())!;
+  /** Each side: where its page sits in its window, how many times as wide it is, its image's pixels. */
+  const sides = () =>
+    compare.locator('.compare-pane').evaluateAll((panes) =>
+      panes.map((pane) => {
+        const box = pane.querySelector<HTMLElement>('.compare-page')!;
+        const frame = pane.querySelector('.compare-window')!.getBoundingClientRect();
+        const rect = box.getBoundingClientRect();
+        return {
+          left: Math.round(rect.left - frame.left),
+          top: Math.round(rect.top),
+          ratio: rect.width / frame.width,
+          pixels: pane.querySelector<HTMLImageElement>('.compare-image')!.naturalWidth,
+        };
+      }),
+    );
+  /** Both pages are the same size at the same spot. Not their images: they are drawn again one by one. */
+  const same = async () => {
+    const [original, result] = await sides();
+    expect({ ...original, pixels: 0 }).toEqual({ ...result, pixels: 0 });
+    return result!;
+  };
+
+  const fitted = await same();
+  expect(fitted.ratio).toBeCloseTo(1, 2);
+  await expect(fit).toHaveText('Fit');
+  await expect(zoomOut).toHaveAttribute('aria-disabled', 'true');
+
+  await zoomIn.click();
+  await expect(fit).toHaveText('150%');
+  await zoomIn.click();
+  await expect(fit).toHaveText('200%');
+  await expect(compare.getByRole('status')).toHaveText('Zoom 200%');
+  // Drawn again for the size shown, not the fitted image enlarged.
+  await expect.poll(async () => (await sides()).every((s) => s.pixels >= fitted.pixels * 1.9)).toBe(true);
+  const zoomed = await same();
+  expect(zoomed.ratio).toBeCloseTo(2, 2);
+  const zoomedWord = (await word.boundingBox())!; // its text grew as much as the page
+  expect(zoomedWord.width / fittedWord.width).toBeCloseTo(2, 1);
+  expect(zoomedWord.height / fittedWord.height).toBeCloseTo(2, 1);
+  expect(zoomed.left).toBeLessThan(0); // from the middle, so the page's left is out of view
+
+  // Scrolling moves both pages alike, from one edge to the other.
+  const pages = compare.locator('.compare-pages');
+  const scrollTo = (left: number) =>
+    pages.evaluate(async (el, x) => {
+      el.scrollLeft = x;
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return el.clientWidth;
+    }, left);
+  await scrollTo(0);
+  expect((await same()).left).toBe(0);
+  await scrollTo(1e6);
+  const end = await same();
+  const frameWidth = (await compare.locator('.compare-window').first().boundingBox())!.width;
+  expect(Math.abs(end.left + frameWidth)).toBeLessThanOrEqual(2); // twice as wide: its right edge shows
+
+  // Ctrl and the wheel, as a trackpad's pinch arrives: the spot under the pointer stays there.
+  await compare.getByRole('button', { name: '200%' }).click();
+  await expect(fit).toHaveText('Fit');
+  const spot = (await compare.locator('.result .compare-page').boundingBox())!;
+  const pointer = { x: spot.x + spot.width * 0.3, y: spot.y + 200 };
+  await pages.evaluate((el, { x, y }) => {
+    for (let i = 0; i < 3; i++)
+      el.dispatchEvent(
+        new WheelEvent('wheel', { ctrlKey: true, deltaY: -20, clientX: x, clientY: y, cancelable: true }),
+      );
+  }, pointer);
+  await expect(fit).toHaveText('182%');
+  const after = (await compare.locator('.result .compare-page').boundingBox())!;
+  expect(Math.abs((pointer.x - after.x) / after.width - 0.3)).toBeLessThan(0.005);
+  expect(Math.abs((pointer.y - after.y) / after.height - 200 / spot.height)).toBeLessThan(0.005);
+  await same();
+
+  // The zoom stays from page to page; the keys change it, and one pressed in the find box doesn't.
+  await compare.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(compare).toHaveAccessibleName('Page 2');
+  await expect(fit).toHaveText('182%');
+  await page.keyboard.press('+');
+  await expect(fit).toHaveText('200%');
+  await page.keyboard.press('+');
+  await expect(fit).toHaveText('300%');
+  await expect(zoomIn).toHaveAttribute('aria-disabled', 'true');
+  await compare.getByRole('searchbox').press('0');
+  await expect(fit).toHaveText('300%');
+
+  // Finding a word off to the side brings it into view on the page moved to.
+  await scrollTo(1e6);
+  await compare.getByRole('searchbox').fill('quick');
+  await compare.getByRole('button', { name: 'Previous page with a match' }).click();
+  await expect(compare).toHaveAccessibleName('Page 1');
+  await expect
+    .poll(async () => {
+      const at = await word.boundingBox();
+      const frame = await compare.locator('.result .compare-window').boundingBox();
+      return Boolean(at && frame && at.x >= frame.x && at.x + at.width <= frame.x + frame.width);
+    })
+    .toBe(true);
+  // It is where the pointer finds it, so it can be selected there.
+  const run = (await word.boundingBox())!;
+  await word.dblclick({ position: { x: 20, y: run.height / 2 } }); // its run may hold the next word too
+  // The range, not the selection's own text, which Firefox leaves empty once a text field has been used.
+  expect(await page.evaluate(() => getSelection()?.getRangeAt(0).toString().trim())).toBe('quick');
+
+  await compare.getByRole('button', { name: '300%' }).click();
+  await expect(fit).toHaveText('Fit');
+  expect((await same()).left).toBe(0);
+});
+
+test('on a phone a zoomed page moves under the fingers, and the other side is at the same spot (ADR 67)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/');
+  await page.setInputFiles('#file', pdfFile('report.pdf', await makeScannedPdf(page, [FOX, JUGS])));
+  const card = page.locator('.job').first();
+  await card.getByRole('button', { name: 'Convert all 2 pages' }).click();
+  await expect(card).toHaveClass(/\bdone\b/, { timeout: 120_000 });
+  await card.getByRole('button', { name: 'Compare pages' }).click();
+  const compare = card.getByRole('dialog');
+  const result = compare.locator('.compare-pane.result .compare-page');
+  const original = compare.locator('.compare-pane.original .compare-page');
+  await expect(compare.locator('.compare-image[src]')).toHaveCount(2);
+  await compare.evaluate((dialog) => Promise.all(dialog.getAnimations().map((a) => a.finished)));
+  // The footer keeps to one line: every control in it is as high up as the others.
+  const tops = await compare
+    .locator('.compare-foot .btn')
+    .evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)));
+  expect(new Set(tops).size).toBe(1);
+
+  const before = (await result.boundingBox())!;
+  const word = result.locator('.textLayer span', { hasText: 'quick' }).first();
+  const wordBefore = (await word.boundingBox())!;
+  // Two fingers move apart to twice the distance, and both 20 px up. Plain events with their touches
+  // set: desktop browsers don't all have, or let a page make, real ones.
+  await compare.locator('.compare-pages').evaluate((el) => {
+    const send = (type: string, xs: number[], clientY: number) => {
+      const touches = xs.map((clientX) => ({ clientX, clientY }));
+      el.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { touches }));
+    };
+    send('touchstart', [130, 230], 400);
+    send('touchmove', [80, 280], 380);
+    send('touchend', [], 0);
+  });
+  await expect(compare.locator('.compare-zoom-fit')).toHaveText('200%');
+  const after = (await result.boundingBox())!;
+  expect(after.width / before.width).toBeCloseTo(2, 1);
+  // Its text grew as much and still lies on the same words.
+  const wordAfter = (await word.boundingBox())!;
+  expect(wordAfter.width / wordBefore.width).toBeCloseTo(2, 1);
+  expect(wordAfter.height / wordBefore.height).toBeCloseTo(2, 1);
+  expect((wordAfter.x - after.x) / after.width).toBeCloseTo((wordBefore.x - before.x) / before.width, 2);
+  // The spot that was between the fingers is between them still.
+  expect(Math.abs((180 - after.x) / after.width - (180 - before.x) / before.width)).toBeLessThan(0.01);
+  expect(Math.abs((380 - after.y) / after.height - (400 - before.y) / before.height)).toBeLessThan(0.01);
+  await compare.getByRole('radio', { name: 'Original' }).check();
+  await expect(original).toBeVisible();
+  expect(await original.boundingBox()).toEqual(after);
+});
+
 test('on a phone one side shows at a time, the searchable one first (ADR 66)', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 }); // narrow, where a caption wraps first
   await page.goto('/');

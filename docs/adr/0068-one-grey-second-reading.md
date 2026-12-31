@@ -1,4 +1,4 @@
-# 67. A page whose layout broke up is read again with one grey for ink
+# 68. A page whose layout broke up is read again with one grey for ink
 
 Date: 2026-12-31 - Status: accepted - Changes the second reading of ADR 65; builds on ADR 10 and 52
 

@@ -222,7 +222,7 @@ const TURN_TEST_DPI = 150;
 const MIN_MARKS_MISSED = 25;
 const MIN_SHARE_MISSED = 0.05;
 /**
- * With this many empty lines it is read again whatever was missed (ADR 67): the layout is broken up, and
+ * With this many empty lines it is read again whatever was missed (ADR 68): the layout is broken up, and
  * columns may have been read straight across with every word in place. Small print in two columns had 16-35;
  * other pages that read well had 7 at most, those of a register in 7 pt up to 11.
  */
@@ -233,7 +233,7 @@ const MANY_EMPTY_LINES = 10;
  * ink isn't taken for its neighbour's.
  */
 const WORD_MARGIN = 0.4;
-/** Another reading is kept only if it has at most this share of the first one's empty lines (ADR 67)... */
+/** Another reading is kept only if it has at most this share of the first one's empty lines (ADR 68)... */
 const MAX_EMPTY_LINES_LEFT = 0.5;
 /**
  * ...and at least this share as many words: one grey for the whole page loses text in a shadow. It read
@@ -259,7 +259,7 @@ const MIN_WORDS_IN_ORDER = 0.75;
  * trusts most; that reading is kept if Tesseract trusts it more than the first (ADR 7). A page of a
  * few words is tried the same way (a title page, a divider, a caption: ADR 57), and its turned
  * reading kept only if Tesseract trusts it outright. Last, a page whose lines were
- * dropped or broken up is read again with other settings (ADR 65, 67).
+ * dropped or broken up is read again with other settings (ADR 65, 68).
  */
 export async function recognize(
   worker: TesseractWorker,
@@ -299,7 +299,7 @@ async function readUpright(
 
 /**
  * `first`, or a better reading if layout analysis went wrong in it: where print is small, smeared or
- * doubled it drops whole lines, or breaks columns up (ADR 65, 67). Telling ink from paper by one grey for
+ * doubled it drops whole lines, or breaks columns up (ADR 65, 68). Telling ink from paper by one grey for
  * the whole page (Otsu) mostly mends that; it is not the first choice, as it loses text in shadows (ADR
  * 52). A page of one column is then read best as a single block, with no layout to analyse; that runs
  * columns together (ADR 10), so the order of the words decides between the two.

@@ -7,6 +7,7 @@ import {
   READ_ANNOTATIONS,
   readingDpi,
   renderPage,
+  renderPreview,
 } from '../src/render';
 
 async function docWithImage(width: number, height: number): Promise<PDFDocument> {
@@ -137,6 +138,29 @@ describe('renderPage', () => {
     expect(Math.max(pixelWidth, pixelHeight)).toBeLessThanOrEqual(32767);
     expect(Math.max(pixelWidth, pixelHeight)).toBeGreaterThan(32700);
     expect(dpi).toBe(Math.round((Math.max(pixelWidth, pixelHeight) * 72) / Math.max(width, height)));
+  });
+});
+
+describe('renderPreview', () => {
+  it.each([
+    ['as wide as asked for', 612, 792, 1200, 1200],
+    // iOS leaves a canvas over 4096 x 4096 pixels blank; a zoomed page asks for more (ADR 67).
+    ['no larger than a canvas may be, in its own shape', 612, 792, 9000, null],
+    ['no larger than a canvas may be, for a long strip', 216, 8640, 3000, null],
+  ])('draws a page %s', async (_, width, height, asked, expected) => {
+    const sizes: [number, number][] = [];
+    const createCanvas: CanvasFactory = (w, h) => {
+      sizes.push([w, h]);
+      return {
+        toBlob: (done: BlobCallback) => done(new Blob()),
+      } as unknown as HTMLCanvasElement;
+    };
+    await renderPreview(pdfWithPage(width, height), 1, asked, createCanvas);
+    const [w, h] = sizes[0] as [number, number];
+    expect(w * h).toBeLessThanOrEqual(4096 * 4096);
+    if (expected) expect(w).toBe(expected);
+    else expect(w * h).toBeGreaterThan(0.97 * 4096 * 4096);
+    expect(Math.abs(h - (w * height) / width)).toBeLessThanOrEqual(height / width + 1);
   });
 });
 

@@ -14,7 +14,8 @@ import { extractPages } from './sample';
 export interface PageViews {
   readonly pageCount: number;
   /**
-   * A JPEG of page `index` (0-based), `pixelWidth` pixels wide. Pages are drawn one at a time, in the
+   * A JPEG of page `index` (0-based), `pixelWidth` pixels wide or, for a very large one, as wide as
+   * browsers can draw it. Pages are drawn one at a time, in the
    * order asked for (the original's and a result's pages share one turn); a request whose `signal`
    * aborts before its turn is skipped.
    */
