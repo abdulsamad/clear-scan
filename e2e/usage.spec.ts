@@ -301,12 +301,22 @@ test('"Convert again" is said by the second conversion, and a cancelled one says
     ),
   );
   const third = page.locator('.job.ready');
+  // Cancelled by the page itself as the first page is about to be read: a click from here can come after the
+  // twelfth, as the button glides to its place while they are read.
+  await third.evaluate((card) => {
+    const status = card.querySelector('.job-status') as HTMLElement;
+    const watch = new MutationObserver(() => {
+      if (!status.textContent?.startsWith('Page ')) return;
+      watch.disconnect();
+      card.querySelector<HTMLButtonElement>('.cancel')?.click();
+    });
+    watch.observe(status, { childList: true });
+  });
   await third.getByRole('button', { name: /^Convert/ }).click();
-  await page.locator('.job .cancel').click();
   await expect(page.locator('.job.cancelled')).toBeVisible({ timeout: 60_000 });
   await expect.poll(() => events.length).toBe(3);
   const cancelled = JSON.parse(events[2] ?? '') as Record<string, unknown>;
-  expect(cancelled).toMatchObject({ outcome: 'cancelled', languages: 1, again: 0, tried: 0 });
+  expect(cancelled).toMatchObject({ outcome: 'cancelled', pages: 20, languages: 1, again: 0, tried: 0 });
   expect(Object.keys(cancelled).sort()).toEqual([
     'again',
     'languages',
