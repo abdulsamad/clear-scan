@@ -1,5 +1,5 @@
 // The guides (ADR 54): each page names itself to search engines and to sharing, loads
-// under the production CSP with no script of its own, links only to pages that answer, and the Hindi
+// under the production CSP with only the page view script (ADR 76), links only to pages that answer, and the Hindi
 // guide's button opens the tool with Hindi chosen for that visit only.
 
 import { readFileSync } from 'node:fs';
@@ -28,7 +28,7 @@ async function withProductionCsp(page: Page) {
 const content = (page: Page, selector: string) => page.locator(selector).getAttribute('content');
 
 for (const path of guides) {
-  test(`${path} names itself, has no script, and loads under the CSP without errors`, async ({ page }) => {
+  test(`${path} names itself, has one script, and loads under the CSP without errors`, async ({ page }) => {
     await withProductionCsp(page);
     const problems: string[] = [];
     page.on('console', (message) => {
@@ -52,7 +52,7 @@ for (const path of guides) {
     expect(await content(page, 'meta[property="og:title"]')).toBe(title);
     expect(await content(page, 'meta[property="og:description"]')).toBe(description);
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-    await expect(page.locator('script')).toHaveCount(0);
+    await expect(page.locator('script')).toHaveCount(1); // the page view count (ADR 76)
     await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
     // The footer says which guide this is.
     const current = page.getByRole('navigation', { name: 'Guides' }).locator('[aria-current="page"]');

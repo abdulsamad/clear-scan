@@ -25,7 +25,7 @@ export interface LoadedModel {
 type ModelManifest = Record<string, { sha256: string; bytes?: number; bundled?: boolean }>;
 const models = manifest.models as ModelManifest;
 
-/** The only third-party URL the app may contact (also allowed, alone, by the CSP). */
+/** The only third-party URL core may contact. The CSP allows it, and what page views need (ADR 76). */
 export const MODEL_CDN_URL = `https://cdn.jsdelivr.net/gh/tesseract-ocr/tessdata_fast@${manifest.commit}/`;
 /** Cache API bucket; brand-neutral and versioned by model commit so renames never orphan data. */
 const CACHE_NAME = `tessdata_fast-${manifest.commit.slice(0, 12)}`;

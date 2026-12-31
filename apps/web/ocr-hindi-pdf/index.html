@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- A guide (ADR 54): no script, and every claim matches README.md, BENCHMARK.md or an ADR. -->
+    <!-- A guide (ADR 54): no script but the page view count (ADR 76), and every claim matches README.md, BENCHMARK.md or an ADR. -->
     <title>OCR a Hindi PDF: make Devanagari scans searchable - %BRAND_NAME%</title>
     <meta
       name="description"
@@ -11,6 +11,7 @@
     />
     <!-- partial:social -->
     <!-- partial:head -->
+    <!-- partial:views -->
     <link rel="stylesheet" href="/src/styles/guide.css" />
   </head>
   <body>
@@ -127,13 +128,21 @@
           <summary>Is my file uploaded?</summary>
           <div class="answer">
             <p>
-              No. All the reading happens in your browser, and nothing on the page can send a PDF anywhere.
-              The site counts each finished job, anonymously, with roughly how well its pages read (<a
+              No. Your files never leave your device. We use Cloudflare Web Analytics to count page views, and
+              we count finished conversions with a few rough numbers. Neither includes your files, their names
+              or their text. If Global Privacy Control is on in your browser, we skip both.
+            </p>
+            <p>
+              See exactly what is sent:
+              <a href="%BRAND_REPO_URL%/blob/main/docs/adr/0076-page-views.md" target="_blank" rel="noopener"
+                >page views</a
+              >,
+              <a
                 href="%BRAND_REPO_URL%/blob/main/docs/adr/0013-anonymous-usage-counter.md"
                 target="_blank"
                 rel="noopener"
-                >what that count holds</a
-              >), and never the file, its name or its text.
+                >conversions</a
+              >.
             </p>
           </div>
         </details>

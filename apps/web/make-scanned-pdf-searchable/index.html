@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- A guide (ADR 54): no script, and every claim matches README.md, BENCHMARK.md or an ADR. -->
+    <!-- A guide (ADR 54): no script but the page view count (ADR 76), and every claim matches README.md, BENCHMARK.md or an ADR. -->
     <title>How to make a scanned PDF searchable, free - %BRAND_NAME%</title>
     <meta
       name="description"
@@ -11,6 +11,7 @@
     />
     <!-- partial:social -->
     <!-- partial:head -->
+    <!-- partial:views -->
     <link rel="stylesheet" href="/src/styles/guide.css" />
   </head>
   <body>
@@ -101,15 +102,19 @@
         <div class="prose">
           <ul>
             <li>
-              <strong>The file isn't uploaded.</strong> All the reading happens on your device, and nothing on
-              the page can send a PDF anywhere. That matters for contracts, medical records and statements.
-              (The site does count each finished job, anonymously, with roughly how well its pages read:
+              <strong>Your files never leave your device.</strong> That matters for contracts, medical records
+              and statements. We use Cloudflare Web Analytics to count page views, and we count finished
+              conversions with a few rough numbers. Neither includes your files, their names or their text. If
+              Global Privacy Control is on in your browser, we skip both. See exactly what is sent:
+              <a href="%BRAND_REPO_URL%/blob/main/docs/adr/0076-page-views.md" target="_blank" rel="noopener"
+                >page views</a
+              >,
               <a
                 href="%BRAND_REPO_URL%/blob/main/docs/adr/0013-anonymous-usage-counter.md"
                 target="_blank"
                 rel="noopener"
-                >what that count holds</a
-              >.)
+                >conversions</a
+              >.
             </li>
             <li><strong>No account, and no page limit</strong> set by the site.</li>
             <li><strong>It works offline</strong> after your first visit.</li>

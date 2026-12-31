@@ -68,13 +68,12 @@ per 1,000 pages. Keep the tab visible while it runs, as browsers slow hidden tab
 
 ## Privacy
 
-- **Your files stay on your device.** The page's Content-Security-Policy lets it connect only to the site itself
-  and to one pinned folder of language models, each checked against a known SHA-256.
-- **Totals are counted, not people.** Each job sends one anonymous event with rough numbers: how it ended, rounded
-  size and page count, how many languages, how well it read, and whether you tried pages first or converted again.
-  A visit from our own PolyChat link adds that site's name.
-- **Never sent:** file names, contents, text, cookies or IDs. Nothing at all is sent if your browser has Global
-  Privacy Control on. [Exactly what is sent](docs/adr/0013-anonymous-usage-counter.md).
+- **Your files never leave your device.** The page's Content-Security-Policy lets it connect only to the site itself,
+  one pinned folder of language models and Cloudflare's page view counter.
+- **What we count:** page views, with Cloudflare Web Analytics, and finished conversions, with a few rough numbers.
+  Neither includes your files, their names or their text. If Global Privacy Control is on in your browser, we skip
+  both. Exactly what is sent: [page views](docs/adr/0076-page-views.md),
+  [conversions](docs/adr/0013-anonymous-usage-counter.md).
 
 ## How it works
 
