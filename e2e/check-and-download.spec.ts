@@ -147,6 +147,12 @@ test('both sides zoom and move as one, and stay sharp and selectable (ADR 67)', 
 
   const fitted = await same();
   expect(fitted.ratio).toBeCloseTo(1, 2);
+  // Its line takes no room: the print would be off its text on a long page, and the page could be moved in it.
+  const line = await compare.locator('.result .compare-page').evaluate((el: HTMLElement) => {
+    el.scrollLeft = 50;
+    return [el.offsetWidth - el.clientWidth, el.scrollLeft];
+  });
+  expect(line).toEqual([0, 0]);
   await expect(fit).toHaveText('100%');
   await expect(zoomOut).toHaveAttribute('aria-disabled', 'true');
 

@@ -13,6 +13,7 @@ import { formatDuration, formatSize, pageList, pageListParts, plural } from './f
 import { type Added, addedOf, groupInputs, type Input, rejectionText, stemOf } from './inputs';
 import { initLanguagePicker, languageName, openLanguagePicker, selectedLanguages } from './languages';
 // Loaded with the pipeline once a file arrives, so the page itself stays small.
+import { showName } from './name';
 import type { Compare } from './compare';
 import type { Review } from './review';
 import type { CheckPlan, InspectPage, Summary } from './summary';
@@ -430,8 +431,7 @@ function createJob(file: File, batchIndex: number, added: Added, again: boolean)
   el.style.setProperty('--i', String(Math.min(batchIndex, MAX_STAGGER)));
   const q = <T extends Element>(selector: string) => el.querySelector(selector) as T;
   const name = q<HTMLElement>('.job-name');
-  name.textContent = added.name;
-  name.title = added.title;
+  showName(name, added.name, added.title);
   q<HTMLElement>('.job-meta').textContent = formatSize(added.size);
 
   const job: Job = {

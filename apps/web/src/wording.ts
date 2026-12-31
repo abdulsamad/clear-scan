@@ -147,11 +147,14 @@ const UNSPACED =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 const segmenter =
   typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'word' }) : null;
+/** Whether `run` is a word, and not only marks: specks on a scan are often read as a dash or a dot. */
+export const isWord = (run: string): boolean => /[\p{L}\p{N}]/u.test(run);
+
 /** Words in `text`: what spaces separate ("2:08" and "a.m." are one each), but for scripts without them. */
 export function countWords(text: string): number {
   let count = 0;
   for (const run of text.split(/\s+/)) {
-    if (!/[\p{L}\p{N}]/u.test(run)) continue;
+    if (!isWord(run)) continue;
     if (!segmenter || !UNSPACED.test(run)) count++;
     else for (const { isWordLike } of segmenter.segment(run)) if (isWordLike) count++;
   }

@@ -743,10 +743,24 @@ ul.jobs > li {
   justify-content: space-between;
   gap: 12px;
 }
-.job-name {
+/* A file's name, in two parts (name.ts): where there is no room the first is cut, so its end stays. */
+:is(.job-name, .compare-name) {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  white-space: pre; /* the space between the parts */
+}
+:is(.job-name, .compare-name) > span {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+:is(.job-name, .compare-name) > span + span {
+  flex-shrink: 0;
+  max-width: calc(100% - 2ch);
+}
+.job-name {
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -1333,7 +1347,11 @@ html:has(dialog:modal) body {
   flex: 1 1 100%;
 }
 .job-hint .btn {
-  height: 32px;
+  height: auto; /* it names up to four languages */
+  min-height: 32px;
+  padding-block: 5px;
+  border-radius: 18px;
+  line-height: 1.4;
 }
 
 /* ---- Before converting: ready cards, pages to try, comparing them (review.ts) ------------------ */
@@ -1641,10 +1659,6 @@ html:has(dialog:modal) body {
   border-left: 1px solid var(--hairline);
 }
 .compare-name {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-size: 14px;
   font-weight: 500;
 }
@@ -1863,10 +1877,12 @@ html:has(dialog:modal) body {
   position: relative;
   width: calc(var(--fit) * var(--zoom));
   aspect-ratio: 612 / 792; /* until the page's own size is known */
-  overflow: hidden;
+  overflow: clip;
   transform-origin: 0 0; /* for the glide between two zooms (compare.ts, ADR 70) */
   border-radius: 6px;
-  border: 1px solid var(--hairline);
+  /* Not a border: that takes room, and the print of a very long or wide page would no longer be under its text. */
+  outline: 1px solid var(--hairline);
+  outline-offset: -1px;
   background: color-mix(in srgb, var(--ink) 6%, transparent);
   /* The text layer's sizes are rounded down to whole pixels (pdf.js's viewer CSS). */
   --scale-round-x: 1px;
@@ -2410,6 +2426,17 @@ html:has(dialog:modal) body {
     display: none;
   }
 }
+@media (min-width: 641px) and (max-width: 860px) and (min-height: 501px) {
+  /* The file's name needs the room more. Said to assistive technology in full. */
+  .compare:has(.compare-other) .compare-export span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
 @media (max-width: 720px) {
   .compare-start {
     display: none;
@@ -2604,58 +2631,72 @@ html:has(dialog:modal) body {
     flex-wrap: wrap;
     align-items: center;
     gap: 0 10px;
-    margin: -12px 0;
+    margin: 0;
     padding-left: 2px;
     font-size: 13px;
     color: var(--ink-2);
   }
   .compare .compare-other {
+    margin-block: -8px; /* a finger's height to press, up to what is above it */
     padding: 0 6px;
     border: 0;
     background: none;
     color: var(--accent);
     font-size: 14px;
   }
-  /* The page's score and the way to its doubtful words, as a wide screen has on the page. In full: there is
-     room for two lines, and nothing above it that a wrap would move. */
+  /* The page's score and the way to its doubtful words, as a wide screen has on the page. In full: where they
+     don't fit beside each other the words go under it, and nothing above it is moved by that. */
   .compare-score {
+    position: relative;
     display: flex;
-    align-items: center;
-    min-height: 36px;
-    padding: 0 14px;
-    border-color: transparent; /* drawn in forced colours, where the background goes */
+    flex-wrap: wrap;
+    padding: 0;
+    border: 0;
     border-radius: 18px;
     background: color-mix(in srgb, var(--ink) 7%, transparent);
     color: var(--ink);
     overflow: visible;
+    clip-path: inset(-5px 0); /* the line between them, once they aren't side by side */
     line-height: 20px;
     white-space: normal;
   }
   .compare-score:is(.good, .low) {
-    border-color: transparent;
     background: color-mix(in srgb, var(--ink) 7%, transparent);
     color: var(--ink);
   }
+  .compare-score-text {
+    padding: 8px 14px;
+  }
+  .compare-score:is(.good, .low) .compare-score-text {
+    padding-left: 30px;
+  }
   .compare-score:is(.good, .low)::before {
-    flex: none;
+    position: absolute;
+    top: 14px;
+    left: 14px;
     background: var(--tone);
   }
   .compare-score-doubts:not([hidden]) {
     position: relative;
     display: block;
     flex: none;
-    align-self: stretch;
-    margin: 0 -14px 0 14px;
-    padding: 0 14px 0 12px;
+    min-height: 36px;
+    padding: 0 14px;
     border: 0;
-    border-left: 1px solid var(--hairline);
-    border-radius: 0 18px 18px 0;
+    border-radius: 18px;
     background: none;
     color: inherit;
     font: inherit;
     text-decoration: underline dotted 1.5px var(--doubt-line);
     text-underline-offset: 4px;
     transition: background-color var(--dur-fast) var(--ease-out);
+  }
+  .compare-score-doubts::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    left: -1px;
+    border-left: 1px solid var(--hairline);
   }
   .compare-score-doubts::after {
     content: '';
@@ -3272,9 +3313,12 @@ html:has(dialog:modal) body {
     flex: none;
     background: color-mix(in srgb, var(--tone) 60%, var(--paper));
   }
+  /* In two lines rather than cut: it is over the page, so nothing is moved. */
   .compare-score-text {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    padding-block: 4px;
+    line-height: 18px;
+    text-wrap: balance;
+    white-space: normal;
   }
   .compare-score-doubts:not([hidden]) {
     position: relative;
@@ -3327,11 +3371,11 @@ html:has(dialog:modal) body {
   }
   .compare-thumb-number {
     position: absolute;
-    right: 2px;
+    right: 1px;
     bottom: 2px;
     display: block;
     min-width: 14px;
-    padding: 0 3px;
+    padding: 0 2px;
     border-radius: 4px;
     background: color-mix(in srgb, var(--paper-ink) 80%, transparent);
     color: var(--paper);
@@ -3573,7 +3617,7 @@ html:has(dialog:modal) body {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0 12px;
+    gap: 8px 12px;
     padding-top: 12px;
   }
   .compare-pair {
@@ -4386,12 +4430,15 @@ html:has(dialog:modal) body {
 /* For fingers: 44 pixels to press, whatever the size of what is drawn (ADR 72; the comparison has its own). */
 @media (pointer: coarse), (max-width: 640px) {
   .btn,
-  .job-hint .btn,
   .unlock-open,
   .range-input,
   .unlock-input,
   .search {
     height: 44px;
+  }
+  .job-hint .btn {
+    min-height: 44px;
+    border-radius: 22px;
   }
   .langs {
     align-items: center;
@@ -4727,15 +4774,15 @@ html:has(dialog:modal) body {
   :is(.job-top, .job-status) {
     padding-left: 60px;
   }
-  /* A long name in two lines, rather than cut after a few words. */
+  /* A long name in two lines: its start, and its end under it. */
   .job-name {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
+    flex-wrap: wrap;
+    justify-self: start;
     font-size: 16px;
     line-height: 1.35;
-    overflow-wrap: anywhere;
-    white-space: normal;
+  }
+  .job-name > span {
+    max-width: 100%;
   }
   .job-status {
     font-size: 14px;
@@ -4785,6 +4832,7 @@ html:has(dialog:modal) body {
   :is(.actions, .review-actions, .batch) > .btn {
     flex: 1 1 40%;
     justify-content: center;
+    white-space: nowrap;
   }
   :is(.actions, .batch) > .btn.primary {
     flex-basis: 100%;

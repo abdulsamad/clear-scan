@@ -13,6 +13,7 @@ import { logError } from './errors';
 import { type Folded, findMatches, fold, type Needle, needle, sameNeedle } from './find';
 import { formatTilt, formatTurn, plural } from './format';
 import { fitLetters } from './letters';
+import { showName } from './name';
 import { formatPageRanges } from './sample';
 import { type PagePoint, UNREAD_LABEL } from './summary';
 import {
@@ -425,7 +426,7 @@ export function createCompare({
     zoomBox.append(zoomFit);
   };
   place();
-  nameBox.textContent = nameBox.title = name; // cut short where it doesn't fit
+  showName(nameBox, name);
   actionsBox.append(...actions);
   const pageCount = original.pageCount.toLocaleString();
   q<HTMLElement>('.compare-goto-total').textContent = `of ${pageCount}`;
@@ -1436,8 +1437,8 @@ export function createCompare({
       if (button.hidden) continue;
       const k = firstThumb() + slot;
       const { index, page, thumb } = thumbKeys(k);
-      number.textContent = (index + 1).toLocaleString();
-      button.ariaLabel = `Page ${number.textContent}`;
+      number.textContent = String(index + 1); // there is no room for a separator
+      button.ariaLabel = `Page ${(index + 1).toLocaleString()}`;
       button.toggleAttribute('data-current', k === at);
       if (k === at) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');

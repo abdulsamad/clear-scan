@@ -66,6 +66,20 @@ describe('summarize', () => {
     expect(summary.unreadPages).toEqual([]);
   });
 
+  it('leaves out marks that are no words, which are not counted as words either', () => {
+    const at = { confidence: 20, x: 0, y: 0, width: 0.1, height: 0.1 };
+    const doubtful = ['teh', '-', '|', '7'].map((text) => ({ ...at, text }));
+    const { series } = summarize(
+      {
+        pdf: new Uint8Array(1),
+        restoredPages: 0,
+        pages: [{ ...page('teh - | 7', 90), doubtful }],
+      },
+      { inputBytes: 1, elapsedMs: 1, workMs: 1, languages: [] },
+    );
+    expect(series[0]?.doubtful.map(({ text }) => text)).toEqual(['teh', '7']);
+  });
+
   it('keeps the doubtful words of the pages read, for the comparison (ADR 68)', () => {
     const doubtful = [{ text: 'teh', confidence: 40, x: 0.1, y: 0.2, width: 0.1, height: 0.02 }];
     const marked = summarize(

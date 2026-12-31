@@ -5,7 +5,7 @@
 import type { DoubtfulWord, OcrResult } from '@clearscan/core';
 import { LOW_CONFIDENCE } from './confidence';
 import { formatDuration, formatSize, formatTilt, formatTurn, plural } from './format';
-import { countWords } from './wording';
+import { countWords, isWord } from './wording';
 
 export { LOW_CONFIDENCE };
 /** The chart draws at most this many bars; longer files group neighbouring pages into one bar. */
@@ -108,7 +108,8 @@ export function summarize(
     if (!hasText || page.confidence === null)
       return { page: i + 1, kind: 'blank', ...unscored, unreadInk: page.unreadInk };
     const kind = page.confidence < LOW_CONFIDENCE ? 'low' : 'read';
-    const { confidence, skew, rotation, doubtful } = page;
+    const { confidence, skew, rotation } = page;
+    const doubtful = page.doubtful.filter(({ text }) => isWord(text)); // as the page's words are counted
     return { page: i + 1, kind, confidence, skew, rotation, unreadInk: false, doubtful };
   });
   const scored = series.filter((p) => p.confidence !== null);
@@ -332,7 +333,9 @@ function statTiles(summary: Summary): HTMLElement {
       formatDuration(summary.elapsedMs),
       summary.secondsPerPage === null
         ? 'every page restored'
-        : `${summary.secondsPerPage.toFixed(1)} s per page`,
+        : summary.secondsPerPage < 0.05
+          ? 'under 0.1 s per page'
+          : `${summary.secondsPerPage.toFixed(1)} s per page`,
     ),
     stat(
       'Confidence',
