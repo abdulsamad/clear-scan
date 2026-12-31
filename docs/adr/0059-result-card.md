@@ -28,8 +28,7 @@ demo in React with simulated results, so only the layout was taken.
   through the plan, as before.
 - **"Inspect page" says what it is doing itself:** "Opening page 7" while the file opens, and a line in
   the panel if it can't be. The buttons above may be off a phone's screen.
-- **"Copy text"** copies what the text file holds. It counts as having the file for the "Leave site?"
-  prompt, like either download, but does not drop the pages saved for resume: only the PDF does.
+- **"Copy text"** copied what the text file holds. Removed on 2026-12-31 (ADR 72): the text file does that.
 
 ## Considered
 
@@ -39,7 +38,6 @@ demo in React with simulated results, so only the layout was taken.
 
 ## Consequences
 
-- Each page's first 180 characters stay in memory with the card, and the whole text for copying. Both
-  stay in the tab: nothing new is stored or sent.
+- Each page's first 180 characters stay in memory with the card, and in the tab: nothing new is stored or sent.
 - `apps/web/test/summary.test.ts` covers which page is shown and how its words are cut;
-  `e2e/check-and-download.spec.ts` covers choosing, inspecting and copying.
+  `e2e/check-and-download.spec.ts` covers choosing and inspecting.

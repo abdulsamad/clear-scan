@@ -29,8 +29,9 @@ that are marked.
 - **Marked by where they are on the page, not in the text layer.** The box is worked out from the image
   Tesseract read, its tilt and its quarter turn undone. The layer's words come in another order (right to left,
   ADR 30), and matching text would fail on the words that matter most, the garbled ones.
-- **Off until asked for,** with a checkbox beside "Show text" that says how many there are. A poor page has a
-  hundred marks, in the way of someone who only wants to see the result.
+- **Off until asked for,** with a checkbox beside "Show text". A poor page has a hundred marks, in the way of
+  someone who only wants to see the result. How many there are shows with the marks: beside an unticked box it
+  was a number that nobody could place (ADR 72).
 - **A dotted red line under each, on the searchable side only,** as a spelling checker does. The original stays
   clean to compare with.
 - **Two buttons step through them, over all the pages the comparison has,** and say "3 of 12".

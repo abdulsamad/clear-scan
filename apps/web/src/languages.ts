@@ -1,6 +1,6 @@
 // Language picker: a native <dialog> with search and checkboxes. The choice is remembered per browser.
 import { allLanguages, DEFAULT_LANGUAGES, type LanguageInfo } from '@clearscan/core/langs';
-import { closeAnimated } from './dialog';
+import { closeAnimated, openModal } from './dialog';
 
 const STORAGE_KEY = 'ocr-languages';
 /** Each extra language slows recognition, so keep the set small. */
@@ -137,7 +137,7 @@ export function initLanguagePicker(onChange?: () => void): void {
     search.value = '';
     filter();
     sync();
-    dialog.showModal();
+    openModal(dialog);
   };
   openButton.addEventListener('click', open);
   openPicker = open;

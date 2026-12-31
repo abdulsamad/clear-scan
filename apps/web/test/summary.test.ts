@@ -52,6 +52,12 @@ describe('summarize', () => {
     languages: ['English'],
   });
 
+  it('keeps the numbers of the pages tried, if these are only some of the file (ADR 72)', () => {
+    expect(summary.numbers).toBeNull();
+    const context = { inputBytes: 0, elapsedMs: 0, workMs: 0, languages: [] };
+    expect(summarize(result, { ...context, numbers: [2, 4, 5, 8, 9] }).numbers).toEqual([2, 4, 5, 8, 9]);
+  });
+
   it('splits pages into read, blank, kept and failed', () => {
     expect(summary).toMatchObject({ pages: 5, read: 2, blank: 1, kept: 1, failed: 1, restored: 1 });
     expect(summary.series.map((p) => p.kind)).toEqual(['read', 'low', 'blank', 'kept', 'failed']);

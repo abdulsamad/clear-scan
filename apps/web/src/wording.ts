@@ -19,6 +19,11 @@ export function languageHintText(names: readonly string[], next: 'convert' | 'tr
   return `Most pages read with low confidence. If the text isn't in ${nameList(names, 'or')}, change the language and ${next} again.`;
 }
 
+/** "Convert all" and " 6 pages": apart, as a phone's comparison has room for the first only. */
+export function convertLabel(pages: number): [action: string, pages: string] {
+  return [pages === 1 ? 'Convert' : 'Convert all', ` ${plural(pages, 'page')}`];
+}
+
 /** The setting's label, as the page shows it. */
 const FORCE_LABEL = 'Re-read pages that already have real text';
 
@@ -93,9 +98,17 @@ export interface FindState {
 /**
  * The find box's status: "Searching... 40 of 300 pages" while pages are being read, then "2 of 5 pages
  * with a match" on a page that has one, "5 pages with a match" on one that doesn't, or "No pages with a
- * match". After a try, "tried pages": the rest of the file wasn't searched.
+ * match". After a try, "tried pages": the rest of the file wasn't searched. `brief`, for a phone's narrow
+ * box: "Searching 13%", "2 of 5 pages", "No matches".
  */
-export function findStatusText({ unit, total, searched, withMatch, position }: FindState): string {
+export function findStatusText(state: FindState, brief = false): string {
+  const { unit, total, searched, withMatch, position } = state;
+  if (brief) {
+    if (searched < total) return `Searching ${Math.floor((100 * searched) / total)}%`;
+    if (!withMatch) return 'No matches';
+    const pages = plural(withMatch, 'page');
+    return position === null ? pages : `${position.toLocaleString()} of ${pages}`;
+  }
   if (searched < total) return `Searching... ${searched.toLocaleString()} of ${plural(total, unit)}`;
   if (!withMatch) return `No ${unit}s with a match`;
   const pages = `${plural(withMatch, unit)} with a match`;
@@ -127,4 +140,27 @@ export function findAnnouncement(
 /** How many doubtful words the comparison has (ADR 68): "12", or "3 of 12" at the one with index `at`. */
 export function doubtText(at: number | null, total: number): string {
   return at === null ? total.toLocaleString() : `${(at + 1).toLocaleString()} of ${total.toLocaleString()}`;
+}
+
+/** Scripts written with no space between words. */
+const UNSPACED =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+const segmenter =
+  typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'word' }) : null;
+/** Words in `text`: what spaces separate ("2:08" and "a.m." are one each), but for scripts without them. */
+export function countWords(text: string): number {
+  let count = 0;
+  for (const run of text.split(/\s+/)) {
+    if (!/[\p{L}\p{N}]/u.test(run)) continue;
+    if (!segmenter || !UNSPACED.test(run)) count++;
+    else for (const { isWordLike } of segmenter.segment(run)) if (isWordLike) count++;
+  }
+  return count;
+}
+
+/** What the comparison says of the page shown: "384 words on this page, 23 doubtful (6%)". */
+export function pageStatsText(count: number, doubtful: number): string {
+  const share = Math.min(100, Math.round((doubtful / Math.max(1, count)) * 100));
+  const unsure = doubtful ? `, ${doubtful.toLocaleString()} doubtful (${share || '<1'}%)` : '';
+  return `${plural(count, 'word')} on this page${unsure}`;
 }

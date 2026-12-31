@@ -61,7 +61,8 @@
             <!-- Nobody drags a file on a phone, so touch screens get their own words (components.css). -->
             <strong
               ><span class="for-mouse">Drop PDFs or images anywhere</span
-              ><span class="for-touch">Choose PDFs or images</span></strong
+              ><span class="for-touch">Choose PDFs or images</span
+              ><span class="for-more">Add more files</span></strong
             >
             <span class="sub" id="drop-sub"
               ><span class="for-mouse">or click here to choose.</span
@@ -403,41 +404,170 @@
     <template id="review-tpl">
       <div class="review">
         <form class="range">
-          <label class="range-field">
-            <span class="range-label">Pages to try</span>
-            <input
-              class="range-input"
-              type="text"
-              placeholder="e.g. 1-5, 8, 11-13"
-              autocomplete="off"
-              autocapitalize="off"
-              spellcheck="false"
-              enterkeyhint="go"
-            />
-          </label>
+          <!-- The question and its help are written by review.ts: they change once pages have been tried. -->
+          <h2 class="range-heading"><label></label></h2>
+          <p class="range-help"></p>
+          <input
+            class="range-input"
+            type="text"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            enterkeyhint="go"
+          />
           <p class="range-hint"></p>
+          <progress class="sample-progress" max="1" aria-label="Progress of the try" hidden></progress>
           <div class="review-actions">
             <button class="btn try" type="submit">Try pages</button>
             <button class="link try-cancel" type="button" hidden>Cancel</button>
-            <span class="sample-status" role="status"></span>
+            <button class="link accent try-back" type="button" hidden>Back to results</button>
           </div>
-          <progress class="sample-progress" max="1" aria-label="Progress of the try" hidden></progress>
         </form>
-        <div class="sample-download"></div>
+        <!-- Outside the form, which hides once a try is done: what it says must still be read out. -->
+        <p class="sample-status" role="status"></p>
+        <div class="sample-result" hidden></div>
       </div>
     </template>
 
     <!-- The comparison of a page as scanned and as searchable (compare.ts): after a try (review.ts) and
          after a conversion (main.ts). -->
     <template id="compare-tpl">
-      <dialog class="sheet glass compare">
+      <dialog class="sheet compare">
+        <h2 class="compare-title visually-hidden"></h2>
         <div class="compare-head">
-          <h2 class="compare-title"></h2>
-          <span class="compare-position"></span>
-          <span class="compare-score"></span>
+          <span class="wordmark compare-brand" aria-hidden="true">
+            <span class="mark">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15"
+                />
+                <path d="M10 8h4M10 16h4M12 8v8" />
+              </svg>
+            </span>
+            <span class="compare-brand-name">%BRAND_NAME%</span>
+          </span>
+          <div class="compare-file">
+            <span class="compare-name"></span>
+            <select class="compare-jump" aria-label="Go to page"></select>
+          </div>
+          <!-- A phone keeps the find box behind this. -->
+          <button
+            class="btn compare-find-open"
+            type="button"
+            aria-label="Find a word"
+            title="Find a word"
+            aria-expanded="false"
+          >
+            <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                d="M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.3 10.3l3.2 3.2"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+          <!-- compare.ts (place) puts these, the export, the score and the figures elsewhere on small screens. -->
+          <div class="compare-options">
+            <label class="option compare-show">
+              <input type="checkbox" class="show-text" />
+              <span>Show text<small> The words in the PDF, over a faded scan</small></span>
+            </label>
+            <label class="option compare-boxes">
+              <input type="checkbox" class="show-boxes" />
+              <span>Text boxes<small> An outline around each piece of text</small></span>
+            </label>
+            <!-- Marks the words the OCR was unsure of and steps through them, over every page here (ADR 68). -->
+            <div class="compare-doubt" role="group" aria-label="Doubtful words" hidden>
+              <label class="option">
+                <input type="checkbox" class="show-doubts" />
+                <span>Doubtful words<small> Marks what may be misread, to step through</small></span>
+              </label>
+              <span class="compare-doubt-step">
+                <span class="compare-doubt-label">Doubtful words</span>
+                <span class="compare-doubt-status" hidden></span>
+                <button
+                  class="btn compare-doubt-prev"
+                  type="button"
+                  aria-label="Previous doubtful word"
+                  title="Previous doubtful word"
+                  hidden
+                >
+                  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                    <path
+                      d="M4 10l4-4 4 4"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </button>
+                <button
+                  class="btn compare-doubt-next"
+                  type="button"
+                  aria-label="Next doubtful word"
+                  title="Next doubtful word"
+                  hidden
+                >
+                  <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                    <path
+                      d="M4 6l4 4 4-4"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </button>
+              </span>
+            </div>
+          </div>
+          <button class="btn compare-close" type="button">
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                d="M4 4l8 8M12 4l-8 8"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              /></svg
+            ><span>Close</span>
+          </button>
+        </div>
+        <div class="compare-bar">
+          <!-- How the page shown read. On a wide screen it is on the page, with a way to its doubtful words. -->
+          <div class="compare-score">
+            <span class="compare-score-text"></span>
+            <button class="compare-score-doubts" type="button" title="Mark them on the page" hidden></button>
+          </div>
           <!-- One find box for both sides (ADR 49): marks a word where it sits on each page, counts it
                beside each caption, and steps through the pages that have it. -->
           <search class="compare-find">
+            <svg class="compare-find-icon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                d="M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM10.3 10.3l3.2 3.2"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
             <label class="compare-query-field">
               <span class="visually-hidden">Find a word on both sides</span>
               <input
@@ -450,6 +580,9 @@
                 enterkeyhint="search"
               />
             </label>
+            <!-- Shown at once as the visitor types; read out from the live region once typing pauses. -->
+            <span class="compare-found" aria-hidden="true"></span>
+            <kbd class="compare-key" aria-hidden="true"></kbd>
             <button
               class="btn compare-find-prev"
               type="button"
@@ -486,11 +619,8 @@
                 />
               </svg>
             </button>
-            <!-- Shown at once as the visitor types; read out from the live region once typing pauses. -->
-            <span class="compare-found" aria-hidden="true"></span>
-            <span class="compare-announce visually-hidden" role="status"></span>
           </search>
-          <button class="btn compare-close" type="button">Close</button>
+          <p class="compare-stats"></p>
         </div>
         <!-- On a phone, which of the two pages shows (ADR 66). Side by side needs no choice. -->
         <div class="compare-view" role="radiogroup" aria-label="Page to show">
@@ -503,10 +633,13 @@
             <span data-label="Original" aria-hidden="true"></span>
           </label>
         </div>
+
         <!-- One scroller for both pages; the pair stays put in it sideways, and zoomed pages move inside it
              together (compare.ts, ADR 67). -->
         <div class="compare-pages" tabindex="0" role="group" aria-label="Pages">
           <div class="compare-stage">
+            <!-- On a phone, how the page read scrolls away with the page. -->
+            <div class="compare-info"></div>
             <div class="compare-pair">
               <!-- Each side as selectable as that PDF is: the original's own text, often an old OCR layer, or none (ADR 42). -->
               <figure class="compare-pane original">
@@ -521,17 +654,14 @@
                     <div class="compare-doubts" aria-hidden="true"></div>
                     <!-- Where someone tries to select on a page that is only an image; the caption says it to all. -->
                     <p class="compare-hint" aria-hidden="true">
-                      This page is only an image, so there is no text to select here.
+                      This is the original scan, only an image. Select its text on the searchable side.
                     </p>
                   </div>
                 </div>
               </figure>
               <figure class="compare-pane result">
                 <figcaption>
-                  <span class="compare-label"
-                    >Searchable<span class="label-wide"> - select, copy or find its text</span
-                    ><span class="label-phone"> - select tinted words</span></span
-                  >
+                  <span class="compare-label">Searchable text</span>
                   <span class="compare-count"></span>
                 </figcaption>
                 <div class="compare-window">
@@ -545,27 +675,43 @@
             </div>
           </div>
         </div>
+        <!-- Over the foot of the page: the doubtful words' arrows and, on a phone, Fit width while zoomed. -->
+        <div class="compare-float"><p class="compare-goto-note" aria-hidden="true"></p></div>
         <div class="compare-foot">
-          <label class="option compare-show">
-            <input type="checkbox" class="show-text" />
-            Show text
-          </label>
-          <!-- Marks the words the OCR was unsure of and steps through them, over every page here (ADR 68). -->
-          <div class="compare-doubt" role="group" aria-label="Doubtful words" hidden>
-            <label class="option">
-              <input type="checkbox" class="show-doubts" />
-              Doubtful words
-            </label>
-            <button
-              class="btn compare-doubt-prev"
-              type="button"
-              aria-label="Previous doubtful word"
-              title="Previous doubtful word"
-              hidden
-            >
+          <!-- The pages around the one shown (ADR 72): drawn after it, and only where there is room. -->
+          <div class="compare-start">
+            <div class="compare-thumbs" role="group" aria-label="Nearby pages"></div>
+          </div>
+          <div class="compare-steps">
+            <button class="btn compare-prev" type="button">
               <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
                 <path
-                  d="M4 10l4-4 4 4"
+                  d="M10 4l-4 4 4 4"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                /></svg
+              ><span>Previous</span>
+            </button>
+            <span class="compare-position"></span>
+            <!-- On a phone, in its place: the file's own page number, to type another over. -->
+            <label class="compare-goto">
+              <input
+                class="compare-goto-input"
+                type="text"
+                inputmode="numeric"
+                enterkeyhint="go"
+                autocomplete="off"
+              />
+              <span class="compare-goto-total"></span>
+            </label>
+            <button class="btn compare-next" type="button" autofocus>
+              <span>Next</span
+              ><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  d="M6 4l4 4-4 4"
                   fill="none"
                   stroke="currentColor"
                   stroke-width="1.8"
@@ -574,14 +720,21 @@
                 />
               </svg>
             </button>
-            <button
-              class="btn compare-doubt-next"
-              type="button"
-              aria-label="Next doubtful word"
-              title="Next doubtful word"
-              hidden
-            >
-              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+          </div>
+          <div class="compare-end">
+            <button class="btn compare-more-open" type="button" aria-label="View options">
+              <svg width="20" height="20" viewBox="0 0 16 16" aria-hidden="true">
+                <path
+                  d="M2.5 5h6M12.5 5h1M2.5 11h1M7.5 11h6M10.5 3.3a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4zM5.5 9.3a1.7 1.7 0 1 0 0 3.4 1.7 1.7 0 0 0 0-3.4z"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <span class="compare-more-name">Overlays</span>
+              <svg class="compare-more-chevron" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
                 <path
                   d="M4 6l4 4 4-4"
                   fill="none"
@@ -592,66 +745,76 @@
                 />
               </svg>
             </button>
-            <span class="compare-doubt-status"></span>
+            <div class="compare-zoom" role="group" aria-label="Zoom">
+              <span class="compare-zoom-label" aria-hidden="true">Zoom</span>
+              <button
+                class="btn compare-zoom-out"
+                type="button"
+                aria-label="Zoom out"
+                title="Zoom out (-)"
+                aria-disabled="true"
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                  <path
+                    d="M3.5 8h9"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </button>
+              <span class="compare-zoom-level">100%</span>
+              <button class="btn compare-zoom-in" type="button" aria-label="Zoom in" title="Zoom in (+)">
+                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+                  <path
+                    d="M3.5 8h9M8 3.5v9"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </button>
+              <button
+                class="btn compare-zoom-fit"
+                type="button"
+                title="Fit the width (0)"
+                aria-disabled="true"
+              >
+                <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+                  <path
+                    d="M2 3.5v11M16 3.5v11M5 9h8M7.25 6.75 5 9l2.25 2.25M10.75 6.75 13 9l-2.25 2.25"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <span>Fit width</span>
+              </button>
+            </div>
+            <div class="compare-actions"></div>
           </div>
-          <div class="compare-zoom" role="group" aria-label="Zoom">
-            <button
-              class="btn compare-zoom-out"
-              type="button"
-              aria-label="Zoom out"
-              title="Zoom out (-)"
-              aria-disabled="true"
-            >
-              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-                <path
-                  d="M3.5 8h9"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-            </button>
-            <button class="btn compare-zoom-fit" type="button" title="Fit the page (0)">Fit</button>
-            <button class="btn compare-zoom-in" type="button" aria-label="Zoom in" title="Zoom in (+)">
-              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-                <path
-                  d="M3.5 8h9M8 3.5v9"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-            </button>
+        </div>
+        <!-- What to show over the page: on a wide screen a menu under its button, on a phone a sheet over the
+             page's foot, with the zoom (compare.ts, place). -->
+        <div class="compare-more" popover role="group" aria-label="View options">
+          <div class="compare-more-head">
+            <span class="compare-more-title" aria-hidden="true">View</span>
+            <button class="link accent compare-more-done" type="button">Done</button>
           </div>
-          <button class="btn compare-prev" type="button">
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-              <path
-                d="M10 4l-4 4 4 4"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              /></svg
-            ><span>Previous</span>
-          </button>
-          <button class="btn compare-next" type="button" autofocus>
-            <span>Next</span
-            ><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-              <path
-                d="M6 4l4 4-4 4"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </button>
+          <p class="compare-tip">To select text, hold a tinted word on the page.</p>
+        </div>
+        <span class="compare-announce visually-hidden" role="status"></span>
+        <!-- Over text selected with a mouse (ADR 72). Nothing in it leaves the page: Find is the box above. -->
+        <div class="compare-selected" role="toolbar" aria-label="Selected text" hidden>
+          <button class="btn compare-copy" type="button">Copy text</button>
+          <button class="btn compare-search" type="button">Find</button>
+          <span class="compare-selected-count"></span>
         </div>
       </dialog>
     </template>

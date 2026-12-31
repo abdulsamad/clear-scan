@@ -12,7 +12,30 @@ export function defaultSamplePages(count: number): number[] {
   return [...new Set([1, Math.floor(count / 2), count - 2])].sort((a, b) => a - b);
 }
 
-const EXAMPLE = '1-5, 8, 11-13';
+/**
+ * Pages to fill in for another try (0-based, ascending): up to three not in `tried`, each from the middle
+ * of the longest stretch not tried yet. None once every page has been.
+ */
+export function nextSamplePages(count: number, tried: ReadonlySet<number>): number[] {
+  const taken = new Set(tried);
+  const next: number[] = [];
+  while (next.length < 3) {
+    let longest = 0;
+    let middle = 0;
+    for (let page = 0, from = 0; page <= count; page++) {
+      if (page < count && !taken.has(page)) continue;
+      if (page - from > longest) {
+        longest = page - from;
+        middle = from + ((longest - 1) >> 1);
+      }
+      from = page + 1;
+    }
+    if (!longest) break;
+    taken.add(middle);
+    next.push(middle);
+  }
+  return next.sort((a, b) => a - b);
+}
 
 /**
  * Read page ranges as a print dialog does: page numbers and ranges separated by commas. `71-` runs
@@ -25,20 +48,25 @@ export function parsePageRanges(text: string, pageCount: number): { pages: numbe
     .split(',')
     .map((part) => part.trim())
     .filter(Boolean);
-  if (!parts.length) return { error: `Enter the pages to try, like ${EXAMPLE}.` };
+  if (!parts.length) return { error: 'Type at least one page number.' };
   const pages = new Set<number>();
   for (const part of parts) {
     const match = /^(\d+)?\s*(?:([-\u2013\u2014])\s*(\d+)?)?$/.exec(part);
-    if (!match || (!match[1] && !match[3])) return { error: `Use page numbers and ranges, like ${EXAMPLE}.` };
+    if (!match || (!match[1] && !match[3])) return { error: 'Use only page numbers, commas and hyphens.' };
     const [, first, dash, last] = match;
     let from = first ? Number(first) : 1;
     let to = last ? Number(last) : dash ? pageCount : from;
     if (from > to) [from, to] = [to, from];
-    if (from < 1) return { error: 'Pages start at 1.' };
-    if (to > pageCount)
+    if (from < 1) return { error: 'Page numbers start at 1.' };
+    if (to > pageCount) {
+      const last = pageCount.toLocaleString();
       return {
-        error: `This file has ${pageCount === 1 ? '1 page' : `${pageCount.toLocaleString()} pages`}.`,
+        error:
+          pageCount === 1
+            ? 'This file has only 1 page.'
+            : `This file has ${last} pages. Type numbers from 1 to ${last}.`,
       };
+    }
     for (let page = from; page <= to; page++) pages.add(page - 1);
   }
   return { pages: [...pages].sort((a, b) => a - b) };
@@ -56,6 +84,54 @@ export function formatPageRanges(pages: readonly number[]): string {
     i = j + 1;
   }
   return ranges.join(', ');
+}
+
+/** "Tried pages 2, 4-5", or only how many when the list would be long. */
+export function triedText(pages: readonly number[]): string {
+  const ranges = formatPageRanges(pages);
+  if (ranges.length > 24) return `Tried ${pages.length.toLocaleString()} pages`;
+  return `Tried ${pages.length === 1 ? 'page' : 'pages'} ${ranges}`;
+}
+
+/** Shown as an example: the first that fits the file and isn't what the field already holds. */
+const EXAMPLES = ['1-3, 6', '2-4, 6', '1-2, 4', '1, 3-4', '1-2', '1'];
+
+export interface PagesQuestion {
+  heading: string;
+  /** The line under it, around the example. */
+  before: string;
+  example: string;
+  after: string;
+}
+
+/** How the card asks for pages to try, with `tried` tried so far and `filled` in the field (all 0-based). */
+export function askForPages(
+  count: number,
+  tried: ReadonlySet<number>,
+  filled: readonly number[],
+): PagesQuestion {
+  const field = formatPageRanges(filled);
+  const example =
+    EXAMPLES.find((text) => text !== field && !('error' in parsePageRanges(text, count))) ?? '';
+  const left = count - tried.size;
+  if (!left) {
+    const [before, after] = ['Try some again, like ', ', or convert the whole file.'];
+    return { heading: "You've tried every page", before, example, after };
+  }
+  const sofar = tried.size
+    ? `You've ${triedText([...tried].sort((a, b) => a - b)).replace('Tried', 'tried')}.`
+    : 'A quick check before you convert.';
+  if (!example) return { heading: 'Try this page first', before: sofar, example, after: '' };
+  return {
+    heading: !tried.size
+      ? 'Which pages should we try first?'
+      : left === 1
+        ? 'One page left to try'
+        : 'Which pages should we try next?',
+    before: `${sofar} Keep the ${filled.length === 1 ? 'page' : 'pages'} below, or type your own, like `,
+    example,
+    after: '.',
+  };
 }
 
 /**

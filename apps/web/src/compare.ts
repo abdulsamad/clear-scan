@@ -7,12 +7,22 @@
 // the OCR was unsure of can be marked on the result and stepped through (ADR 68).
 
 import type { DoubtfulWord, PageSize, PageViews } from '@clearscan/core';
-import { closeAnimated } from './dialog';
+import { closeAnimated, openModal } from './dialog';
 import { logError } from './errors';
 import { type Folded, findMatches, fold, type Needle, needle, sameNeedle } from './find';
-import { formatTilt, formatTurn } from './format';
+import { formatTilt, formatTurn, plural } from './format';
+import { fitLetters } from './letters';
+import { formatPageRanges } from './sample';
 import { type PagePoint, UNREAD_LABEL } from './summary';
-import { doubtText, type FindState, findAnnouncement, findStatusText, matchCountText } from './wording';
+import {
+  countWords,
+  doubtText,
+  type FindState,
+  findAnnouncement,
+  findStatusText,
+  matchCountText,
+  pageStatsText,
+} from './wording';
 
 /** One stop of the comparison: a page of the original, and the page of the result that shows it. */
 export interface CompareStep {
@@ -31,6 +41,12 @@ export interface CompareOptions {
   steps: readonly CompareStep[];
   /** Where the dialog first opens: an index into `steps`. */
   start?: number;
+  /** The file's name, for the header. */
+  name: string;
+  /** What to do with the whole file, at the end of the footer: save it, or convert it after a try. */
+  actions?: readonly Node[];
+  /** After a try of some of the file's pages: goes back to pick others. */
+  otherPages?: HTMLButtonElement | undefined;
   /** What the steps are, for the find box: a converted file's pages (the default), or tried pages. */
   unit?: 'page' | 'tried page';
   /** The visitor closed the dialog (Close or Esc). Not called when `dispose()` closes it. */
@@ -42,6 +58,8 @@ export interface Compare {
   readonly element: HTMLDialogElement;
   /** Open as a modal, at step `at` or where it was left. Does nothing if the dialog is not in the page. */
   open(at?: number): void;
+  /** Close it as its own button does, and wait until it has. It can be opened again. */
+  close(): Promise<void>;
   /** Close it, stop drawing and reading, remove the dialog and free the page images. */
   dispose(): void;
 }
@@ -68,6 +86,8 @@ const ARROWS: Record<string, readonly [x: number, y: number]> = {
   ArrowUp: [0, -1],
   ArrowDown: [0, 1],
 };
+
+const MAC = /^(Mac|iP)/.test(navigator.platform);
 
 let compares = 0;
 
@@ -97,6 +117,15 @@ const WHEEL_ZOOM = 0.01;
 const MAX_WHEEL_DELTA = 30;
 /** A pinch on a trackpad is over once it has sent nothing for this long. */
 const PINCH_PAUSE_MS = 200;
+/** Pages shown small in the footer, around the one shown: where there is room, and else. How wide they are drawn. */
+const THUMBS = 6;
+const FEW_THUMBS = 3;
+const THUMB_PIXELS = 64;
+/** A finger's drag sideways turns the page: from this far, or shorter and this fast (pixels per ms). */
+const SWIPE_PX = 56;
+const SWIPE_SPEED = 0.4;
+/** Not one from the edge of the screen: that is the phone's own, to go back. */
+const SWIPE_EDGE = 24;
 
 /** Safari's own event for a pinch on a trackpad, which other browsers send as a wheel with Ctrl. */
 interface GestureEvent extends UIEvent {
@@ -139,7 +168,7 @@ function folded(hay: Haystack, marks: boolean): Folded {
 const isFolded = (hay: Haystack, marks: boolean) =>
   hay.plain !== undefined && (!marks || !hay.plain.stripped || hay.exact !== undefined);
 
-/** As the layer's caption says: no text to select is no text to search either. */
+/** An original without text to select has none to search either. */
 const hasText = (hay: Haystack) => hay.raw.trim() !== '';
 
 /**
@@ -215,6 +244,9 @@ export function createCompare({
   result,
   steps,
   start = 0,
+  name,
+  actions = [],
+  otherPages,
   unit = 'page',
   onClose,
 }: CompareOptions): Compare {
@@ -224,7 +256,20 @@ export function createCompare({
   const q = <T extends Element>(selector: string) => dialog.querySelector(selector) as T;
   const title = q<HTMLElement>('.compare-title');
   const position = q<HTMLElement>('.compare-position');
+  const startBox = q<HTMLElement>('.compare-start');
+  const steppers = q<HTMLElement>('.compare-steps');
+  const jump = q<HTMLSelectElement>('.compare-jump');
+  const pageInput = q<HTMLInputElement>('.compare-goto-input');
+  const pageNote = q<HTMLElement>('.compare-goto-note');
+  const thumbsBox = q<HTMLElement>('.compare-thumbs');
+  const stats = q<HTMLElement>('.compare-stats');
+  const selected = q<HTMLElement>('.compare-selected');
+  const copySelected = q<HTMLButtonElement>('.compare-copy');
+  const zoomLevel = q<HTMLElement>('.compare-zoom-level');
+  const showBoxes = q<HTMLInputElement>('.show-boxes');
   const score = q<HTMLElement>('.compare-score');
+  const scoreLabel = q<HTMLElement>('.compare-score-text');
+  const scoreDoubts = q<HTMLButtonElement>('.compare-score-doubts');
   const pagesBox = q<HTMLElement>('.compare-pages');
   const [originalPane, resultPane] = dialog.querySelectorAll<HTMLElement>('.compare-pane');
   const [originalImage, resultImage] = dialog.querySelectorAll<HTMLImageElement>('.compare-image');
@@ -233,7 +278,6 @@ export function createCompare({
   const [originalText, resultText] = dialog.querySelectorAll<HTMLElement>('.textLayer');
   const [originalDoubts, resultDoubts] = dialog.querySelectorAll<HTMLElement>('.compare-doubts');
   const [originalCount, resultCount] = dialog.querySelectorAll<HTMLElement>('.compare-count');
-  const originalLabel = q<HTMLElement>('.compare-pane.original .compare-label');
   const hint = q<HTMLElement>('.compare-hint');
   const showText = q<HTMLInputElement>('.show-text');
   const stage = q<HTMLElement>('.compare-stage');
@@ -250,6 +294,13 @@ export function createCompare({
   const closeButton = q<HTMLButtonElement>('.compare-close');
   const viewBox = q<HTMLElement>('.compare-view');
   const viewInputs = [...viewBox.querySelectorAll('input')];
+  const viewLabels = (['original', 'result'] as const).map((value) =>
+    q<HTMLElement>(`.compare-view [value='${value}'] + span`),
+  );
+  const pairBox = q<HTMLElement>('.compare-pair');
+  const floatBox = q<HTMLElement>('.compare-float');
+  const findOpen = q<HTMLButtonElement>('.compare-find-open');
+  const findBox = q<HTMLElement>('.compare-find');
   const findInput = q<HTMLInputElement>('.compare-query');
   const findPrev = q<HTMLButtonElement>('.compare-find-prev');
   const findNext = q<HTMLButtonElement>('.compare-find-next');
@@ -281,9 +332,122 @@ export function createCompare({
   title.id = `compare-${++compares}-title`;
   dialog.setAttribute('aria-labelledby', title.id);
   for (const input of viewInputs) input.name = `compare-${compares}-view`;
+  // Small screens have some of it elsewhere (components.css has the same widths). Moved, not only shown
+  // elsewhere, so the Tab key follows what is seen.
+  const bar = q<HTMLElement>('.compare-bar');
+  const info = q<HTMLElement>('.compare-info');
+  const end = q<HTMLElement>('.compare-end');
+  const zoomBox = q<HTMLElement>('.compare-zoom');
+  const options = q<HTMLElement>('.compare-options');
+  const doubtStep = q<HTMLElement>('.compare-doubt-step');
+  const actionsBox = q<HTMLElement>('.compare-actions');
+  const more = q<HTMLElement>('.compare-more');
+  const moreTip = q<HTMLElement>('.compare-tip');
+  const moreOpen = q<HTMLButtonElement>('.compare-more-open');
+  const nameBox = q<HTMLElement>('.compare-name');
+  moreOpen.popoverTargetElement = more;
+  const moreDone = q<HTMLButtonElement>('.compare-more-done');
+  moreDone.popoverTargetElement = more;
+  moreDone.popoverTargetAction = 'hide';
+  /** A phone, upright or on its side. */
+  const phone = matchMedia('(max-width: 640px), (max-height: 500px)');
+  /** That, or a tablet held upright. */
+  const compact = matchMedia('(max-width: 1023px), (max-height: 500px)');
+  /** On a phone: the box floats over the page, and comes out of its button and goes back into it. */
+  const showFind = (open: boolean, animate = false) => {
+    const [button, over] = [findOpen.getBoundingClientRect(), bar.getBoundingClientRect()];
+    const x = button.left + button.width / 2 - over.left - findBox.offsetLeft;
+    const y = button.top + button.height / 2 - over.top - findBox.offsetTop;
+    findBox.style.transformOrigin = `${x}px ${y}px`;
+    findBox.toggleAttribute('data-instant', !animate);
+    dialog.classList.toggle('finding', open);
+    findOpen.setAttribute('aria-expanded', String(open));
+  };
+  // On a phone, beside the way to other pages.
+  const triedRow = document.createElement('p');
+  triedRow.className = 'compare-tried';
+  const triedCount = document.createElement('span');
+  triedCount.textContent = `${steps.length.toLocaleString()} of ${plural(original.pageCount, 'page')} tried`;
+  triedRow.append(triedCount);
+  const place = () => {
+    more.hidePopover?.(); // missing in older browsers, where it is no sheet or menu (components.css)
+    const wide = !compact.matches;
+    (wide ? prevButton : nameBox).after(jump);
+    // There an icon, with its name as a tooltip (components.css).
+    zoomFit.title = wide ? '' : 'Fit the width (0)';
+    if (wide) {
+      moreOpen.removeAttribute('aria-label'); // it has a name to read there
+      nameBox.parentElement?.after(findBox, moreOpen, closeButton);
+      q('.compare-pane.result figcaption').after(score); // beside the file's name it looked like the file's
+      moreTip.before(options);
+      more.append(stats);
+      floatBox.append(doubtStep);
+      zoomBox.append(zoomFit);
+      startBox.prepend(steppers);
+      startBox.after(zoomBox);
+      end.append(actionsBox);
+      if (otherPages) actionsBox.prepend(otherPages);
+      return;
+    }
+    moreOpen.ariaLabel = 'View options';
+    nameBox.parentElement?.after(findOpen, closeButton);
+    end.prepend(moreOpen);
+    startBox.after(steppers);
+    bar.prepend(findBox);
+    if (phone.matches) {
+      if (otherPages) triedRow.append(otherPages);
+      end.append(actionsBox);
+      viewBox.after(bar);
+      info.prepend(score);
+      info.append(stats, otherPages ? triedRow : '');
+      floatBox.append(doubtStep, zoomFit);
+      moreTip.before(options, zoomBox);
+      // In use: a tablet's keyboard can leave a window as low as a phone's on its side.
+      if (findInput.value || document.activeElement === findInput) showFind(true);
+      return;
+    }
+    triedRow.remove();
+    if (otherPages) actionsBox.prepend(otherPages);
+    closeButton.before(actionsBox);
+    closeButton.after(options);
+    end.prepend(zoomBox);
+    viewBox.before(bar);
+    bar.prepend(score);
+    bar.append(stats);
+    doubtBox.append(doubtStep);
+    zoomBox.append(zoomFit);
+  };
+  place();
+  nameBox.textContent = nameBox.title = name; // cut short where it doesn't fit
+  actionsBox.append(...actions);
+  const pageCount = original.pageCount.toLocaleString();
+  const stops = steps.map(
+    (step, k) => new Option(`Page ${(step.original + 1).toLocaleString()} of ${pageCount}`, String(k)),
+  );
+  if (unit === 'tried page') {
+    const group = document.createElement('optgroup');
+    group.label = 'Pages you tried';
+    group.append(...stops);
+    jump.append(group);
+  } else jump.append(...stops);
+  jump.disabled = steps.length < 2;
+  q<HTMLElement>('.compare-goto-total').textContent = `of ${pageCount}`;
+  pageInput.ariaLabel = `Go to page, 1 to ${pageCount}`;
+  steppers.style.setProperty('--digits', String(String(original.pageCount).length));
+  pageInput.disabled = original.pageCount < 2;
 
   const lifetime = new AbortController();
   const listen = { signal: lifetime.signal };
+  for (const query of [phone, compact]) query.addEventListener('change', place, listen);
+  // Under its button, on a wide screen (components.css). It is over everything, so it can't be placed from there.
+  const placeMore = () => {
+    const button = moreOpen.getBoundingClientRect();
+    more.style.setProperty('--top', `${button.bottom + 8}px`);
+    more.style.setProperty('--right', `${document.documentElement.clientWidth - button.right}px`);
+  };
+  more.addEventListener('beforetoggle', placeMore, listen);
+  addEventListener('resize', placeMore, listen);
+  q<HTMLElement>('.compare-key').textContent = MAC ? '\u2318F' : 'Ctrl F';
   let disposed = false;
 
   let at = Math.min(Math.max(0, start), Math.max(0, steps.length - 1));
@@ -443,6 +607,16 @@ export function createCompare({
     for (const glide of gliding) glide.cancel();
     gliding = [];
   };
+  /** The tokens' motion, for what is animated from here. */
+  const motion = () => {
+    const style = getComputedStyle(dialog);
+    const duration = style.getPropertyValue('--dur-base').trim();
+    return {
+      // The build writes 240ms as .24s.
+      duration: parseFloat(duration) * (duration.endsWith('ms') ? 1 : 1000) || 0,
+      easing: style.getPropertyValue('--ease-out').trim() || 'ease-out',
+    };
+  };
   /**
    * `change` the zoom, and glide to it from what shows now, which may be halfway through the last glide. The
    * pages have their new size and place from the start and only a transform moves: laying the text out again
@@ -453,13 +627,7 @@ export function createCompare({
     settle();
     change();
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const style = getComputedStyle(dialog);
-    const duration = style.getPropertyValue('--dur-base').trim();
-    const timing = {
-      // The build writes 240ms as .24s.
-      duration: parseFloat(duration) * (duration.endsWith('ms') ? 1 : 1000) || 0,
-      easing: style.getPropertyValue('--ease-out').trim() || 'ease-out',
-    };
+    const timing = motion();
     gliding = SIDES.map((side) => {
       const [from, to] = [before[side] as DOMRect, boxes[side].getBoundingClientRect()];
       const start = `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`;
@@ -491,11 +659,15 @@ export function createCompare({
   /** Zoom to `to`, with the spot grabbed at (x, y): where it was, unless the fingers have moved. */
   const setZoom = (to: number, grab: ReturnType<typeof grabAt>, x = grab.x, y = grab.y) => {
     hideHint();
+    hideSelected();
     zoom = Math.min(Math.max(1, to), MAX_ZOOM);
     stage.style.setProperty('--zoom', String(zoom));
-    zoomFit.textContent = zoom === 1 ? 'Fit' : `${Math.round(zoom * 100)}%`;
-    zoomOut.setAttribute('aria-disabled', String(zoom === 1));
+    zoomLevel.textContent = `${Math.round(zoom * 100)}%`;
+    for (const button of [zoomOut, zoomFit]) button.setAttribute('aria-disabled', String(zoom === 1));
     zoomIn.setAttribute('aria-disabled', String(zoom === MAX_ZOOM));
+    // But for a tablet, Fit width goes once the page fits.
+    if (zoom === 1 && document.activeElement === zoomFit && (phone.matches || !compact.matches))
+      (!phone.matches ? zoomIn : nextButton.disabled ? closeButton : nextButton).focus({ preventScroll: true });
     pan(); // the scroller may have had to move back as the pages shrank
     const page = boxes[grab.side].getBoundingClientRect();
     pagesBox.scrollBy({
@@ -551,7 +723,7 @@ export function createCompare({
         setZoom(to, grabAt(rect.left + rect.width / 2, rect.top + rect.height / 2));
         word.show(); // near an edge it may have grown past it
       });
-    sayNow(zoom === 1 ? 'Page fits' : `Zoom ${zoomFit.textContent}`);
+    sayNow(zoom === 1 ? 'Fits the width' : `Zoom ${zoomLevel.textContent}`);
   };
 
   // --- Finding (ADR 49) ------------------------------------------------------------------------
@@ -665,10 +837,13 @@ export function createCompare({
       const text = n === undefined ? '' : matchCountText(n);
       counts[side].textContent = text;
       counts[side].classList.toggle('found', Boolean(n));
+      // On a phone the switch says it for both sides.
+      (viewLabels[side] as HTMLElement).dataset.count =
+        typeof n === 'number' ? ` (${n.toLocaleString()})` : '';
       return text || null;
     });
     const { state, previous, next } = findState();
-    found.textContent = query ? findStatusText(state) : '';
+    found.textContent = query ? findStatusText(state, phone.matches || !compact.matches) : '';
     findPrev.disabled = previous === null;
     findNext.disabled = next === null;
     // A focused arrow that has nowhere left to go hands focus on, as Previous and Next do: to the other
@@ -709,6 +884,17 @@ export function createCompare({
     for (const range of ranges.flat()) highlight.add(range);
   };
 
+  /** How much of the foot of the page is under what floats over it. */
+  const covered = () => {
+    const tops = [...floatBox.children].map((el) => el.getBoundingClientRect()).filter((box) => box.height);
+    if (!tops.length) return 0;
+    return pagesBox.getBoundingClientRect().bottom - Math.min(...tops.map((box) => box.top));
+  };
+  /** And how much of the top is under the find box, on a phone. */
+  const underFind = () =>
+    phone.matches && dialog.classList.contains('finding')
+      ? findBox.offsetTop + findBox.offsetHeight + 8
+      : 0;
   /**
    * Scroll the pages, if `rect` isn't all in `view`, for it to start a third of the way in or, if its end
    * would be out of view then, as far in as it can.
@@ -720,7 +906,7 @@ export function createCompare({
       return start - from - Math.min((to - from) / 3, room);
     };
     pagesBox.scrollBy({
-      top: by(rect.top, rect.bottom, view.top, view.bottom),
+      top: by(rect.top, rect.bottom, view.top + underFind(), view.bottom - covered()),
       left: zoom === 1 ? 0 : by(rect.left, rect.right, view.left, view.right),
       behavior: 'instant',
     });
@@ -894,7 +1080,8 @@ export function createCompare({
   const markDoubts = () => {
     const on = showDoubts.checked;
     if (!on) doubt = null;
-    doubtPrev.hidden = doubtNext.hidden = !on;
+    scoreDoubts.ariaPressed = String(on);
+    doubtPrev.hidden = doubtNext.hidden = doubtStatus.hidden = !on;
     const { skew = 0, rotation = 0, doubtful = [] } = (on && steps[at]?.point) || {};
     const boxOver = ({ x, y, width, height }: DoubtfulWord, className: string) => {
       const box = document.createElement('span');
@@ -915,7 +1102,7 @@ export function createCompare({
       label.className = 'doubt-read';
       const read = document.createElement('bdi');
       read.textContent = word.text;
-      label.append('Read as ', read);
+      label.append('Read as ', read, ` - ${Math.round(word.confidence)}% confidence`);
       if (word.x + word.width / 2 < 0.5) label.style.left = `${Math.max(0, word.x) * 100}%`;
       else label.style.right = `${Math.max(0, 1 - word.x - word.width) * 100}%`;
       if (word.y + word.height / 2 < 0.5) label.style.top = `${(word.y + word.height) * 100}%`;
@@ -942,7 +1129,7 @@ export function createCompare({
   };
 
   /** Look at the doubtful word before or after, on its own page: at once, as finding is (ADR 39). */
-  const goToDoubt = (direction: -1 | 1) => {
+  const goToDoubt = (direction: -1 | 1, fade: boolean) => {
     const k = doubtBeside(direction);
     const to = k === null ? undefined : doubts[k];
     if (!to) return;
@@ -951,21 +1138,23 @@ export function createCompare({
       setView(1);
     }
     const moved = to.step !== at;
-    if (moved) showPair(to.step);
+    if (moved) showPair(to.step, fade);
     doubt = k;
     markDoubts();
     if (!moved) showDoubt();
     reveal = showDoubt; // again if the page is still being laid out, and in place of a match to show
     findQuiet = true;
-    sayNow(`${title.textContent}, doubtful word ${doubtText(doubt, doubts.length)}, read as ${to.word.text}`);
+    sayNow(
+      `${title.textContent}, doubtful word ${doubtText(doubt, doubts.length)}, read as ${to.word.text}, ${Math.round(to.word.confidence)}% confidence`,
+    );
   };
 
   // --- Pages -----------------------------------------------------------------------------------
 
   /**
    * Show `img` the page `draw` makes, drawn once and kept until the comparison is let go of. A page
-   * drawn before replaces the one shown at once; otherwise the box is emptied until the page is
-   * drawn, and then fades in (components.css). Settles when the page shows (or won't).
+   * drawn before replaces the one shown at once; otherwise the box shows a placeholder until the page
+   * is drawn, and then fades in (components.css). Settles when the page shows (or won't).
    */
   const drawInto = (
     img: HTMLImageElement,
@@ -974,24 +1163,80 @@ export function createCompare({
     run: AbortController,
   ): Promise<void> => {
     const cached = images.get(key);
+    const box = img.parentElement as HTMLElement;
+    box.toggleAttribute('data-drawing', !cached);
     if (cached) {
       img.src = cached;
       return Promise.resolve();
     }
     img.removeAttribute('src');
-    return draw().then(
-      (blob) => {
-        if (disposed) return; // let go of meanwhile
-        // Coming back to a page while its first drawing was still running draws it again: keep the first.
-        let url = images.get(key);
-        if (!url) {
-          url = URL.createObjectURL(blob);
-          images.set(key, url);
-        }
-        if (pairRun === run) img.src = url;
-      },
-      () => {}, // skipped (moved on) or not drawable: the empty page box stays
-    );
+    return draw()
+      .then(
+        (blob) => {
+          if (disposed) return; // let go of meanwhile
+          // Coming back to a page while its first drawing was still running draws it again: keep the first.
+          let url = images.get(key);
+          if (!url) {
+            url = URL.createObjectURL(blob);
+            images.set(key, url);
+          }
+          if (pairRun === run) img.src = url;
+        },
+        () => {}, // skipped (moved on) or not drawable: the empty page box stays
+      )
+      .finally(() => {
+        if (pairRun === run) box.removeAttribute('data-drawing');
+      });
+  };
+
+  /** A click with a pointer behind it: from the keyboard, pages change at once (ADR 39). */
+  const pressed = (event: MouseEvent) => event.detail > 0;
+  /** What was on screen before the page changed, fading out over the page that is there now. */
+  let leaving: HTMLCanvasElement | null = null;
+  /**
+   * Keep a picture of the pages as they show, to fade out over the next ones. Drawn, not cloned: the images
+   * move on to the next page, and it stays put however that one is scrolled or shaped.
+   */
+  const fadeFromHere = () => {
+    const [view, frame] = [pagesBox.getBoundingClientRect(), dialog.getBoundingClientRect()];
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    if (!context || !view.width || !view.height) return;
+    canvas.className = 'compare-leaving';
+    canvas.ariaHidden = 'true';
+    [canvas.width, canvas.height] = [pixels(view.width), pixels(view.height)];
+    Object.assign(canvas.style, {
+      left: `${view.left - frame.left - dialog.clientLeft}px`,
+      top: `${view.top - frame.top - dialog.clientTop}px`,
+      width: `${view.width}px`,
+      height: `${view.height}px`,
+    });
+    context.scale(canvas.width / view.width, canvas.height / view.height);
+    context.translate(-view.left, -view.top);
+    for (const side of SIDES.filter(sideShows)) {
+      const image = pageImages[side];
+      if (!image.hasAttribute('src') || !image.naturalWidth) continue;
+      const [part, page] = [viewOf(side), image.getBoundingClientRect()];
+      context.save();
+      context.beginPath();
+      context.rect(part.left, part.top, part.right - part.left, part.bottom - part.top);
+      context.clip();
+      context.globalAlpha = Number(getComputedStyle(image).opacity); // still arriving, or behind "Show text"
+      context.drawImage(image, page.left, page.top, page.width, page.height);
+      context.restore();
+    }
+    if (leaving) {
+      // Pressed again during a fade: go on from what shows.
+      context.globalAlpha = Number(getComputedStyle(leaving).opacity);
+      context.drawImage(leaving, view.left, view.top, view.width, view.height);
+      leaving.remove();
+    }
+    leaving = canvas;
+    dialog.append(canvas);
+    canvas.animate([{ opacity: 1 }, { opacity: 0 }], { ...motion(), fill: 'forwards' }).onfinish = () => {
+      canvas.remove();
+      if (leaving === canvas) leaving = null;
+    };
   };
 
   const setNavigation = (k: number) => {
@@ -999,9 +1244,37 @@ export function createCompare({
     nextButton.disabled = k === steps.length - 1;
   };
 
-  const showPair = (k: number) => {
+  let noting: ReturnType<typeof setTimeout> | undefined;
+  const hidePageNote = () => {
+    clearTimeout(noting);
+    pageNote.classList.remove('shown');
+  };
+  /** Go to the page typed on a phone, or say why not: after a try, or a check, only some can be shown. */
+  const goToTyped = () => {
+    const typed = pageInput.value.trim();
+    pageInput.value = String((steps[at]?.original ?? 0) + 1);
+    if (!/^\d+$/.test(typed)) return;
+    const page = Number(typed);
+    const k = steps.findIndex((step) => step.original === page - 1);
+    if (k >= 0) return k === at ? hidePageNote() : showPair(k, true);
+    let text = `This file has pages 1 to ${pageCount}.`;
+    if (page >= 1 && page <= original.pageCount) {
+      const tried = unit === 'tried page';
+      const pages = formatPageRanges(steps.map((step) => step.original));
+      text = `Page ${page.toLocaleString()} ${tried ? "wasn't tried" : "isn't one of the pages to check"}.`;
+      if (pages.length <= 24) text += ` ${tried ? 'Tried' : 'To check'}: ${pages}.`;
+    }
+    pageNote.textContent = text;
+    pageNote.classList.add('shown');
+    sayNow(text);
+    clearTimeout(noting);
+    noting = setTimeout(hidePageNote, HINT_MS);
+  };
+
+  const showPair = (k: number, fade = false) => {
     const step = steps[k];
     if (!step) return;
+    if (fade && k !== at) fadeFromHere();
     const { original: index, result: resultIndex, point } = step;
     at = k;
     pairRun?.abort(); // the pages not drawn yet for the previous pair
@@ -1015,12 +1288,29 @@ export function createCompare({
     imageOnly = false;
     hideHint();
 
+    hideSelected();
+    jump.value = String(k);
+    pageInput.value = String(index + 1);
+    hidePageNote();
+    markThumbs();
+    stats.textContent = '';
     const number = (index + 1).toLocaleString();
     title.textContent = `Page ${number}`;
     position.textContent = steps.length > 1 ? `${k + 1} of ${steps.length}` : '';
-    score.textContent = point ? scoreText(point) : '';
-    score.title = score.textContent; // cut short on one line when the header is narrow (components.css)
+    if (steps.length > 1 && unit === 'tried page') {
+      const what = document.createElement('span');
+      what.textContent = ' tried'; // a phone says it in the line above the page
+      position.append(what);
+    }
+    score.title = scoreLabel.textContent = point ? scoreText(point) : ''; // cut short where there is no room
+    const unsure = point?.doubtful.length ?? 0;
+    if (!unsure && document.activeElement === scoreDoubts) dialog.focus({ preventScroll: true });
+    scoreDoubts.hidden = !unsure;
+    const noun = document.createElement('span'); // left out where there is little room
+    noun.textContent = unsure === 1 ? ' word' : ' words';
+    scoreDoubts.replaceChildren(`${unsure.toLocaleString()} doubtful`, noun);
     score.classList.toggle('low', point?.kind === 'low' || point?.kind === 'failed');
+    score.classList.toggle('good', point?.kind === 'read');
     originalImage.alt = `Page ${number} as scanned`;
     // Keyboard focus stays on Previous/Next until the end, then moves to the other one.
     const focused = document.activeElement;
@@ -1048,7 +1338,7 @@ export function createCompare({
      * without text keeps its scan in view under "Show text" (components.css). Then the find box searches
      * it. Resolves to whether the side has text, or null if that is unknown.
      */
-    const placeText = async (side: Side, placing: Promise<PageSize>) => {
+    const placeText = async (side: Side, placing: Promise<PageSize>, drawing: Promise<unknown>) => {
       const [pane, box, layer] = [panes[side], boxes[side], textLayers[side]];
       let hasText: boolean | null = null;
       try {
@@ -1057,6 +1347,19 @@ export function createCompare({
         box.style.aspectRatio = `${width} / ${height}`;
         pageWidths.set(side, width);
         scaleText();
+        if (layer.textContent?.trim()) {
+          const image = pageImages[side];
+          await drawing;
+          const drawn = await image.decode().then(
+            () => true,
+            () => false,
+          );
+          if (run.signal.aborted) return null;
+          fitLetters(layer, { width, height }, drawn ? image : null);
+        }
+        // pdf.js gives the space between two words a run of its own: nothing to draw a box around.
+        for (const run of layer.querySelectorAll('span:not(.markedContent)'))
+          run.classList.toggle('blank', !run.textContent?.trim());
         endText(layer);
         hasText = Boolean(layer.textContent?.trim());
       } catch (error) {
@@ -1070,25 +1373,27 @@ export function createCompare({
       update();
       return hasText;
     };
+    const width = pixels(resultWindow.clientWidth || 480);
+    const drawings = [
+      drawInto(originalImage, `o${index}`, () => original.renderPage(index, width, run.signal), run),
+      drawInto(resultImage, `r${resultIndex}`, () => result.renderPage(resultIndex, width, run.signal), run),
+    ] as const;
     const texts = [
-      placeText(1, result.renderTextLayer(resultIndex, resultText, run.signal)),
-      // The original as selectable as the file itself is (ADR 42). A page with no text says so, so an
-      // unselectable side reads as a fact about the file rather than a limit of this view.
-      placeText(0, original.renderTextLayer(index, originalText, run.signal)).then((hasText) => {
-        if (!run.signal.aborted) {
-          imageOnly = hasText === false;
-          originalLabel.textContent = imageOnly ? 'Original - no text to select' : 'Original';
-        }
+      placeText(1, result.renderTextLayer(resultIndex, resultText, run.signal), drawings[1]).then((hasText) => {
+        if (!run.signal.aborted && hasText)
+          stats.textContent = pageStatsText(countWords(shown[1]?.raw ?? ''), point?.doubtful.length ?? 0);
+        return hasText;
+      }),
+      // The original as selectable as the file itself is (ADR 42). Trying to select on a page
+      // with no text shows a hint.
+      placeText(0, original.renderTextLayer(index, originalText, run.signal), drawings[0]).then((hasText) => {
+        if (!run.signal.aborted) imageOnly = hasText === false;
         return hasText;
       }),
     ];
-    const width = pixels(resultWindow.clientWidth || 480);
-    pairSettled = Promise.allSettled([
-      ...texts,
-      drawInto(originalImage, `o${index}`, () => original.renderPage(index, width, run.signal), run),
-      drawInto(resultImage, `r${resultIndex}`, () => result.renderPage(resultIndex, width, run.signal), run),
-    ]);
+    pairSettled = Promise.allSettled([...texts, ...drawings]);
     sharpen();
+    void drawThumbs(run);
     void Promise.all(texts).then(() => {
       if (pairRun !== run) return;
       reveal?.();
@@ -1096,20 +1401,139 @@ export function createCompare({
     });
   };
 
+  // --- Pages nearby (ADR 72) ---------------------------------------------------------------------
+
+  /** Buttons reused from page to page, for the steps from `firstThumb` on. */
+  const thumbs = steps.slice(0, THUMBS).map((_, slot) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'compare-thumb';
+    const image = document.createElement('img');
+    image.alt = '';
+    const number = document.createElement('span');
+    number.className = 'compare-thumb-number';
+    button.append(image, number);
+    button.addEventListener(
+      'click',
+      (event) => {
+        showPair(firstThumb() + slot, pressed(event));
+        thumbs[at - firstThumb()]?.button.focus(); // the page went to another button, or stayed on this one
+      },
+      listen,
+    );
+    return { button, image, number };
+  });
+  if (thumbs.length > 1) thumbsBox.append(...thumbs.map(({ button }) => button));
+  thumbsBox.hidden = thumbs.length < 2;
+  const roomy = matchMedia('(min-width: 1200px) and (min-height: 501px)');
+  const thumbsShown = () => (roomy.matches ? THUMBS : FEW_THUMBS);
+  const firstThumb = () =>
+    Math.min(Math.max(0, at - (thumbsShown() >> 1)), Math.max(0, steps.length - thumbsShown()));
+  const thumbKeys = (k: number) => {
+    const index = (steps[k] as CompareStep).original;
+    return { index, page: `o${index}`, thumb: `t${index}` };
+  };
+  /** `drawn`: every one that can be is, so what is still empty stays so. */
+  const markThumbs = (drawn = false) => {
+    for (const [slot, { button, image, number }] of thumbs.entries()) {
+      button.hidden = slot >= thumbsShown();
+      if (button.hidden) continue;
+      const k = firstThumb() + slot;
+      const { index, page, thumb } = thumbKeys(k);
+      number.textContent = (index + 1).toLocaleString();
+      button.ariaLabel = `Page ${number.textContent}`;
+      button.toggleAttribute('data-current', k === at);
+      if (k === at) button.setAttribute('aria-current', 'page');
+      else button.removeAttribute('aria-current');
+      const url = images.get(page) ?? images.get(thumb);
+      if (url) image.src = url;
+      else image.removeAttribute('src');
+      button.toggleAttribute('data-drawing', !url && !drawn);
+    }
+  };
+  /** After the page itself is drawn, as pages are drawn one at a time; and only while they are on screen. */
+  const drawThumbs = async (run: AbortController) => {
+    await pairSettled;
+    for (const [slot, { button }] of thumbs.entries()) {
+      if (run.signal.aborted || disposed) return;
+      if (button.hidden) break;
+      markThumbs(); // each as it comes
+      const { index, page, thumb } = thumbKeys(firstThumb() + slot);
+      if (images.has(page) || images.has(thumb) || !thumbsBox.offsetWidth) continue;
+      const blob = await original.renderPage(index, THUMB_PIXELS, run.signal).catch(() => null);
+      if (blob && !disposed && !images.has(thumb)) images.set(thumb, URL.createObjectURL(blob));
+    }
+    if (!run.signal.aborted && !disposed) markThumbs(true);
+  };
+
+  roomy.addEventListener(
+    'change',
+    () => {
+      markThumbs();
+      if (pairRun) void drawThumbs(pairRun);
+    },
+    listen,
+  );
+
+  // --- Text selected (ADR 72) ----------------------------------------------------------------------
+
+  const hideSelected = () => {
+    selected.hidden = true;
+  };
+  /**
+   * The text selected on either page, or null. Read from the range: in Firefox the selection's own string is
+   * empty once a text field, such as the find box, has had focus.
+   */
+  const selection = () => {
+    const now = getSelection();
+    if (!now?.rangeCount || now.isCollapsed) return null;
+    const range = now.getRangeAt(0).cloneRange();
+    const layer = textLayers.find((each) => range.intersectsNode(each));
+    if (!layer) return null;
+    if (!layer.contains(range.startContainer)) range.setStart(layer, 0);
+    if (!layer.contains(range.endContainer)) range.setEnd(layer, layer.childNodes.length);
+    const part = range.cloneContents();
+    for (const br of part.querySelectorAll('br')) br.replaceWith('\n');
+    const text = part.textContent?.trim();
+    return text ? { text, range } : null;
+  };
+  /** Above what is selected, or below where there is no room; inside the dialog either way. */
+  const showSelected = () => {
+    const now = selection();
+    if (!now) return hideSelected();
+    copySelected.textContent = 'Copy text';
+    q<HTMLElement>('.compare-selected-count').textContent =
+      `${plural(countWords(now.text), 'word')} selected`;
+    selected.hidden = false;
+    const [box, view, frame] = [now.range, pagesBox, dialog].map((el) => el.getBoundingClientRect()) as [
+      DOMRect,
+      DOMRect,
+      DOMRect,
+    ];
+    const [width, height] = [selected.offsetWidth, selected.offsetHeight];
+    const above = box.top - height - 8;
+    const top = above >= view.top + 4 ? above : Math.min(box.bottom + 8, view.bottom - height - 4);
+    const left = Math.min(
+      Math.max((box.left + box.right - width) / 2, view.left + 8),
+      view.right - width - 8,
+    );
+    selected.style.translate = `${left - frame.left - dialog.clientLeft}px ${top - frame.top - dialog.clientTop}px`;
+  };
+
   /** Move to the nearest page before or after this one with a match on either side. */
-  const goToMatch = (direction: -1 | 1) => {
+  const goToMatch = (direction: -1 | 1, fade = false) => {
     const { previous, next } = findState();
     const k = direction < 0 ? previous : next;
     if (k === null) return;
-    showPair(k);
+    showPair(k, fade);
     reveal = () => {
       showSideWithMatch();
       showFirstMatch(false);
     };
   };
 
-  prevButton.addEventListener('click', () => showPair(at - 1), listen);
-  nextButton.addEventListener('click', () => showPair(at + 1), listen);
+  prevButton.addEventListener('click', (event) => showPair(at - 1, pressed(event)), listen);
+  nextButton.addEventListener('click', (event) => showPair(at + 1, pressed(event)), listen);
   for (const [arrow, direction] of [
     [findPrev, -1],
     [findNext, 1],
@@ -1117,13 +1541,37 @@ export function createCompare({
     arrow.addEventListener(
       'click',
       (event) => {
-        arrowByKeyboard = event.detail === 0;
-        goToMatch(direction);
+        arrowByKeyboard = !pressed(event);
+        goToMatch(direction, pressed(event));
       },
       listen,
     );
   }
   findInput.addEventListener('input', onQuery, listen);
+  findOpen.addEventListener(
+    'click',
+    (event) => {
+      const opening = !dialog.classList.contains('finding');
+      showFind(opening, pressed(event));
+      if (opening) return findInput.focus();
+      findInput.value = ''; // nothing stays marked with no box to say why
+      onQuery();
+    },
+    listen,
+  );
+  // The whole box is the field to whoever clicks it: past the text, on the status, and on the arrows while
+  // there is nothing to find (components.css lets those through).
+  const besideField = (event: Event) => !(event.target as Element).closest('input, button');
+  findBox.addEventListener('mousedown', (event) => besideField(event) && event.preventDefault(), listen);
+  findBox.addEventListener(
+    'click',
+    (event) => {
+      if (!besideField(event)) return;
+      findInput.focus();
+      findInput.setSelectionRange(findInput.value.length, findInput.value.length);
+    },
+    listen,
+  );
   findInput.addEventListener(
     'keydown',
     (event) => {
@@ -1146,7 +1594,19 @@ export function createCompare({
   dialog.addEventListener(
     'keydown',
     (event) => {
-      if (event.target === findInput) return; // typing wins: the arrows move the caret there
+      // Their find looks through every page, the browser's only at the one shown. Pressed again, it is the
+      // browser's.
+      const command = MAC ? event.metaKey : event.ctrlKey;
+      if (command && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f') {
+        if (document.activeElement === findInput) return;
+        event.preventDefault();
+        more.hidePopover?.();
+        if (phone.matches) showFind(true);
+        findInput.focus();
+        return findInput.select();
+      }
+      // Typing wins: the arrows move the caret in the find box, and go through the menu of pages.
+      if (event.target === findInput || event.target === jump || event.target === pageInput) return;
       if (event.altKey || event.ctrlKey || event.metaKey) return; // Ctrl and Cmd with + and - zoom the browser
       const zooms = { '+': 1, '=': 1, '-': -1, '0': 0 } as const;
       if (event.key in zooms) {
@@ -1170,11 +1630,79 @@ export function createCompare({
     },
     listen,
   );
+  jump.addEventListener('change', () => showPair(Number(jump.value), true), listen);
+  // A phone's number pad may have no Enter: putting it away, or a tap elsewhere, goes to the page as well.
+  pageInput.addEventListener('change', goToTyped, listen);
+  // Selected, so a page typed takes the place of the one shown.
+  for (const type of ['focus', 'click'] as const)
+    pageInput.addEventListener(
+      type,
+      () => {
+        if (pageInput.value === String((steps[at]?.original ?? 0) + 1)) pageInput.select();
+      },
+      listen,
+    );
+  pageInput.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
+      event.preventDefault(); // Esc gives up the page typed, not the dialog
+      if (event.key === 'Escape') pageInput.value = String((steps[at]?.original ?? 0) + 1);
+      dialog.focus({ preventScroll: true }); // which puts the keyboard away, and is a change if one was typed
+    },
+    listen,
+  );
+  showBoxes.addEventListener(
+    'change',
+    () => dialog.classList.toggle('show-boxes', showBoxes.checked),
+    listen,
+  );
   showDoubts.addEventListener('change', markDoubts, listen);
-  doubtPrev.addEventListener('click', () => goToDoubt(-1), listen);
-  doubtNext.addEventListener('click', () => goToDoubt(1), listen);
+  scoreDoubts.addEventListener('click', () => showDoubts.click(), listen);
+  doubtPrev.addEventListener('click', (event) => goToDoubt(-1, pressed(event)), listen);
+  doubtNext.addEventListener('click', (event) => goToDoubt(1, pressed(event)), listen);
   showText.addEventListener('change', () => dialog.classList.toggle('show-text', showText.checked), listen);
   pagesBox.addEventListener('scroll', pan, { ...listen, passive: true });
+  pagesBox.addEventListener('scroll', hideSelected, { ...listen, passive: true });
+  // Once the drag ends. Not for a finger: a phone shows its own menu there, over this one.
+  dialog.addEventListener(
+    'pointerup',
+    (event) => {
+      if (event.pointerType === 'touch' || event.button !== 0) return;
+      if (selected.contains(event.target as Node)) return;
+      setTimeout(() => !disposed && showSelected()); // a press on selected text drops it only after this
+    },
+    listen,
+  );
+  document.addEventListener('selectionchange', () => !selection() && hideSelected(), listen);
+  selected.addEventListener('pointerdown', (event) => event.preventDefault(), listen); // it would drop the selection
+  copySelected.addEventListener(
+    'click',
+    async () => {
+      const text = selection()?.text;
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        copySelected.textContent = 'Copied';
+        sayNow('Text copied');
+      } catch (error) {
+        logError(error);
+        copySelected.textContent = "Couldn't copy";
+      }
+    },
+    listen,
+  );
+  q<HTMLButtonElement>('.compare-search').addEventListener(
+    'click',
+    () => {
+      findInput.value = selection()?.text.replace(/\s+/g, ' ') ?? '';
+      hideSelected();
+      showFind(true);
+      onQuery();
+      findInput.focus();
+    },
+    listen,
+  );
   // At a limit a button stays focusable (aria-disabled): focus isn't lost to pressing it once more.
   zoomOut.addEventListener('click', () => stepZoom(-1), listen);
   zoomFit.addEventListener('click', () => stepZoom(0), listen);
@@ -1209,7 +1737,52 @@ export function createCompare({
           apart: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
         }
       : null;
+  /** One finger moving sideways over a page that fits: the pages follow it, and turn when it lets go. */
+  let swipe: { x: number; y: number; since: number; by: number; on: boolean } | null = null;
+  const lessMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const startSwipe = (event: TouchEvent) => {
+    const finger = event.touches[0];
+    if (!finger || event.touches.length > 1 || zoom > 1) return;
+    const { clientX: x, clientY: y } = finger;
+    if (Math.min(x, innerWidth - x) < SWIPE_EDGE) return;
+    swipe = { x, y, since: event.timeStamp, by: 0, on: false };
+  };
+  const followSwipe = (event: TouchEvent) => {
+    const finger = event.touches[0];
+    if (!swipe || !finger) return;
+    const [x, y] = [finger.clientX - swipe.x, finger.clientY - swipe.y];
+    if (!swipe.on) {
+      if (Math.hypot(x, y) < 10) return;
+      const selecting = getSelection()?.isCollapsed === false;
+      if (Math.abs(x) < 1.5 * Math.abs(y) || selecting || !event.cancelable) {
+        swipe = null; // scrolling, or selecting
+        return;
+      }
+      swipe.on = true;
+      hideHint();
+    }
+    if (event.cancelable) event.preventDefault();
+    swipe.by = steps[at + (x < 0 ? 1 : -1)] ? x : x / 5; // it gives less where there is no page to turn to
+    if (!lessMotion()) pairBox.style.translate = `${swipe.by}px`;
+  };
+  const endSwipe = (event: TouchEvent) => {
+    const ended = swipe;
+    swipe = null;
+    if (!ended?.on) return;
+    const { by, since } = ended;
+    const far = Math.abs(by);
+    const enough = far > SWIPE_PX || (far > 20 && far / (event.timeStamp - since) > SWIPE_SPEED);
+    const to = at + (by < 0 ? 1 : -1);
+    const turns = event.type === 'touchend' && enough && Boolean(steps[to]);
+    if (turns) showPair(to, true); // the page left fades from where the finger left it
+    pairBox.style.translate = '';
+    if (lessMotion() || event.touches.length) return; // a second finger: it is a pinch now
+    const from = turns ? -Math.sign(by) * SWIPE_PX : by;
+    pairBox.animate([{ transform: `translateX(${from}px)` }, { transform: 'none' }], motion());
+  };
   const onTouches = (event: TouchEvent) => {
+    endSwipe(event);
+    if (event.type === 'touchstart') startSwipe(event);
     const now = event.touches.length === 2 ? fingers(event.touches) : null;
     pinch = now && { ...now, grab: grabAt(now.x, now.y), from: zoom };
     if (pinch) hideHint(); // the first finger was resting, not asking
@@ -1220,7 +1793,7 @@ export function createCompare({
     'touchmove',
     (event) => {
       const now = pinch && fingers(event.touches);
-      if (!pinch || !now) return;
+      if (!pinch || !now) return followSwipe(event);
       if (event.cancelable) event.preventDefault();
       const { grab, x, y, apart, from } = pinch;
       setZoom((from * now.apart) / apart, grab, grab.x + now.x - x, grab.y + now.y - y);
@@ -1352,10 +1925,18 @@ export function createCompare({
       setNavigation(at);
       setView(1); // always the result first, whatever was looked at last
       if (registry && highlight) registry.set(HIGHLIGHT, highlight);
-      dialog.showModal();
+      openModal(dialog);
       if (nextButton.disabled) closeButton.focus();
       showPair(at);
       readPages(); // a query kept from before: its pages are found again where reading stopped
+    },
+    close() {
+      if (!dialog.open) return Promise.resolve();
+      const closed = new Promise<void>((resolve) =>
+        dialog.addEventListener('close', () => resolve(), { once: true }),
+      );
+      void closeAnimated(dialog);
+      return closed;
     },
     dispose() {
       if (disposed) return;

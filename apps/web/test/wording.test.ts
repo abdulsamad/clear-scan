@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  convertLabel,
+  countWords,
   doubtText,
   findAnnouncement,
   findStatusText,
@@ -7,11 +9,19 @@ import {
   matchCountText,
   nameList,
   pagesReadText,
+  pageStatsText,
   unfinishedText,
 } from '../src/wording';
 
 const names: Record<string, string> = { eng: 'English', fra: 'French', deu: 'German' };
 const name = (code: string) => names[code] ?? code;
+
+describe('convertLabel', () => {
+  it('says how many pages, apart from what it does', () => {
+    expect(convertLabel(1)).toEqual(['Convert', ' 1 page']);
+    expect(convertLabel(1200).join('')).toBe('Convert all 1,200 pages');
+  });
+});
 
 describe('nameList', () => {
   it('lists names as a sentence does', () => {
@@ -137,5 +147,21 @@ describe('findAnnouncement', () => {
     expect(findAnnouncement('Page 4', null, 'No matches', state)).toBe(
       'Page 4: searchable no matches. 1 of 2 pages with a match.',
     );
+  });
+});
+
+describe('words on a page (ADR 72)', () => {
+  it('counts what spaces separate, and not lone marks', () => {
+    expect(countWords('in Kansas City at 2:08 a.m.')).toBe(6);
+    expect(countWords(' - 7 -\n')).toBe(1);
+    expect(countWords('')).toBe(0);
+  });
+  it('counts words where nothing separates them', () => {
+    expect(countWords('\u4eca\u5929\u5929\u6c14\u5f88\u597d')).toBeGreaterThan(1);
+  });
+  it('says how many are doubtful, if any', () => {
+    expect(pageStatsText(384, 23)).toBe('384 words on this page, 23 doubtful (6%)');
+    expect(pageStatsText(1000, 1)).toBe('1,000 words on this page, 1 doubtful (<1%)');
+    expect(pageStatsText(1, 0)).toBe('1 word on this page');
   });
 });

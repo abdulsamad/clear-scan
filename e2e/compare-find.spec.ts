@@ -46,7 +46,7 @@ async function readText(pdf: Uint8Array, page: number): Promise<string> {
 /** Try these pages of the file just dropped, and wait for the comparison to open on the first. */
 async function tryPages(page: Page, pages: string): Promise<Locator> {
   const card = page.locator('.job');
-  const input = card.getByRole('textbox', { name: 'Pages to try' });
+  const input = card.getByRole('textbox', { name: /^Which pages should we try/ });
   await input.fill(pages);
   await input.press('Enter');
   const compare = card.getByRole('dialog');
@@ -61,6 +61,10 @@ test('after a try: counts each side, marks the word and steps through the tried 
   await drop(page, 'scan.pdf', await makeScannedPdf(page, [FOX, JUGS, QUARTZ, ZEBRAS, ...REST]));
   const compare = await tryPages(page, '1-4');
   await expect(compare).toHaveAccessibleName('Page 1');
+  // Only the pages tried, counted as the file's own (ADR 72).
+  await expect(compare.getByRole('combobox', { name: 'Go to page' }).locator('option')).toHaveText(
+    [1, 2, 3, 4].map((n) => `Page ${n} of ${4 + REST.length}`),
+  );
   const find = compare.getByRole('searchbox', { name: 'Find a word on both sides' });
   const original = compare.locator('.compare-pane.original .compare-count');
   const result = compare.locator('.compare-pane.result .compare-count');
@@ -84,7 +88,7 @@ test('after a try: counts each side, marks the word and steps through the tried 
   await expect(nextMatch).toBeEnabled();
   await expect(previousMatch).toBeDisabled();
   // Read out from a polite live region once typing pauses.
-  const live = compare.getByRole('status');
+  const live = compare.locator('.compare-announce[role=status]');
   await expect(live).toHaveAttribute('role', 'status');
   await expect(live).toHaveText(
     'Page 1: original no text, searchable 1 match. 1 of 2 tried pages with a match.',
@@ -197,7 +201,7 @@ test('after converting: a phrase on both sides of a digital page, and the pages 
   await expect(original.locator('.compare-count')).toHaveText('No text');
   await expect(result.locator('.compare-count')).toHaveText('1 match');
   await expect(status).toHaveText('1 of 2 pages with a match');
-  await expect(compare.getByRole('status')).toHaveText(
+  await expect(compare.locator('.compare-announce[role=status]')).toHaveText(
     'Page 1: original no text, searchable 1 match. 1 of 2 pages with a match.',
   );
   // Each side's layer holds exactly the text core reads for pages not on screen.

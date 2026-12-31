@@ -8,7 +8,7 @@
   --bg: #f3f4f8;
   --ink: #111216;
   --ink-2: #4b4d57;
-  --ink-3: #666973;
+  --ink-3: #5b5e68;
   --glass: rgb(255 255 255 / 0.55);
   --glass-strong: rgb(255 255 255 / 0.72);
   --glass-border: rgb(255 255 255 / 0.7);
@@ -18,12 +18,17 @@
     0 1px 1px rgb(17 18 22 / 0.03), 0 8px 24px -6px rgb(17 18 22 / 0.1),
     0 24px 64px -24px rgb(17 18 22 / 0.12);
   --track: rgb(17 18 22 / 0.08);
+  /* The comparison's window (ADR 72): what the pages lie on, and its bars. Solid, so nothing shows through. */
+  --desk: #e6e9f1;
+  --desk-bar: #fbfcfe;
 
   /* Brand & status */
   --accent: #356ef6;
   --accent-2: #5b8cff;
+  /* Links: the accent, deep enough to read as small text on the cards under a pointer (--pane-tint). */
+  --link: #1f56d6;
   --on-accent: #ffffff;
-  --ok: #18864b;
+  --ok: #10703b;
   --err: #c4342a;
   --warn-bg: rgb(255 244 229 / 0.75);
   --warn-ink: #8a4b00;
@@ -41,9 +46,10 @@
      the scan's ink to read through, with a line under it at 4.6:1 against the paper. */
   --find-mark: rgb(255 204 0 / 0.42);
   --find-line: #b25e00;
-  /* Under a word the OCR was unsure of, and around the one being looked at (ADR 68): a spelling checker's
-     red, 5.5:1 against the paper. */
-  --doubt-line: #c4342a;
+  /* Under a word the OCR was unsure of, and around the one being looked at (ADR 68): an orange
+     tint with a dotted line under it, 5.6:1 against the paper; a match's yellow has a solid one. */
+  --doubt-line: #b8400c;
+  --doubt-mark: rgb(255 138 0 / 0.26);
 
   /* Charts (summary.ts). Low and accent are checked for colour-blind separation in both modes. */
   --chart-low: #8a4b00;
@@ -52,6 +58,20 @@
   /* Backdrop: one glow behind the headline, over a grid of dots (ADR 60) */
   --glow: rgb(53 110 246 / 0.13);
   --dots: rgb(17 18 22 / 0.07);
+
+  /* Glass in the brand's blue (ADR 39): its tint, and the light its edge splits under the pointer, around once
+     and back to where it began. */
+  --glass-tint: color-mix(in srgb, var(--accent) 10%, var(--desk-bar));
+  --prism:
+    var(--accent), color-mix(in srgb, var(--accent) 45%, var(--prism-mix)), var(--accent-2),
+    color-mix(in srgb, var(--accent) 60%, var(--prism-mix)), var(--accent), var(--accent-2),
+    color-mix(in srgb, var(--accent) 45%, var(--prism-mix)), var(--accent);
+  /* The upload panel and a file's card. White glass on a light page has no edge of its own, so there it has a thin
+     rim with a bright line inside it. The blue comes only under a pointer: at rest it looked heavy. */
+  --prism-mix: #1638a8;
+  --pane-tint: rgb(53 110 246 / 0.1);
+  --pane-rim: rgb(17 18 22 / 0.09);
+  --pane-edge: inset 0 0 0 1px rgb(255 255 255 / 0.8), inset 0 1px 12px rgb(255 255 255 / 0.8);
 
   /* Shape */
   --radius-xl: 24px;
@@ -70,6 +90,8 @@
   --dur-base: 240ms;
   --dur-enter: 400ms;
   --stagger: 40ms;
+  /* One sweep of light over a page still being drawn. */
+  --dur-sweep: 1400ms;
   /* A new card's glow: long enough to be found after the page scrolls to it (ADR 41). */
   --dur-glow: 1600ms;
 }
@@ -91,8 +113,11 @@
     --shadow:
       0 1px 1px rgb(0 0 0 / 0.2), 0 8px 24px -6px rgb(0 0 0 / 0.45), 0 24px 64px -24px rgb(0 0 0 / 0.6);
     --track: rgb(255 255 255 / 0.1);
+    --desk: #0c1424;
+    --desk-bar: #141e33;
     --accent: #5b8cff;
     --accent-2: #7ea4ff;
+    --link: var(--accent);
     --on-accent: #07122e;
     --ok: #4fd18b;
     --err: #ff7b72;
@@ -102,6 +127,10 @@
     --chart-muted: rgb(255 255 255 / 0.24);
     --glow: rgb(91 140 255 / 0.17);
     --dots: rgb(255 255 255 / 0.06);
+    --prism-mix: #fff;
+    --pane-tint: transparent;
+    --pane-rim: var(--glass-border);
+    --pane-edge: inset 0 1px 0 var(--glass-highlight);
   }
 }
 
@@ -125,8 +154,11 @@
   --hairline: rgb(255 255 255 / 0.08);
   --shadow: 0 1px 1px rgb(0 0 0 / 0.2), 0 8px 24px -6px rgb(0 0 0 / 0.45), 0 24px 64px -24px rgb(0 0 0 / 0.6);
   --track: rgb(255 255 255 / 0.1);
+  --desk: #0c1424;
+  --desk-bar: #141e33;
   --accent: #5b8cff;
   --accent-2: #7ea4ff;
+  --link: var(--accent);
   --on-accent: #07122e;
   --ok: #4fd18b;
   --err: #ff7b72;
@@ -136,4 +168,8 @@
   --chart-muted: rgb(255 255 255 / 0.24);
   --glow: rgb(91 140 255 / 0.17);
   --dots: rgb(255 255 255 / 0.06);
+  --prism-mix: #fff;
+  --pane-tint: transparent;
+  --pane-rim: var(--glass-border);
+  --pane-edge: inset 0 1px 0 var(--glass-highlight);
 }

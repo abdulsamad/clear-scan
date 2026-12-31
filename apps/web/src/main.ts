@@ -8,6 +8,7 @@ import { assets, createCanvas } from './assets';
 import { downloadLink, outputName, saveBlob } from './download';
 import { CONVERT_FAILED, IMAGES_FAILED, isOcrError, logError, logPageFailures, userMessage } from './errors';
 import { initFirstScreen } from './firstscreen';
+import { initPrism } from './prism';
 import { formatDuration, formatSize, pageList, pageListParts, plural } from './format';
 import { type Added, addedOf, groupInputs, type Input, rejectionText, stemOf } from './inputs';
 import { initLanguagePicker, languageName, openLanguagePicker, selectedLanguages } from './languages';
@@ -19,7 +20,7 @@ import { finishedTitle, titleStage, type TitleStage, workingTitle } from './tabt
 import { initThemeToggle } from './theme';
 import { createUnlock, type Unlock } from './unlock';
 import { countJob } from './usage';
-import { languageHintText, nameList, unfinishedText } from './wording';
+import { convertLabel, languageHintText, nameList, unfinishedText } from './wording';
 
 /** The pipeline module, loaded on first use (see preload). */
 type Core = typeof import('@clearscan/core');
@@ -80,6 +81,7 @@ function byId<T extends HTMLElement>(id: string): T {
 
 initThemeToggle(byId<HTMLButtonElement>('theme-toggle'));
 initFirstScreen(byId('first-screen'));
+initPrism();
 
 const jobsList = byId<HTMLUListElement>('jobs');
 const jobTemplate = byId<HTMLTemplateElement>('job-tpl');
@@ -194,7 +196,7 @@ function sampleNote(): HTMLElement {
   link.href = `/${SAMPLE_FILE}`;
   link.download = SAMPLE_FILE;
   // Says what it is not, so nobody takes it for the result.
-  link.textContent = 'Download original PDF (not converted, not searchable)';
+  link.textContent = 'Download original PDF (as it was, not converted)';
   const note = document.createElement('p');
   note.className = 'job-note';
   note.append('Still not convinced? ', link, ', then compare and verify it yourself.');
@@ -332,15 +334,13 @@ for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const) {
 function showArrivals(cards: HTMLElement[]): void {
   const [first] = cards;
   if (!first) return;
-  arrival = null;
   const half = innerHeight / 2;
   const top = pageTop(first) - scrollY;
-  if (top < 0 || top > half) {
-    // (Below the first card when that one can't be read and the waiting files come after it.)
-    const above = batchBar.hidden ? -1 : top - (pageTop(batchBar) - scrollY);
-    arrival = { card: first, target: above >= 0 && above <= half ? batchBar : first };
-    scrollNearTop(arrival.target);
-  }
+  // (Below the first card when that one can't be read and the waiting files come after it.)
+  const above = batchBar.hidden ? -1 : top - (pageTop(batchBar) - scrollY);
+  // Kept also when it needs no scrolling yet: it grows as its pages open (settleArrival).
+  arrival = { card: first, target: above >= 0 && above <= half ? batchBar : first };
+  if (top < 0 || top > half) scrollNearTop(arrival.target);
   arrivals?.disconnect();
   const unseen = new Set<Element>(cards);
   const observer = new IntersectionObserver(
@@ -361,15 +361,16 @@ function showArrivals(cards: HTMLElement[]): void {
 }
 
 /**
- * Once a card just scrolled to has opened its pages, scroll to it again if it now runs past the
- * bottom: the page below it may have been too short to bring it near the top, and is longer now.
+ * Once a card just added has opened its pages, scroll to it (again) if it now runs past the bottom: it
+ * was shorter before, or the page below it was too short to bring it near the top.
  * Not if the visitor has scrolled, clicked or typed in the meantime.
  */
 function settleArrival(card: HTMLElement): void {
   if (arrival?.card !== card) return;
   const { target } = arrival;
   arrival = null;
-  if (pageTop(card) + card.offsetHeight - scrollY > innerHeight) scrollNearTop(target);
+  const margin = parseFloat(getComputedStyle(card).scrollMarginBottom) || 0;
+  if (pageTop(card) + card.offsetHeight + margin - scrollY > innerHeight) scrollNearTop(target);
 }
 
 /** Scroll `el` to just under the top of the window (its scroll margin): gliding, or at once under reduced motion. */
@@ -555,19 +556,9 @@ function showReady(job: Job): void {
       : pages === null
         ? 'Ready'
         : `Ready - ${plural(pages, 'page')}`;
-  job.convertButton.textContent =
-    pages === null
-      ? 'Convert'
-      : pages === 1
-        ? 'Convert 1 page'
-        : `Convert all ${pages.toLocaleString()} pages`;
+  job.convertButton.textContent = pages === null ? 'Convert' : convertLabel(pages).join('');
   job.previewButton.hidden = previewing?.job === job || (pages !== null && pages < TRY_FROM);
-  showDetail(
-    job,
-    previewing?.job === job && previewing.review
-      ? 'Try a few pages to check the result, or convert the whole file.'
-      : '',
-  );
+  showDetail(job, '');
 }
 
 /**
@@ -653,6 +644,7 @@ async function showPreview(job: Job, asked = false): Promise<void> {
         preview,
         stem: stem(job.file),
         workers: () => sampleWorkers(core),
+        convert: () => convert([job]),
         runSample: async (pdf, onProgress, signal) => {
           const result = await runSample(pdf, onProgress, signal, job.password);
           job.tried = true; // all the conversion's usage event says of a try (ADR 13)
@@ -1290,7 +1282,6 @@ function finish(
   const textLink = downloadLink(outputs.text, outputs.textName, 'Text file');
   for (const link of [pdfLink, textLink]) link.addEventListener('click', () => taken([job]), { once: true });
   job.actions.append(pdfLink, textLink);
-  if (result.text.trim()) addCopy(job, result.text);
   finished.add(job);
   if (!job.added.sample) untaken.add(job);
   updateResults();
@@ -1318,41 +1309,22 @@ function finish(
   }
 }
 
-/** How long the copy button says "Copied". */
-const COPIED_FOR = 2000;
-
-/** Add the button that copies the whole file's text, beside its downloads (ADR 59). */
-function addCopy(job: Job, text: string): void {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'btn copy-text';
-  button.textContent = 'Copy text';
-  // Read out either way; shown only when copying failed, as the button itself says "Copied".
-  const note = document.createElement('span');
-  note.className = 'copy-note visually-hidden';
-  note.setAttribute('role', 'status');
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  button.addEventListener('click', async () => {
-    clearTimeout(timer);
-    note.textContent = '';
-    let copied = true;
-    try {
-      await navigator.clipboard.writeText(text);
-      taken([job]); // the visitor has what they came for, as with a download
-    } catch (error) {
-      copied = false; // not allowed, or no clipboard here
-      logError(error);
-    }
-    note.classList.toggle('visually-hidden', copied);
-    note.textContent = copied ? 'Text copied' : "Couldn't copy the text. The text file has all of it.";
-    button.textContent = copied ? 'Copied' : 'Copy text';
-    if (!copied) return;
-    timer = setTimeout(() => {
-      button.textContent = 'Copy text';
-      note.textContent = '';
-    }, COPIED_FOR);
+/** What the comparison of a converted file ends in: its PDF, as on its card (ADR 72). */
+function exportButton(job: Job, outputs: Outputs): HTMLButtonElement {
+  const save = document.createElement('button');
+  save.type = 'button';
+  save.className = 'btn primary compare-export';
+  const what = document.createElement('span');
+  what.textContent = ' searchable PDF'; // a phone shows only "Export"
+  save.append('Export', what);
+  save.addEventListener('click', () => {
+    saveBlob(outputs.pdf, outputs.pdfName);
+    taken([job]);
+    const { jobKey } = outputs;
+    if (jobKey)
+      void import('@clearscan/core/resume').then(({ forgetJob }) => forgetJob(jobKey)).catch(() => {});
   });
-  job.actions.append(button, note);
+  return save;
 }
 
 function showQuality(job: Job, summary: Summary, check: CheckView | null): void {
@@ -1503,7 +1475,15 @@ async function checkPages(view: CheckView, page: number, note = view.note): Prom
       point: summary.series[n - 1],
     }));
     const start = pages.indexOf(page);
-    const compare = views.createCompare({ original: preview, result, steps, start, onClose: closeCheck });
+    const compare = views.createCompare({
+      original: preview,
+      result,
+      steps,
+      start,
+      name: job.file.name,
+      actions: [exportButton(job, outputs)],
+      onClose: closeCheck,
+    });
     current.compare = compare;
     job.el.append(compare.element);
     compare.open();
