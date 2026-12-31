@@ -162,6 +162,27 @@ for (const [width, height] of [
   });
 }
 
+test("the sample's card never stops behind the top bar, where it counted as in view", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  const card = page.locator('.job');
+  const open = async (from: number) => {
+    await page.goto('/');
+    await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), from);
+    await page.locator('#try-sample').evaluate((button: HTMLElement) => button.click());
+    await expect(card.locator('.review')).toBeVisible({ timeout: 30_000 });
+    // At rest: the card glides in from below, so on its way it is clear of the bar for a moment.
+    const moving = () =>
+      page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length);
+    await expect.poll(moving, { timeout: 15_000 }).toBe(0);
+  };
+  await open(0);
+  const place = await card.evaluate((el) => el.getBoundingClientRect().top + scrollY);
+  // From here the card opens with its first 40 pixels behind the bar, and all the rest of it on screen.
+  await open(Math.round(place) - 29);
+  const bar = await page.locator('.topbar').evaluate((el) => el.getBoundingClientRect().bottom);
+  await expect.poll(() => card.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThan(bar);
+});
+
 test('a sample that cannot be fetched says so, and can be tried again', async ({ page }) => {
   await page.goto('/');
   await page.route('**/sample-book-1827.pdf', (route) => route.abort());
