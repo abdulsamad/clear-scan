@@ -108,6 +108,7 @@ test('a finished file opens beside its original, page by page, and lets go when 
 });
 
 test('both sides zoom and move as one, and stay sharp and selectable (ADR 67)', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' }); // sizes are read as soon as a step is pressed
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await page.setInputFiles('#file', pdfFile('report.pdf', await makeScannedPdf(page, [FOX, JUGS])));
@@ -232,6 +233,79 @@ test('both sides zoom and move as one, and stay sharp and selectable (ADR 67)', 
   await compare.getByRole('button', { name: '300%' }).click();
   await expect(fit).toHaveText('Fit');
   expect((await same()).left).toBe(0);
+});
+
+test('a zoom step glides from what shows, both sides alike, and a pinch does not (ADR 69)', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await page.setInputFiles('#file', pdfFile('report.pdf', await makeScannedPdf(page, [FOX])));
+  const card = page.locator('.job').first();
+  await card.getByRole('button', { name: /^Convert/ }).click();
+  await expect(card).toHaveClass(/\bdone\b/, { timeout: 120_000 });
+  await card.getByRole('button', { name: 'Compare pages' }).click();
+  const compare = card.getByRole('dialog');
+  await expect(compare.locator('.compare-image[src]')).toHaveCount(2);
+  await compare.evaluate((dialog) => Promise.all(dialog.getAnimations().map((a) => a.finished)));
+
+  /**
+   * Do `act`, and hold any glide it starts at `at` ms (none by default: to its end). Both pages' widths over
+   * their window's: right before, right after, and there; and how many glides there were.
+   */
+  const step = (act: { click: string } | { wheel: number[] }, at?: number) =>
+    compare.evaluate(
+      (dialog, { act, at }) => {
+        const boxes = [...dialog.querySelectorAll<HTMLElement>('.compare-page')];
+        const ratios = () =>
+          boxes.map((box) => box.getBoundingClientRect().width / box.parentElement!.clientWidth);
+        const before = ratios();
+        if ('click' in act) dialog.querySelector<HTMLElement>(act.click)!.click();
+        else {
+          const [clientX, clientY] = [innerWidth * 0.7, innerHeight / 2];
+          const wheel = { ctrlKey: true, bubbles: true, cancelable: true, clientX, clientY };
+          for (const deltaY of act.wheel)
+            boxes[1]!.dispatchEvent(new WheelEvent('wheel', { ...wheel, deltaY }));
+        }
+        const glides = boxes.flatMap((box) => box.getAnimations());
+        for (const glide of glides) glide.pause();
+        for (const glide of glides) glide.currentTime = 0;
+        const after = ratios();
+        for (const glide of glides) at === undefined ? glide.finish() : (glide.currentTime = at);
+        return { before, after, there: ratios(), glides: glides.length };
+      },
+      { act, at },
+    );
+  const bothAt = ([original, result]: number[], ratio: number) => {
+    expect(original).toBeCloseTo(ratio, 2);
+    expect(result).toBeCloseTo(ratio, 2);
+  };
+
+  // It starts at the size that showed, and goes through the ones between.
+  const first = await step({ click: '.compare-zoom-in' }, 40);
+  expect(first.glides).toBe(2);
+  bothAt(first.after, 1);
+  expect(first.there[1]).toBeGreaterThan(1.05);
+  expect(first.there[1]).toBeLessThan(1.45);
+  expect(first.there[0]).toBeCloseTo(first.there[1]!, 3);
+  // Pressed again on the way, it goes on from there, and ends where two steps lead.
+  const second = await step({ click: '.compare-zoom-in' });
+  bothAt(second.after, first.there[1]!);
+  bothAt(second.there, 2);
+  // A notch of a mouse wheel is a step too. A trackpad's pinch comes in small parts: each shows at once.
+  expect((await step({ wheel: [120] })).glides).toBe(2);
+  // Nor does a large part of one glide, until it has paused.
+  const pinch = await step({ wheel: [-4, -40] });
+  expect(pinch.glides).toBe(0);
+  expect(pinch.there[1]).toBeGreaterThan(pinch.before[1]!);
+  await page.waitForTimeout(300);
+  expect((await step({ wheel: [-40] })).glides).toBe(2);
+  // Movement goes with reduced motion.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForFunction(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const still = await step({ click: '.compare-zoom-fit' });
+  expect(still.glides).toBe(0);
+  bothAt(still.after, 1);
 });
 
 test('on a phone a zoomed page moves under the fingers, and the other side is at the same spot (ADR 67)', async ({

@@ -3,7 +3,7 @@
 // sample's) and after a conversion (main.ts, where it is the whole file's, ADR 44). It works on core's
 // PageViews, so it draws a tried page and a converted one the same way. Its find box marks a word on
 // both sides of the page shown and finds the other pages that have it (ADR 49). On a phone one side shows
-// at a time, the result first, in the same place (ADR 66). Both sides zoom and move as one (ADR 67). The words
+// at a time, the result first, in the same place (ADR 66). Both sides zoom and move as one (ADR 67, 69). The words
 // the OCR was unsure of can be marked on the result and stepped through (ADR 68).
 
 import type { DoubtfulWord, PageSize, PageViews } from '@clearscan/core';
@@ -74,6 +74,8 @@ const SHARPEN_AFTER_MS = 150;
 /** Zoom per pixel of a pinch on a trackpad, and the most one event counts for: a mouse wheel's notch is 100+. */
 const WHEEL_ZOOM = 0.01;
 const MAX_WHEEL_DELTA = 30;
+/** A pinch on a trackpad is over once it has sent nothing for this long. */
+const PINCH_PAUSE_MS = 200;
 
 /** Safari's own event for a pinch on a trackpad, which other browsers send as a wheel with Ctrl. */
 interface GestureEvent extends UIEvent {
@@ -311,6 +313,7 @@ export function createCompare({
   const showHint = (clientY: number) => {
     clearTimeout(resting);
     clearTimeout(hinting);
+    settle();
     const page = originalBox.getBoundingClientRect();
     const view = viewOf(0);
     const room = hint.offsetHeight / 2 + 8;
@@ -341,8 +344,8 @@ export function createCompare({
   const sideShows = (side: Side) => !oneSide() || dialog.classList.contains('view-original') === (side === 0);
 
   // --- Zoom (ADR 67) ----------------------------------------------------------------------------
-  // One zoom and one scroll position for both sides. Changes show at once, from buttons and keys too:
-  // they are repeated often (ADR 39), and a pinch has to follow the fingers.
+  // One zoom and one scroll position for both sides. A pinch follows the fingers; a step (a button, a key,
+  // a notch of a mouse wheel) glides, so the eye keeps the spot it was on (ADR 69).
 
   let zoom = 1;
   /**
@@ -400,6 +403,8 @@ export function createCompare({
     };
     sharpening = setTimeout(async () => {
       await pairSettled;
+      // Drawing takes the time of several frames: not while the pages move.
+      await Promise.allSettled(gliding.map((glide) => glide.finished));
       if (signal.aborted) return;
       // The side on screen first: pages are drawn one at a time.
       const sides = sideShows(1) ? ([1, 0] as const) : ([0, 1] as const);
@@ -410,8 +415,40 @@ export function createCompare({
     }, SHARPEN_AFTER_MS);
   };
 
+  /** The glide under way, one a side. */
+  let gliding: Animation[] = [];
+  /** End it: what is measured next has to be where the pages are, not where they still show. */
+  const settle = () => {
+    for (const glide of gliding) glide.cancel();
+    gliding = [];
+  };
+  /**
+   * `change` the zoom, and glide to it from what shows now, which may be halfway through the last glide. The
+   * pages have their new size and place from the start and only a transform moves: laying the text out again
+   * for every frame would be too slow.
+   */
+  const glideThrough = (change: () => void) => {
+    const before = boxes.map((box) => box.getBoundingClientRect());
+    settle();
+    change();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const style = getComputedStyle(dialog);
+    const duration = style.getPropertyValue('--dur-base').trim();
+    const timing = {
+      // The build writes 240ms as .24s.
+      duration: parseFloat(duration) * (duration.endsWith('ms') ? 1 : 1000) || 0,
+      easing: style.getPropertyValue('--ease-out').trim() || 'ease-out',
+    };
+    gliding = SIDES.map((side) => {
+      const [from, to] = [before[side] as DOMRect, boxes[side].getBoundingClientRect()];
+      const start = `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width})`;
+      return boxes[side].animate([{ transform: start }, { transform: 'translate(0, 0) scale(1)' }], timing);
+    });
+  };
+
   /** A spot on a page, and where on screen it is: what stays under the pointer while the zoom changes. */
   const grabAt = (clientX: number, clientY: number) => {
+    settle();
     const side: Side = oneSide()
       ? sideShows(1)
         ? 1
@@ -456,7 +493,7 @@ export function createCompare({
         : direction > 0
           ? (ZOOMS.find((z) => z > zoom) ?? MAX_ZOOM)
           : (ZOOMS.findLast((z) => z < zoom) ?? 1);
-    if (to !== zoom) setZoom(to, grabMiddle());
+    if (to !== zoom) glideThrough(() => setZoom(to, grabMiddle()));
     sayNow(zoom === 1 ? 'Page fits' : `Zoom ${zoomFit.textContent}`);
   };
 
@@ -638,6 +675,7 @@ export function createCompare({
    * with no smooth scrolling: finding is a keyboard action, repeated often (ADR 39).
    */
   const showFirstMatch = (ifNoneShows: boolean) => {
+    settle();
     let first: { rect: DOMRect; view: ReturnType<typeof viewOf> } | null = null;
     for (const side of SIDES.filter(sideShows)) {
       const view = viewOf(side);
@@ -836,6 +874,7 @@ export function createCompare({
   const showDoubt = () => {
     const [ring, label] = [...resultDoubts.children].slice(-2);
     if (doubt === null || !ring || !label) return;
+    settle();
     const [a, b] = [ring.getBoundingClientRect(), label.getBoundingClientRect()];
     const [left, top] = [Math.min(a.left, b.left), Math.min(a.top, b.top)];
     const [right, bottom] = [Math.max(a.right, b.right), Math.max(a.bottom, b.bottom)];
@@ -907,6 +946,7 @@ export function createCompare({
     at = k;
     pairRun?.abort(); // the pages not drawn yet for the previous pair
     dropSharp();
+    settle();
     const run = new AbortController();
     pairRun = run;
     reveal = null;
@@ -1072,6 +1112,8 @@ export function createCompare({
   zoomOut.addEventListener('click', () => stepZoom(-1), listen);
   zoomFit.addEventListener('click', () => stepZoom(0), listen);
   zoomIn.addEventListener('click', () => stepZoom(1), listen);
+  /** When a trackpad's pinch last moved: its events come many a second, some as large as a mouse's notch. */
+  let pinchedAt = -Infinity;
   // Ctrl with the wheel, which is also how browsers other than Safari report a pinch on a trackpad.
   pagesBox.addEventListener(
     'wheel',
@@ -1080,7 +1122,12 @@ export function createCompare({
       event.preventDefault();
       const delta = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : event.deltaY * 16;
       const by = Math.min(Math.max(delta, -MAX_WHEEL_DELTA), MAX_WHEEL_DELTA);
-      setZoom(zoom * Math.exp(-by * WHEEL_ZOOM), grabAt(event.clientX, event.clientY));
+      const change = () => setZoom(zoom * Math.exp(-by * WHEEL_ZOOM), grabAt(event.clientX, event.clientY));
+      // A notch of a mouse wheel is a step; a trackpad's pinch starts in small parts, and is followed.
+      const pinching = Math.abs(delta) < MAX_WHEEL_DELTA || event.timeStamp - pinchedAt < PINCH_PAUSE_MS;
+      if (pinching) pinchedAt = event.timeStamp;
+      if (pinching) change();
+      else glideThrough(change);
     },
     { ...listen, passive: false },
   );

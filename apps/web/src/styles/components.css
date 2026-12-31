@@ -1612,6 +1612,10 @@ footer {
   --zoom: 1;
   --fit: calc((100cqi - 56px) / 2); /* a page's width at zoom 1: the padding and the gap taken off */
   width: calc(100cqi + var(--fit) * (var(--zoom) - 1));
+  /* A page gliding to a smaller size (ADR 69) starts out larger than this: cut off here, out of view, it can't
+     bring back a scrollbar, which would resize the pages. */
+  min-height: 100%;
+  overflow: clip;
 }
 .compare-pair {
   position: sticky;
@@ -1629,9 +1633,10 @@ footer {
   gap: 8px;
   margin: 0;
 }
-/* Clipped, not hidden: a hidden overflow could still be scrolled, by a selection dragged past its edge. */
+/* Clipped, not hidden: a hidden overflow could still be scrolled, by a selection dragged past its edge.
+   Sideways only: a page gliding to a smaller size starts out taller than its window (ADR 69). */
 .compare-window {
-  overflow: clip;
+  overflow: clip visible;
 }
 /* The caption, and the find box's count for that side at its end (ADR 49). The count keeps its room
    while empty, so the caption never rewraps and the page below never moves while typing. */
@@ -1684,6 +1689,7 @@ footer {
   width: calc(var(--fit) * var(--zoom));
   aspect-ratio: 612 / 792; /* until the page's own size is known */
   overflow: hidden;
+  transform-origin: 0 0; /* for the glide between two zooms (compare.ts, ADR 69) */
   border-radius: 6px;
   border: 1px solid var(--hairline);
   background: color-mix(in srgb, var(--ink) 6%, transparent);
