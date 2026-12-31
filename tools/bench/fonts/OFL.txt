@@ -4,6 +4,8 @@ Copyright 2022 The Noto Project Authors (https://github.com/notofonts/arabic) - 
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/nastaliq) - Noto Nastaliq Urdu
 Copyright 2012 Google Inc. All Rights Reserved. - Noto Serif SC
 Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source' - Noto Sans SC
+Digitized data copyright (c) 2010 Google Corporation with Reserved Font Arimo, Tinos and Cousine. - Liberation Serif
+Copyright (c) 2012 Red Hat, Inc. with Reserved Font Name Liberation. - Liberation Serif
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

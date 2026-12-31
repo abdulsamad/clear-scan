@@ -82,6 +82,9 @@ OCR output depends slightly on how the browser draws scanned images (see
   generator: noise, blur, JPEG compression, skew, small print, two columns, \`/Rotate\` pages, the light of a
   phone photo (falling off across the page, a shadow from a corner, sensor grain) and 1-bit black and
   white. Defined in \`apps/web/bench/categories.ts\`.
+- **Register pages** - made-up entries of a register of marks (labels, numbers, codes, e-mail addresses) set
+  in Liberation Serif (SIL OFL), every second page smeared as a sheet that moves under the scanner is. Every
+  name on them is invented ([ADR 65](docs/adr/0065-missed-lines.md)).
 - **Languages** - French (Hugo), German (Kafka), Spanish (Cervantes) and Portuguese (Machado de Assis),
   also from Project Gutenberg, each read with its own model.
 - **Other scripts** - Hindi (Premchand, *Sevasadan*, 1919), Urdu (Nazir Ahmad, *Fasana-e-Mubtala*,
