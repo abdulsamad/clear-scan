@@ -2,7 +2,7 @@
 // first words (ADR 59), and details (size bars, text totals). Computed and drawn entirely in the page;
 // nothing here is sent anywhere.
 
-import type { OcrResult } from '@clearscan/core';
+import type { DoubtfulWord, OcrResult } from '@clearscan/core';
 import { LOW_CONFIDENCE } from './confidence';
 import { formatDuration, formatSize, formatTilt, formatTurn, plural } from './format';
 
@@ -30,6 +30,8 @@ export interface PagePoint {
   rotation: number;
   /** A page without text that has writing-sized marks in rows: something on it wasn't read (ADR 57). */
   unreadInk: boolean;
+  /** The words read that are the likeliest mistakes, for the comparison to mark (ADR 68). */
+  doubtful: readonly DoubtfulWord[];
 }
 
 export interface Summary {
@@ -97,14 +99,14 @@ export function summarize(
 ): Summary {
   const series: PagePoint[] = result.pages.map((page, i) => {
     const hasText = Boolean(page.text.trim());
-    const unscored = { confidence: null, skew: 0, rotation: 0, unreadInk: false };
+    const unscored = { confidence: null, skew: 0, rotation: 0, unreadInk: false, doubtful: [] };
     if (page.failed) return { page: i + 1, kind: 'failed', ...unscored };
     if (!page.ocr) return { page: i + 1, kind: 'kept', ...unscored };
     if (!hasText || page.confidence === null)
       return { page: i + 1, kind: 'blank', ...unscored, unreadInk: page.unreadInk };
     const kind = page.confidence < LOW_CONFIDENCE ? 'low' : 'read';
-    const { confidence, skew, rotation } = page;
-    return { page: i + 1, kind, confidence, skew, rotation, unreadInk: false };
+    const { confidence, skew, rotation, doubtful } = page;
+    return { page: i + 1, kind, confidence, skew, rotation, unreadInk: false, doubtful };
   });
   const scored = series.filter((p) => p.confidence !== null);
   const count = (kind: PageKind) => series.filter((p) => p.kind === kind).length;

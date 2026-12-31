@@ -3,6 +3,7 @@ import type { LoadedModel } from '../langs/models';
 import { halveImage, renderedPixels, type Rotation, turnImage, yieldToMain } from '../render';
 import { readableRightToLeft } from './layer';
 import { marksOfWriting } from '../clean';
+import { type DoubtfulWord, doubtfulWords, type ReadWord } from '../doubtful';
 import { estimateSkew } from '../skew';
 
 export interface TesseractAssets {
@@ -37,14 +38,16 @@ export interface Recognition {
    * showing through. Worth a look; a page that is simply blank is not.
    */
   unreadInk: boolean;
+  /** The words Tesseract was unsure of, in reading order, where they are on the page (ADR 68). */
+  doubtful: DoubtfulWord[];
 }
 
 export type TesseractWorker = Tesseract.Worker;
 
 /** A recognition while it is still being chosen, with what that needs to know. */
-interface Reading extends Recognition {
-  /** Where each word is, in the straightened copy Tesseract read; null when it did not say. */
-  words: { x0: number; y0: number; x1: number; y1: number }[] | null;
+interface Reading extends Omit<Recognition, 'doubtful'> {
+  /** Each word and where it is, in the straightened copy Tesseract read; null when it did not say. */
+  words: ReadWord[] | null;
   /** Layout analysis found lines there that came out without a word: a sign of dropped ones. */
   emptyLines: boolean;
 }
@@ -254,11 +257,13 @@ export async function recognize(
 ): Promise<Recognition> {
   const upright = await readUpright(worker, image, dpi);
   const {
-    words: _words,
+    words,
     emptyLines: _emptyLines,
     ...recognition
   } = await readMissedLines(worker, upright.image, dpi, upright.reading);
-  return recognition;
+  const size = words && renderedPixels(upright.image);
+  const { skew, rotation } = recognition;
+  return { ...recognition, doubtful: size ? doubtfulWords(words, size, skew, rotation) : [] };
 }
 
 /** The page's best reading in any quarter turn, and the image, so turned, that it was read from. */
@@ -490,29 +495,30 @@ async function read(worker: TesseractWorker, image: ArrayBuffer, rotation: Strai
     skew: ((data.rotateRadians ?? 0) * 180) / Math.PI,
     rotation: 0,
     unreadInk: false,
-    ...wordBoxes(data.tsv),
+    ...readWords(data.tsv),
   };
 }
 
 /**
- * Where the words are, from Tesseract's tab-separated output: half the cost of tesseract.js's `blocks`, which
+ * The words and where they are, from Tesseract's tab-separated output: half the cost of tesseract.js's `blocks`, which
  * lists every character and its alternatives too. A row's columns: level (5 is a word), page, block,
  * paragraph, line, word, left, top, width, height, confidence, text. A line that came out empty is listed
  * as a word of spaces as large as the line, or as several lines: not a word, but a sign of missed ones.
  */
-function wordBoxes(tsv: string | null): Pick<Reading, 'words' | 'emptyLines'> {
+function readWords(tsv: string | null): Pick<Reading, 'words' | 'emptyLines'> {
   if (!tsv) return { words: null, emptyLines: false };
   const words: NonNullable<Reading['words']> = [];
   let emptyLines = false;
   for (const row of tsv.split('\n')) {
     if (!row.startsWith('5\t')) continue;
     const columns = row.split('\t');
-    if (!columns.slice(11).join('').trim()) {
+    const text = columns.slice(11).join('').trim();
+    if (!text) {
       emptyLines = true;
       continue;
     }
-    const [x0 = 0, y0 = 0, width = 0, height = 0] = columns.slice(6, 10).map(Number);
-    words.push({ x0, y0, x1: x0 + width, y1: y0 + height });
+    const [x0 = 0, y0 = 0, width = 0, height = 0, confidence = 0] = columns.slice(6, 11).map(Number);
+    words.push({ text, confidence, x0, y0, x1: x0 + width, y1: y0 + height });
   }
   return { words, emptyLines };
 }

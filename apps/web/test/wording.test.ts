@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  doubtText,
   findAnnouncement,
   findStatusText,
   languageHintText,
@@ -114,6 +115,13 @@ describe('findStatusText', () => {
     expect(findStatusText({ ...tried, withMatch: 1 })).toBe('1 tried page with a match');
     expect(findStatusText({ ...tried, withMatch: 0 })).toBe('No tried pages with a match');
     expect(findStatusText({ ...tried, searched: 1 })).toBe('Searching... 1 of 3 tried pages');
+  });
+});
+
+describe('doubtText', () => {
+  it('counts the doubtful words, and says which one is looked at (ADR 68)', () => {
+    expect(doubtText(null, 1200)).toBe('1,200');
+    expect(doubtText(2, 1200)).toBe('3 of 1,200');
   });
 });
 
