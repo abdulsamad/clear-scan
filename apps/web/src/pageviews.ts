@@ -10,7 +10,7 @@ const SCRIPT =
 const INTEGRITY =
   'sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==';
 /** Names the site to Cloudflare. Public: every page that is counted carries it. */
-const TOKEN = '0315c5601fb24e8499baaec3193fa807';
+const TOKEN = 'db25b43f61bb4e0982299a0e2faf6746';
 
 // Only at the site's own address, so previews, forks and tests are never counted.
 if (location.hostname === __SITE_HOST__ && !globalPrivacyControl()) {
