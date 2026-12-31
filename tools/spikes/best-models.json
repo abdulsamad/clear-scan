@@ -1,0 +1,10 @@
+{
+  "repo": "tesseract-ocr/tessdata_best",
+  "commit": "62367fe704461011109aafb29855b0ebb74b6f3d",
+  "models": {
+    "ara": "ab9d157d8e38ca00e7e39c7d5363a5239e053f5b0dbdb3167dde9d8124335896",
+    "chi_sim": "4fef2d1306c8e87616d4d3e4c6c67faf5d44be3342290cf8f2f0f6e3aa7e735b",
+    "eng": "8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba",
+    "urd": "65af3f6e50a3c3df15d7b405aab5d467e53433207745c8f5be5b8ff1a58a67c8"
+  }
+}

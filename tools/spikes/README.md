@@ -15,3 +15,16 @@ drawing, cleaning and OCR at several worker counts.
 
 Spikes that need a real scanned PDF read its path from `SPIKE_PDF`. Never commit such PDFs; results
 contain only aggregate numbers.
+
+`best-models` compares the `tessdata_best` models with the `tessdata_fast` ones we ship, on the benchmark's
+pages ([ADR 2](../../docs/adr/0002-ocr-model.md)). It has no harness page: it swaps the model in the test
+browser. Put the models named in `best-models.json` in `.cache/tessdata_best/<commit>/` first, from that
+commit of tesseract-ocr/tessdata_best; the spike checks their SHA-256. Nothing else may run meanwhile, or the
+times mean little.
+
+```bash
+pnpm bench:fetch            # or: node tools/bench/fetch.ts --full, with BEST_SET=full below
+BEST_CATEGORIES=urdu,letters BEST_REPEATS=2 pnpm exec playwright test -c tools/spikes --project=chromium best-models.spike
+node tools/spikes/best-models.report.ts pr --examples   # or: full
+node tools/spikes/best-models.inspect.ts                # what is inside each model file
+```
