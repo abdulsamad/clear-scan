@@ -247,11 +247,17 @@ const MIN_WORDS_KEPT = 0.75;
  */
 const MAX_CONFIDENCE_LOST = 5;
 /**
+ * ...and does not lose writing the reading before it had: at most this many more marks lie outside its words,
+ * and on a page with little on it at most MIN_SHARE_MISSED of them all.
+ * Empty lines, words and confidence can all look better for it, where text in a shadow is simply gone.
+ */
+const MAX_MARKS_LOST = 25;
+/**
  * One block is right for a page of one column only: then it has at least this share of the words layout
  * analysis found, in the same order. Measured: 0.95-1.00 with one column, 0.45-0.54 with two, which one
- * block runs together line by line.
+ * block runs together line by line. Near the first, so that a page partly in columns keeps its order too.
  */
-const MIN_WORDS_IN_ORDER = 0.75;
+const MIN_WORDS_IN_ORDER = 0.9;
 
 /**
  * Read a page image (the PPM from `renderPage`). A page whose reading looks like a turned page's is
@@ -314,19 +320,30 @@ async function readMissedLines(
   const words = wordCount(first.text);
   // Most pages have no such line, and pay nothing more.
   if (!pixels || !first.emptyLines || words < FEW_WORDS) return first;
+  const missedBy = (reading: Reading) => countMissed(reading, pixels, dpi);
   const sound = (reading: Reading) =>
+    reading.words !== null &&
     reading.confidence >= MIN_RETRY_CONFIDENCE &&
     reading.confidence >= first.confidence - MAX_CONFIDENCE_LOST &&
     reading.emptyLines <= MAX_EMPTY_LINES_LEFT * first.emptyLines &&
     wordCount(reading.text) >= MIN_WORDS_KEPT * words;
   let best = first;
   try {
-    if (first.emptyLines < MANY_EMPTY_LINES && !(await missedMuch(first, pixels, dpi))) return first;
+    const { missed, all } = await missedBy(first);
+    const missedMuch = missed >= Math.max(MIN_MARKS_MISSED, MIN_SHARE_MISSED * all);
+    if (first.emptyLines < MANY_EMPTY_LINES && !missedMuch) return first;
     const columns = await readWithOneGrey(worker, image, dpi, first.skew, Tesseract.PSM.AUTO);
     if (!sound(columns)) return first;
+    const missedNext = (await missedBy(columns)).missed;
+    const mayLose = Math.min(MAX_MARKS_LOST, MIN_SHARE_MISSED * all);
+    if (missedNext > missed + mayLose) return first;
     best = { ...columns, rotation: first.rotation };
     const block = await readWithOneGrey(worker, image, dpi, first.skew, Tesseract.PSM.SINGLE_BLOCK);
-    if (sound(block) && wordsInOrder(columns.text, block.text) >= MIN_WORDS_IN_ORDER)
+    if (
+      sound(block) &&
+      wordsInOrder(columns.text, block.text) >= MIN_WORDS_IN_ORDER &&
+      (await missedBy(block)).missed <= missedNext + mayLose
+    )
       best = { ...block, rotation: first.rotation };
   } catch (error) {
     // Looking again only helps: a page it fails on keeps the best reading so far, unless the worker is gone.
@@ -336,19 +353,19 @@ async function readMissedLines(
   return best;
 }
 
-/** Whether much of the page's writing lies outside every word that was read (ADR 65). */
-async function missedMuch(
+/** The marks the size of writing on the page, and those of them outside every word that was read (ADR 65). */
+async function countMissed(
   reading: Reading,
   pixels: NonNullable<ReturnType<typeof renderedPixels>>,
   dpi: number,
-): Promise<boolean> {
+): Promise<{ all: number; missed: number }> {
   const read = inWords(reading, pixels);
   let all = 0;
   const missed = await marksOfWriting(pixels, dpi, yieldToMain, (x, y) => {
     all++;
     return read(x, y);
   });
-  return missed >= Math.max(MIN_MARKS_MISSED, MIN_SHARE_MISSED * all);
+  return { all, missed };
 }
 
 /** Whether a point of the page image is in one of the reading's words, or beside it (WORD_MARGIN). */
