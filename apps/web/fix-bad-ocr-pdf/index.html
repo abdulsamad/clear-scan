@@ -106,7 +106,7 @@
         <div class="prose">
           <p>
             %BRAND_NAME% does what <code>ocrmypdf --redo-ocr --oversample 300</code> does, with the same
-            Tesseract engine and models. On a public benchmark of 501 scanned pages, its text had these shares
+            Tesseract engine and models. On a public benchmark of 549 scanned pages, its text had these shares
             of characters wrong, beside the plain <code>tesseract</code> command on the same images:
           </p>
           <div class="table glass">
@@ -121,30 +121,36 @@
               <tbody>
                 <tr>
                   <th scope="row">Typical 200 dpi office scan</th>
-                  <td class="num">0.04%</td>
-                  <td class="num">0.53%</td>
+                  <td class="num">0.07%</td>
+                  <td class="num">0.64%</td>
                 </tr>
                 <tr>
                   <th scope="row">Crooked scan, up to 3 degrees</th>
-                  <td class="num">0.03%</td>
-                  <td class="num">11.78%</td>
+                  <td class="num">0.09%</td>
+                  <td class="num">12.73%</td>
                 </tr>
                 <tr>
                   <th scope="row">Real typed letters, greyscale scans</th>
-                  <td class="num">6.57%</td>
-                  <td class="num">23.79%</td>
+                  <td class="num">6.54%</td>
+                  <td class="num">24.54%</td>
                 </tr>
                 <tr>
-                  <th scope="row">All 501 pages</th>
-                  <td class="num">0.63%</td>
-                  <td class="num">3.18%</td>
+                  <th scope="row">Small, partly smeared print in two columns</th>
+                  <td class="num">11.82%</td>
+                  <td class="num">3.91%</td>
+                </tr>
+                <tr>
+                  <th scope="row">All 549 pages</th>
+                  <td class="num">1.12%</td>
+                  <td class="num">3.71%</td>
                 </tr>
               </tbody>
             </table>
           </div>
           <p class="source">
-            From the full run of 2026-12-10. The text you copy out of the new PDF scores the same as the OCR
-            itself.
+            From the full run of 2026-12-30. The figure for all pages is higher than in earlier runs because
+            24 pages of small, partly smeared print were added. The text you copy out of the new PDF scores
+            almost the same as the OCR itself.
             <a href="%BRAND_REPO_URL%/blob/main/BENCHMARK.md" target="_blank" rel="noopener">Every result</a>.
           </p>
           <p>

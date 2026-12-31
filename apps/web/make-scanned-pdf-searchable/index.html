@@ -126,7 +126,7 @@
         <div class="prose">
           <p>
             It uses Tesseract, the engine desktop OCRmyPDF uses, with the same models, and does what
-            <code>ocrmypdf --redo-ocr --oversample 300</code> does. On a public benchmark of 501 scanned pages
+            <code>ocrmypdf --redo-ocr --oversample 300</code> does. On a public benchmark of 549 scanned pages
             with known correct text, this is how many characters it got wrong:
           </p>
           <div class="table glass">
@@ -140,15 +140,15 @@
               <tbody>
                 <tr>
                   <th scope="row">Typical 200 dpi office scan</th>
-                  <td class="num">0.04%</td>
+                  <td class="num">0.07%</td>
                 </tr>
                 <tr>
                   <th scope="row">Crooked scan, up to 3 degrees</th>
-                  <td class="num">0.03%</td>
+                  <td class="num">0.09%</td>
                 </tr>
                 <tr>
                   <th scope="row">Phone-photo lighting (simulated)</th>
-                  <td class="num">0.06%</td>
+                  <td class="num">0.09%</td>
                 </tr>
                 <tr>
                   <th scope="row">Real 1827 book scan</th>
@@ -156,17 +156,22 @@
                 </tr>
                 <tr>
                   <th scope="row">Real typewritten reports, black-and-white scans</th>
-                  <td class="num">7.93%</td>
+                  <td class="num">7.90%</td>
                 </tr>
                 <tr>
-                  <th scope="row">All 501 pages</th>
-                  <td class="num">0.63%</td>
+                  <th scope="row">Small, partly smeared print in two columns</th>
+                  <td class="num">11.82%</td>
+                </tr>
+                <tr>
+                  <th scope="row">All 549 pages</th>
+                  <td class="num">1.12%</td>
                 </tr>
               </tbody>
             </table>
           </div>
           <p class="source">
-            From the full run of 2026-12-10.
+            From the full run of 2026-12-30. The figure for all pages is higher than in earlier runs because
+            24 pages of small, partly smeared print were added.
             <a href="%BRAND_REPO_URL%/blob/main/BENCHMARK.md" target="_blank" rel="noopener"
               >Every result, and how to reproduce it</a
             >.
