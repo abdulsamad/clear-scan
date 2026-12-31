@@ -115,19 +115,19 @@ error rate, lower is better:
 | Crooked scan (up to 3 degrees)         | 0.09%                         | 12.73% (the CLI doesn't deskew)                |
 | Phone-photo lighting (simulated)       | 0.09%                         | 18.85%                                         |
 | Real 1827 book scan                    | 0.70%                         | 0.77%                                          |
-| Real typewritten reports, 1-bit scans  | 7.90%                         | 17.62%                                         |
-| Real typed letters, greyscale scans    | 6.54%                         | 24.54%                                         |
+| Real typewritten reports, 1-bit scans  | 7.95%                         | 17.62%                                         |
+| Real typed letters, greyscale scans    | 6.52%                         | 24.54%                                         |
 | Two-column layout                      | 0.09%                         | 0.64%                                          |
-| Register in 7 pt, half of it smeared   | 4.15%                         | 6.34%                                          |
-| The same register in two columns       | 11.82%                        | 3.91%                                          |
+| Register in 7 pt, half of it smeared   | 3.57%                         | 6.34%                                          |
+| The same register in two columns       | 3.65%                         | 3.91%                                          |
 | French / German / Spanish / Portuguese | 0.10% / 0.06% / 0.04% / 0.08% | 0.41% / 0.74% / 0.39% / 0.72%                  |
 | Hindi / Arabic / Simplified Chinese    | 0.27% / 2.64% / 4.16%         | 1.53% / 10.94% / 4.58%                         |
 | Urdu (Nastaliq script)                 | 22.09%                        | 28.02%                                         |
-| All 549 pages                          | 1.12%                         | 3.71%                                          |
+| All 549 pages                          | 0.82%                         | 3.71%                                          |
 
-From the full run of 2026-12-30. The figure for all pages used to be 0.63%. It went up because 24 hard
-register pages were added: on the 525 others it was 0.65%. Most of the other small rises come from
-measuring on Linux in CI instead of on a Mac, which draws the pages slightly differently.
+From the full run of 2026-12-31. The figure for all pages used to be 0.63%. It went up to 1.12% when 24 hard
+register pages were added, and came down as those were read better. Measuring on Linux in CI instead of on a
+Mac, which draws the pages slightly differently, also moved some figures a little.
 
 The text you copy out of the output PDF scores almost the same as the OCR itself, and pages stay
 pixel-identical to the input: specks are cleaned only from the copy the OCR reads. Full results, method
@@ -140,7 +140,8 @@ inside IDs much more often on real scans, so it isn't used.
 ### Speed
 
 About 1-2 seconds per page depending on the device (roughly 0.7 s/page on an 8-core Apple Silicon Mac),
-so 15-40 minutes per 1,000 pages. **Keep the tab visible while it runs** - browsers heavily throttle
+so 15-40 minutes per 1,000 pages. A page that loses lines on the first reading, as small or smeared print
+can, is read up to three times and takes longer. **Keep the tab visible while it runs** - browsers heavily throttle
 hidden or minimized tabs, and the page warns if that happened.
 
 ## Limitations

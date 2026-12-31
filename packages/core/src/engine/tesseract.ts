@@ -48,8 +48,8 @@ export type TesseractWorker = Tesseract.Worker;
 interface Reading extends Omit<Recognition, 'doubtful'> {
   /** Each word and where it is, in the straightened copy Tesseract read; null when it did not say. */
   words: ReadWord[] | null;
-  /** Layout analysis found lines there that came out without a word: a sign of dropped ones. */
-  emptyLines: boolean;
+  /** How many lines layout analysis found there that came out without a word: a sign of dropped ones. */
+  emptyLines: number;
 }
 
 // Tiny WebAssembly modules that only validate where the instruction set exists. Same probes, and
@@ -118,7 +118,7 @@ export function startWorkers(
       await worker.setParameters({
         tessedit_pageseg_mode: Tesseract.PSM.AUTO,
         textord_noise_rejrows: '0',
-        thresholding_method: '2',
+        thresholding_method: PAPER_AROUND,
         thresholding_kfactor: INK_KFACTOR,
         // In small thin print a 1 reads as a "|", which documents hardly ever print (ADR 65).
         tessedit_char_blacklist: '|',
@@ -168,6 +168,9 @@ const MIN_SKEW_DIFFERENCE = 1;
  * junk read from a photo, texture or drawing would only add invisible words to search and copy.
  */
 const MIN_RETRY_CONFIDENCE = 50;
+/** Tesseract's ways to tell ink from paper: by the paper around it (Sauvola), or one grey for the page (Otsu). */
+const PAPER_AROUND = '2';
+const ONE_GREY = '0';
 /**
  * How much darker than the paper around it a pixel must be to count as ink: Sauvola's k (ADR 52), at
  * Tesseract's own value. Print lighter than about 0.7 of the paper's grey (grey 188 on white) is all
@@ -214,41 +217,58 @@ const TURN_SURE_WORDS = 20;
 /** The orientation is chosen from quicker readings at about this resolution. */
 const TURN_TEST_DPI = 150;
 /**
- * A page is read again as one block of text when at least this many marks the size of writing, and at
- * least this share of all of them, lie outside every word that was read (ADR 65): layout analysis
+ * A page with a line that came out empty is read again when at least this many marks the size of writing,
+ * and at least this share of all of them, lie outside every word that was read (ADR 65): layout analysis
  * dropped lines, as it does where print is smeared. Measured: 5-23% on such pages, 3% at most on
  * others but a few letters with handwriting on them.
  */
 const MIN_MARKS_MISSED = 25;
 const MIN_SHARE_MISSED = 0.05;
 /**
+ * With this many empty lines it is read again whatever was missed (ADR 69): the layout is broken up, and
+ * columns may have been read straight across with every word in place. Small print in two columns had 16-35;
+ * other pages that read well had 7 at most, those of a register in 7 pt up to 11.
+ */
+const MANY_EMPTY_LINES = 10;
+/**
  * Ink this close to a word that was read, as a share of the word's height, belongs to it: Tesseract's boxes
  * leave out parts of Chinese characters and the dots of Nastaliq. Under half a line, so a dropped line's
  * ink isn't taken for its neighbour's.
  */
 const WORD_MARGIN = 0.4;
-/** The block reading is kept only if it leaves at most this share of those marks unread... */
-const MAX_STILL_MISSED = 0.5;
+/** Another reading is kept only if it has at most this share of the first one's empty lines (ADR 69)... */
+const MAX_EMPTY_LINES_LEFT = 0.5;
 /**
- * ...and has at least this share of the first reading's words, in the same order. Read as one block,
- * columns are run together line by line: 0.39-0.65 of the words were in order there, 0.88 or more on
- * pages of one column that lost lines.
+ * ...and at least this share as many words: one grey for the whole page loses text in a shadow. It read
+ * 0.83 or more as many on pages it was right for.
  */
-const MIN_WORDS_IN_ORDER = 0.8;
+const MIN_WORDS_KEPT = 0.75;
 /**
- * ...and is trusted nearly as much as the first. One block also reads what layout analysis had set aside as
- * a picture: a hundred junk words from a photo cost 13-16 points of confidence, a handwritten note 18. Lines
- * found on smeared pages cost 4 at most. The words themselves don't tell: right ones there score low too.
+ * ...and is trusted nearly as much. One block also reads what layout analysis had set aside as a picture: a
+ * hundred junk words from a photo cost 13-16 points of confidence, a handwritten note 18. Lines found on
+ * smeared pages cost 4 at most. The words themselves don't tell: right ones there score low too.
  */
 const MAX_CONFIDENCE_LOST = 5;
+/**
+ * ...and does not lose writing the reading before it had: at most this many more marks lie outside its words,
+ * and on a page with little on it at most MIN_SHARE_MISSED of them all.
+ * Empty lines, words and confidence can all look better for it, where text in a shadow is simply gone.
+ */
+const MAX_MARKS_LOST = 25;
+/**
+ * One block is right for a page of one column only: then it has at least this share of the words layout
+ * analysis found, in the same order. Measured: 0.95-1.00 with one column, 0.45-0.54 with two, which one
+ * block runs together line by line. Near the first, so that a page partly in columns keeps its order too.
+ */
+const MIN_WORDS_IN_ORDER = 0.9;
 
 /**
  * Read a page image (the PPM from `renderPage`). A page whose reading looks like a turned page's is
  * also read at 150 dpi in each quarter turn, and read again at full resolution in the turn Tesseract
  * trusts most; that reading is kept if Tesseract trusts it more than the first (ADR 7). A page of a
  * few words is tried the same way (a title page, a divider, a caption: ADR 57), and its turned
- * reading kept only if Tesseract trusts it outright. Last, a page on which much writing was missed is
- * read once more as one block of text (ADR 65).
+ * reading kept only if Tesseract trusts it outright. Last, a page whose lines were
+ * dropped or broken up is read again with other settings (ADR 65, 69).
  */
 export async function recognize(
   worker: TesseractWorker,
@@ -289,10 +309,11 @@ async function readUpright(
 }
 
 /**
- * `first`, or a reading of the page as one block of text if `first` missed much of its writing and the
- * block reading has it (ADR 65). Tesseract's layout analysis drops whole lines where print is smeared
- * or doubled, though it can read them; a single block has no layout to analyse. Not the first choice:
- * it runs columns together (ADR 10).
+ * `first`, or a better reading if layout analysis went wrong in it: where print is small, smeared or
+ * doubled it drops whole lines, or breaks columns up (ADR 65, 69). Telling ink from paper by one grey for
+ * the whole page (Otsu) mostly mends that; it is not the first choice, as it loses text in shadows (ADR
+ * 52). A page of one column is then read best as a single block, with no layout to analyse; that runs
+ * columns together (ADR 10), so the order of the words decides between the two.
  */
 async function readMissedLines(
   worker: TesseractWorker,
@@ -301,34 +322,55 @@ async function readMissedLines(
   first: Reading,
 ): Promise<Reading> {
   const pixels = renderedPixels(image);
+  const words = wordCount(first.text);
   // Most pages have no such line, and pay nothing more.
-  if (!pixels || !first.emptyLines || wordCount(first.text) < FEW_WORDS) return first;
-  /** The marks the size of writing on the page, and those of them that `reading` missed. */
-  const countMarks = async (reading: Reading) => {
-    const read = inWords(reading, pixels);
-    let all = 0;
-    const missed = await marksOfWriting(pixels, dpi, yieldToMain, (x, y) => {
-      all++;
-      return read(x, y);
-    });
-    return { all, missed };
-  };
+  if (!pixels || !first.emptyLines || words < FEW_WORDS) return first;
+  const missedBy = (reading: Reading) => countMissed(reading, pixels, dpi);
+  const sound = (reading: Reading) =>
+    reading.words !== null &&
+    reading.confidence >= MIN_RETRY_CONFIDENCE &&
+    reading.confidence >= first.confidence - MAX_CONFIDENCE_LOST &&
+    reading.emptyLines <= MAX_EMPTY_LINES_LEFT * first.emptyLines &&
+    wordCount(reading.text) >= MIN_WORDS_KEPT * words;
+  let best = first;
   try {
-    const { all, missed } = await countMarks(first);
-    if (missed < Math.max(MIN_MARKS_MISSED, MIN_SHARE_MISSED * all)) return first;
-    const block = await readAsBlock(worker, image, dpi, first.skew);
-    const kept =
-      block.confidence >= MIN_RETRY_CONFIDENCE &&
-      block.confidence >= first.confidence - MAX_CONFIDENCE_LOST &&
-      wordsInOrder(first.text, block.text) >= MIN_WORDS_IN_ORDER &&
-      (await countMarks(block)).missed <= MAX_STILL_MISSED * missed;
-    return kept ? { ...block, rotation: first.rotation } : first;
+    const { missed, all } = await missedBy(first);
+    const missedMuch = missed >= Math.max(MIN_MARKS_MISSED, MIN_SHARE_MISSED * all);
+    if (first.emptyLines < MANY_EMPTY_LINES && !missedMuch) return first;
+    const columns = await readWithOneGrey(worker, image, dpi, first.skew, Tesseract.PSM.AUTO);
+    if (!sound(columns)) return first;
+    const missedNext = (await missedBy(columns)).missed;
+    const mayLose = Math.min(MAX_MARKS_LOST, MIN_SHARE_MISSED * all);
+    if (missedNext > missed + mayLose) return first;
+    best = { ...columns, rotation: first.rotation };
+    const block = await readWithOneGrey(worker, image, dpi, first.skew, Tesseract.PSM.SINGLE_BLOCK);
+    if (
+      sound(block) &&
+      wordsInOrder(columns.text, block.text) >= MIN_WORDS_IN_ORDER &&
+      (await missedBy(block)).missed <= missedNext + mayLose
+    )
+      best = { ...block, rotation: first.rotation };
   } catch (error) {
-    // Looking again only helps: a page it fails on is left as read, unless the worker is gone.
+    // Looking again only helps: a page it fails on keeps the best reading so far, unless the worker is gone.
     if (stopped.has(worker)) throw error;
     failed.add(worker);
-    return first;
   }
+  return best;
+}
+
+/** The marks the size of writing on the page, and those of them outside every word that was read (ADR 65). */
+async function countMissed(
+  reading: Reading,
+  pixels: NonNullable<ReturnType<typeof renderedPixels>>,
+  dpi: number,
+): Promise<{ all: number; missed: number }> {
+  const read = inWords(reading, pixels);
+  let all = 0;
+  const missed = await marksOfWriting(pixels, dpi, yieldToMain, (x, y) => {
+    all++;
+    return read(x, y);
+  });
+  return { all, missed };
 }
 
 /** Whether a point of the page image is in one of the reading's words, or beside it (WORD_MARGIN). */
@@ -347,16 +389,21 @@ function inWords({ words, skew }: Reading, { width, height }: { width: number; h
   };
 }
 
-/** `read`, taking the page for one block of text, straightened by the tilt already measured. */
-async function readAsBlock(
+/**
+ * `read`, telling ink from paper by one grey for the whole page (Otsu), straightened by the tilt already
+ * measured.
+ */
+async function readWithOneGrey(
   worker: TesseractWorker,
   image: ArrayBuffer,
   dpi: number,
   skew: number,
+  layout: Tesseract.PSM,
 ): Promise<Reading> {
   throwIfStopped(worker);
   await worker.setParameters({
-    tessedit_pageseg_mode: Tesseract.PSM.SINGLE_BLOCK,
+    thresholding_method: ONE_GREY,
+    tessedit_pageseg_mode: layout,
     // Again: trying the quarter turns may have left half of it.
     user_defined_dpi: String(dpi),
   });
@@ -364,7 +411,11 @@ async function readAsBlock(
     return await read(worker, image, { rotateRadians: (skew * Math.PI) / 180 });
   } finally {
     // For this page only. A worker stopped meanwhile takes no more calls.
-    if (!stopped.has(worker)) await worker.setParameters({ tessedit_pageseg_mode: Tesseract.PSM.AUTO });
+    if (!stopped.has(worker))
+      await worker.setParameters({
+        thresholding_method: PAPER_AROUND,
+        tessedit_pageseg_mode: Tesseract.PSM.AUTO,
+      });
   }
 }
 
@@ -506,15 +557,15 @@ async function read(worker: TesseractWorker, image: ArrayBuffer, rotation: Strai
  * as a word of spaces as large as the line, or as several lines: not a word, but a sign of missed ones.
  */
 function readWords(tsv: string | null): Pick<Reading, 'words' | 'emptyLines'> {
-  if (!tsv) return { words: null, emptyLines: false };
+  if (!tsv) return { words: null, emptyLines: 0 };
   const words: NonNullable<Reading['words']> = [];
-  let emptyLines = false;
+  let emptyLines = 0;
   for (const row of tsv.split('\n')) {
     if (!row.startsWith('5\t')) continue;
     const columns = row.split('\t');
     const text = columns.slice(11).join('').trim();
     if (!text) {
-      emptyLines = true;
+      emptyLines++;
       continue;
     }
     const [x0 = 0, y0 = 0, width = 0, height = 0, confidence = 0] = columns.slice(6, 11).map(Number);
