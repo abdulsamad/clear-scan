@@ -63,19 +63,21 @@ test('a finished file opens beside its original, page by page, and lets go when 
   await expect(compare).toHaveCount(0);
   await expect(open).toBeFocused();
   // fetch, not an <img>: Firefox's image cache still shows a revoked URL it has drawn before.
-  const loads = await page.evaluate(
-    (urls) =>
-      Promise.all(
-        urls.map((url) =>
-          fetch(url).then(
-            () => true,
-            () => false,
+  const loads = () =>
+    page.evaluate(
+      (urls) =>
+        Promise.all(
+          urls.map((url) =>
+            fetch(url).then(
+              () => true,
+              () => false,
+            ),
           ),
         ),
-      ),
-    images,
-  );
-  expect(loads).toEqual([false, false]); // revoked
+      images,
+    );
+  // Asked again until they are gone: right after the dialog closed, CI once still got both.
+  await expect.poll(loads).toEqual([false, false]); // revoked
 
   // One file's pages at a time: a waiting file's preview, opened beside it, closes when this one opens.
   const six = Array.from({ length: 6 }, () => QUARTZ); // long enough to offer trying some (ADR 64)
