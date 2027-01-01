@@ -403,6 +403,40 @@ test('converts a PDF that needs a password, and the result needs it too', async 
   await expect(pageTexts(output)).rejects.toThrow(/password/i);
 });
 
+test('takes the password off a converted PDF, without converting it again (ADR 82)', async ({ page }) => {
+  await page.goto('/');
+  const input = await readFile(
+    new URL('../packages/core/test/fixtures/encrypted/user-aes-256.pdf', import.meta.url),
+  );
+  await page.setInputFiles('#file', { name: 'statement.pdf', mimeType: 'application/pdf', buffer: input });
+  const field = page.getByLabel('Password for statement.pdf');
+  await field.fill('user');
+  await field.press('Enter');
+  await expect(page.getByRole('button', { name: 'Download without password' })).toBeVisible();
+  await convert(page);
+  const card = page.locator('.job.done');
+  await expect(card).toContainText('Done - 1 page', { timeout: 120_000 });
+  // Downloaded first as it is: it still needs the password, and the card says what to do after.
+  const before = await download(page, /searchable pdf/i);
+  expect(new TextDecoder('latin1').decode(before)).toContain('/Encrypt');
+  const offer = card.getByRole('group', { name: 'Password of statement.pdf' });
+  const remove = offer.getByRole('button', { name: 'Remove the password' });
+  await expect(remove).toHaveAccessibleDescription(/anyone who has the searchable PDF can open/);
+  await remove.focus();
+  await page.keyboard.press('Enter');
+  await expect(offer.getByRole('status')).toHaveText(
+    'Password removed. Download the searchable PDF again to get it without one.',
+  );
+  await expect(remove).toHaveCount(0);
+  await expect(card.getByRole('link', { name: /searchable pdf/i })).toBeFocused();
+  await expect(card.locator('.job-note')).toHaveText(
+    'Neither file has a password: anyone who has them can open them.',
+  );
+  const output = await download(page, /searchable pdf/i);
+  expect(new TextDecoder('latin1').decode(output)).not.toContain('/Encrypt');
+  expect((await pageTexts(output))[0]).toContain('Protected');
+});
+
 test('cancel stops a running job', async ({ page }) => {
   // Stopping workers mid-page once left an unhandled rejection in WebKit (a job sent to a worker
   // that had just been terminated).

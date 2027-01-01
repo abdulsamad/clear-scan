@@ -42,6 +42,7 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
   src/xref.ts           pdf-lib load that resolves objects defined twice through the xref, as pdf.js does (ADR 19)
   src/encryption.ts     protected PDFs: decrypted on opening, with a typed password if they need one, encrypted
                         again on saving (ADR 35, 53; crypto.ts)
+  src/unprotect.ts      removePassword(): the same PDF without the password it was opened with (ADR 82)
   src/pages.ts          the one page list: pdf.js's pages matched to pdf-lib's by object (ADR 20)
   src/preview.ts        openPreview(): page count, page images and text (laid out or read), sample pages to try (ADR 14, 42, 49)
   src/sample.ts         cuts chosen pages into a new PDF (pdf-lib copyPages)
@@ -65,6 +66,7 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   src/main.ts           review cards, queue, progress, downloads
   src/name.ts           a file's name, cut in its middle where there is no room
   src/unlock.ts         the password field of a card whose PDF needs one (ADR 53)
+  src/unprotect.ts      offers the PDF, or once converted its searchable copy, without that password (ADR 82)
   src/inputs.ts         what a drop becomes: a card per PDF, one for its images in name order (pure; ADR 50)
   src/review.ts         pages to try typed as ranges, tried (ADR 14, 36)
   src/compare.ts        the side-by-side dialog: a tried page, or a converted file's, its find box, zoom and doubtful words (ADR 36, 42-44, 49, 66-68, 70-72)
@@ -493,3 +495,4 @@ changed, and `pnpm bench:update` publishes it through a pull request (ADR 80).
 | [79](adr/0079-example-on-the-home-page.md)  | The home page shows a line of text before and after                      |
 | [80](adr/0080-published-figures.md)         | Accuracy figures come from one file, updated through a pull request      |
 | [81](adr/0081-arabic-punctuation.md)        | English , ; ? after an Arabic letter become the Arabic marks             |
+| [82](adr/0082-remove-password.md)           | A PDF opened with its password can be saved without it, when asked       |

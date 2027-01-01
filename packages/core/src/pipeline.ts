@@ -76,7 +76,7 @@ export interface OcrOptions {
   resume?: boolean;
   /**
    * The password of a file that needs one to open (ADR 53). It is used to open the file in memory,
-   * never kept or sent anywhere; the output needs the same password.
+   * never kept or sent anywhere; the output needs the same password (`removePassword` takes it off).
    */
   password?: string | undefined;
   /**

@@ -316,8 +316,13 @@
               anywhere.
             </p>
             <p>
-              The searchable PDF opens with the same password. You can also download the text as a separate
-              file. That txt file has no password, so keep it safe, or skip it if you don't need it.
+              The searchable PDF opens with the same password. You can take it off once the file is converted:
+              press "Remove the password". You can also download the text as a separate file. That txt file
+              has no password, so keep it safe, or skip it if you don't need it.
+            </p>
+            <p>
+              To only remove the password, open the PDF with it and press "Download without password". No
+              conversion is needed.
             </p>
             <p>
               Keep the tab open until you have downloaded your file. If you close it sooner, the converted
@@ -460,6 +465,15 @@
         </div>
         <p class="unlock-hint" aria-live="polite">Stays in this tab. Never saved or sent.</p>
       </form>
+    </template>
+
+    <!-- A PDF, or its searchable copy, without the password it was opened with (unprotect.ts, ADR 82). -->
+    <template id="unprotect-tpl">
+      <div class="unprotect" role="group">
+        <p class="unprotect-note"></p>
+        <button class="btn unprotect-go" type="button"></button>
+        <p class="unprotect-said" role="status"></p>
+      </div>
     </template>
 
     <!-- A finished card's hint that the language may be wrong (main.ts, showLanguageHint). -->

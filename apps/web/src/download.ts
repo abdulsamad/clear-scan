@@ -1,6 +1,9 @@
 /** What a finished file's downloads are called: "scan-ocr.pdf", "scan-ocr.txt" (ADR 45 numbers a repeated stem). */
 export const outputName = (stem: string, extension: 'pdf' | 'txt') => `${stem}-ocr.${extension}`;
 
+/** What a file saved as it is, but without its password, is called (ADR 82). */
+export const unprotectedName = (stem: string) => `${stem}-no-password.pdf`;
+
 /** How long a file saved by `saveBlob` stays reachable at its object URL: the browser reads it as the click is handled. */
 const SAVE_URL_LIFETIME = 30_000;
 
@@ -31,7 +34,7 @@ export function downloadLink(blob: Blob, filename: string, label: string): HTMLA
   return a;
 }
 
-function downloadIcon(): SVGSVGElement {
+export function downloadIcon(): SVGSVGElement {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   for (const [k, v] of Object.entries({

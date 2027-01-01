@@ -17,6 +17,10 @@ export const IMAGES_FAILED =
 /** Shown when trying a few pages fails for a reason core did not describe. */
 export const SAMPLE_FAILED = "Couldn't try these pages. Pick others to try, or convert the whole file.";
 
+/** Shown when a file can't be saved without its password for a reason core did not describe (ADR 82). */
+export const UNPROTECT_FAILED =
+  "Couldn't remove the password. Try again. If it keeps failing, the file may have been moved or changed: add it again.";
+
 /**
  * Core's `OcrError`, written to be shown. Checked by name: the page loads core's code only once a
  * file arrives, so it can't hold the class to compare against.

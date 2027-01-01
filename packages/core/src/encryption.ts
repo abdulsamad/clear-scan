@@ -3,6 +3,7 @@
 // reads and edits them decrypted, and saves the output encrypted again with the same key, /Encrypt
 // dictionary and file ID: both passwords and the permissions stay as they were. pdf-lib can't decrypt,
 // so this implements PDF's standard security handler (ISO 32000-2, 7.6.4): RC4 and AES, revisions 2-6.
+// Only when asked is a file that was opened with its password saved without one (ADR 82).
 
 import {
   PDFArray,
@@ -68,6 +69,11 @@ export class Encryption {
      * the file (and what is made from it) too. Undefined for a file anyone can open.
      */
     readonly password?: string,
+    /**
+     * Attached files are encrypted another way than the rest (/EFF), which this doesn't decrypt: they
+     * can only be read while the /Encrypt dictionary is there (ADR 82).
+     */
+    readonly attachmentsApart = false,
   ) {}
 
   /** Changing the document (bit 4) and copying its text (bit 5) are both allowed. */
@@ -105,6 +111,16 @@ export const encryptionOf = (doc: PDFDocument): Encryption | undefined => docume
 export const setEncryption = (doc: PDFDocument, encryption: Encryption): void => {
   documents.set(doc, encryption);
 };
+/**
+ * Have a document that was opened with its password saved without it, and so without its owner's
+ * restrictions (ADR 82). A file anyone can open is left as it is: its restrictions are its owner's
+ * (ADR 35), and no password was typed for it.
+ */
+export const dropPassword = (doc: PDFDocument): void => {
+  if (!encryptionOf(doc)?.password) return;
+  documents.delete(doc);
+  delete doc.context.trailerInfo.Encrypt;
+};
 
 const number = (dict: PDFDict, key: string): number | undefined => {
   const value = dict.lookup(PDFName.of(key));
@@ -137,6 +153,7 @@ export async function openEncryption(context: PDFContext, password?: string): Pr
   let strings: Method;
   let streams: Method;
   let length: number;
+  let attachmentsApart = false;
   if (version === 1 || version === 2) {
     [strings, streams] = ['rc4', 'rc4'];
     length = version === 1 ? 5 : (number(dict, 'Length') ?? 40) / 8;
@@ -153,6 +170,13 @@ export async function openEncryption(context: PDFContext, password?: string): Pr
       throw new ProtectedPdfError('unsupported');
     };
     [strings, streams] = [method('StrF'), method('StmF')];
+    if (dict.has(PDFName.of('EFF'))) {
+      try {
+        attachmentsApart = method('EFF') !== streams;
+      } catch {
+        attachmentsApart = true; // a method this doesn't know: the rest of the file still opens
+      }
+    }
     length = version === 5 ? 32 : 16;
   } else {
     throw new ProtectedPdfError('unsupported');
@@ -202,7 +226,7 @@ export async function openEncryption(context: PDFContext, password?: string): Pr
   }
 
   const encryption = (key: Uint8Array, typed?: string) =>
-    new Encryption(key, revision, strings, streams, encryptMetadata, permissions, typed);
+    new Encryption(key, revision, strings, streams, encryptMetadata, permissions, typed, attachmentsApart);
   // The empty password first, as the user password only (as pdf.js, which draws the pages, tries it):
   // most protected files open with it (ADR 35).
   const anyone = await open(new Uint8Array(), true);
