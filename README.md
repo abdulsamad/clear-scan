@@ -71,9 +71,9 @@ per 1,000 pages. Keep the tab visible while it runs, as browsers slow hidden tab
 - **Your files never leave your device.** The page's Content-Security-Policy lets it connect only to the site itself,
   one pinned folder of language models and Cloudflare's page view counter.
 - **What I count:** page views, with Cloudflare Web Analytics, and finished conversions, with a few rough numbers.
-  Neither includes your files, their names or their text. If Global Privacy Control is on in your browser, I skip
-  both. Exactly what is sent: [page views](docs/adr/0076-page-views.md),
-  [conversions](docs/adr/0013-anonymous-usage-counter.md).
+  Neither includes your files, their names or their text. If Global Privacy Control (a browser setting that
+  asks sites not to sell or share your data) is on, I skip both. Exactly what is sent:
+  [page views](docs/adr/0076-page-views.md), [conversions](docs/adr/0013-anonymous-usage-counter.md).
 
 ## How it works
 
