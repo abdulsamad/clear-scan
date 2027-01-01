@@ -201,13 +201,10 @@ runs shared the two cores with other measurements.
 - `OcrResult.pages[].unreadInk`, `PageResult.unreadInk` and `Recognition.unreadInk` are new;
   `emptyPages` still counts those pages. `Summary.unreadPages` is new in the web app.
 - `PIPELINE_VERSION` is 11: jobs saved before this change are read again, not resumed.
-- **To publish the two categories** (a maintainer, with the pinned Chromium): run
-  `BENCH_ONLY=faint,turned-short pnpm bench:generate`, which writes their PDFs, their ground truth and
-  their entries in `corpus-v1.json`; `node tools/bench/publish.ts` uploads the four new files to the
-  `bench-corpus-v1` release; then refresh the four baselines and `BENCHMARK.md` as its "Regression
-  gate" section says, and commit all of it together. Until then the gate does not cover this change's
-  two cases, only that the earlier categories don't get worse.
-- Not done here: README's and BENCHMARK.md's tables have no row for the two categories.
+- The two categories are in the public corpus and the gate since 2027-01-01, with their ground truth. Until then CI
+  scored them only because `playwright test -c tools/bench run` also matched the generator: the filter is looked for
+  in the whole path, and GitHub's folder is `/home/runner/`. So CI made its own copy of every synthetic category and
+  scored that, not the released files. The filters now name the file (`run.bench`, `generate.bench`).
 - Tests: `packages/core/test/faint.test.ts`, `clean.test.ts` (`marksOfWriting`),
   `orientation.test.ts`, `skew.test.ts`, `apps/web/test/summary.test.ts`, and one end-to-end test
   in `e2e/ocr.spec.ts` (a short upside-down page and a faint page).

@@ -29,7 +29,7 @@ the **same PDF**. The page images are never touched, so the document looks exact
 ## Features
 
 - **Private** - all the reading happens in your browser. [What is counted](#privacy).
-- **Accurate** - 0.07% of characters wrong on simulated office scans, about 6% on old real ones. [Measured](#accuracy)
+- **Accurate** - 0.04% of characters wrong on simulated office scans, about 6% on old real ones. [Measured](#accuracy)
   on 549 pages.
 - **123 languages** - mix up to 4 in one document.
 - **PDFs and photos** - scans, JPG, PNG and WebP images, and password-protected PDFs.
@@ -55,18 +55,18 @@ Characters read wrong, on test pages with known text. Lower is better. Of the 54
 
 |                                           | ClearScan    | Tesseract command line |
 | ----------------------------------------- | ------------ | ---------------------- |
-| Office scan, 200 dpi (simulated)          | **0.07%**    | 0.64%                  |
-| Crooked scan, up to 3 degrees (simulated) | **0.09%**    | 12.73%                 |
-| Phone photo lighting (simulated)          | **0.09%**    | 18.85%                 |
-| Real book from 1827                       | **0.70%**    | 0.77%                  |
-| Real typewritten reports, 1-bit scans     | **7.95%**    | 17.62%                 |
-| **All 45 real pages**                     | **about 6%** | about 14%              |
-| **All 549 pages**                         | **0.82%**    | 3.71%                  |
+| Office scan, 200 dpi (simulated)          | **0.04%**    | 0.53%                  |
+| Crooked scan, up to 3 degrees (simulated) | **0.03%**    | 11.77%                 |
+| Phone photo lighting (simulated)          | **0.05%**    | 15.87%                 |
+| Real book from 1827                       | **0.70%**    | 0.79%                  |
+| Real typewritten reports, 1-bit scans     | **7.95%**    | 12.23%                 |
+| **All 45 real pages**                     | **about 6%** | about 11%              |
+| **All 549 pages**                         | **0.79%**    | 3.08%                  |
 
-Both use the same models and page images, the command line (version 5.5.0) with its default settings. ClearScan also
+Both use the same models and page images, the command line (version 5.5.6) with its default settings. ClearScan also
 cleans and straightens its copy of each page, and tells ink from paper by the paper around it. Tesseract has that last
-setting too (`thresholding_method=2`), and turning it on closes most of the gap on the photos and typed letters. Its
-version matters as well: 5.5.6 got about 11% wrong on the real pages. On the 1827 book the two are too close to call.
+setting too (`thresholding_method=2`), and turning it on closes most of the gap on the photos and typed letters. On
+the 1827 book the two are too close to call.
 
 Results for every category and language, the method and how to run it yourself are in [BENCHMARK.md](BENCHMARK.md).
 

@@ -5,426 +5,536 @@
   "browser": "chromium 160.0.8195.19",
   "tesseractCore": "tesseract.js-core simd-lstm",
   "model": "tessdata_fast eng @ 874164186573",
-  "referenceTesseract": "tesseract 5.5.0",
-  "date": "2026-12-31",
+  "referenceTesseract": "tesseract 5.5.6",
+  "date": "2027-01-01",
   "categories": {
     "clean": {
       "description": "Clean 300 dpi, lossless",
       "ocr": {
-        "cer": 0.05,
-        "wer": 0.46,
+        "cer": 0.04,
+        "wer": 0.34,
         "pages": 40
       },
       "layer": {
-        "cer": 0.05,
-        "wer": 0.46,
+        "cer": 0.04,
+        "wer": 0.35,
         "pages": 40
       },
       "reference": {
-        "cer": 0.05,
-        "wer": 0.4,
+        "cer": 0.04,
+        "wer": 0.32,
         "pages": 40
       },
-      "pagesPerMinute": 33
+      "referenceLocal": {
+        "cer": 0.04,
+        "wer": 0.35,
+        "pages": 40
+      },
+      "pagesPerMinute": 42
     },
     "scan-200": {
       "description": "Typical office scan: 200 dpi JPEG, light noise",
       "ocr": {
-        "cer": 0.07,
-        "wer": 0.47,
+        "cer": 0.04,
+        "wer": 0.3,
         "pages": 40
       },
       "layer": {
-        "cer": 0.07,
-        "wer": 0.47,
+        "cer": 0.04,
+        "wer": 0.31,
         "pages": 40
       },
       "reference": {
-        "cer": 0.64,
-        "wer": 5.54,
+        "cer": 0.53,
+        "wer": 4.72,
         "pages": 40
       },
-      "pagesPerMinute": 42
+      "referenceLocal": {
+        "cer": 0.49,
+        "wer": 4.43,
+        "pages": 40
+      },
+      "pagesPerMinute": 55
     },
     "lowres-150": {
       "description": "Low resolution: 150 dpi, slight blur, JPEG q75",
       "ocr": {
-        "cer": 0.08,
-        "wer": 0.51,
+        "cer": 0.06,
+        "wer": 0.35,
         "pages": 40
       },
       "layer": {
-        "cer": 0.08,
-        "wer": 0.51,
+        "cer": 0.06,
+        "wer": 0.36,
         "pages": 40
       },
       "reference": {
-        "cer": 0.71,
-        "wer": 6.26,
+        "cer": 0.6,
+        "wer": 5.07,
         "pages": 40
       },
-      "pagesPerMinute": 48
+      "referenceLocal": {
+        "cer": 0.59,
+        "wer": 4.96,
+        "pages": 40
+      },
+      "pagesPerMinute": 64
     },
     "noisy": {
       "description": "Heavy noise: 2% salt-and-pepper, blur",
       "ocr": {
-        "cer": 0.1,
-        "wer": 0.6,
+        "cer": 0.06,
+        "wer": 0.35,
         "pages": 40
       },
       "layer": {
-        "cer": 0.1,
-        "wer": 0.6,
+        "cer": 0.06,
+        "wer": 0.36,
         "pages": 40
       },
       "reference": {
-        "cer": 4.1,
-        "wer": 27.29,
+        "cer": 2.87,
+        "wer": 19.93,
         "pages": 40
       },
-      "pagesPerMinute": 39
+      "referenceLocal": {
+        "cer": 2.78,
+        "wer": 18.95,
+        "pages": 40
+      },
+      "pagesPerMinute": 50
     },
     "skewed": {
       "description": "Crooked scan: up to 3 degrees of skew",
       "ocr": {
-        "cer": 0.09,
-        "wer": 0.32,
+        "cer": 0.03,
+        "wer": 0.17,
         "pages": 40
       },
       "layer": {
-        "cer": 0.09,
-        "wer": 0.32,
+        "cer": 0.03,
+        "wer": 0.17,
         "pages": 40
       },
       "reference": {
-        "cer": 12.73,
-        "wer": 16.56,
+        "cer": 11.77,
+        "wer": 14.72,
         "pages": 40
       },
-      "pagesPerMinute": 34
+      "referenceLocal": {
+        "cer": 13.34,
+        "wer": 16.41,
+        "pages": 40
+      },
+      "pagesPerMinute": 46
     },
     "small-print": {
       "description": "Small print: 8 pt text at 200 dpi",
       "ocr": {
-        "cer": 0.06,
-        "wer": 0.4,
+        "cer": 0.05,
+        "wer": 0.28,
         "pages": 40
       },
       "layer": {
-        "cer": 0.07,
-        "wer": 0.41,
+        "cer": 0.05,
+        "wer": 0.29,
         "pages": 40
       },
       "reference": {
-        "cer": 0.79,
-        "wer": 6.72,
+        "cer": 0.61,
+        "wer": 5.25,
         "pages": 40
       },
-      "pagesPerMinute": 24
+      "referenceLocal": {
+        "cer": 0.6,
+        "wer": 5,
+        "pages": 40
+      },
+      "pagesPerMinute": 33
     },
     "two-column": {
       "description": "Two-column layout (reading order)",
       "ocr": {
-        "cer": 0.09,
-        "wer": 0.76,
+        "cer": 0.04,
+        "wer": 0.28,
         "pages": 40
       },
       "layer": {
-        "cer": 0.09,
-        "wer": 0.78,
+        "cer": 0.05,
+        "wer": 0.31,
         "pages": 40
       },
       "reference": {
-        "cer": 0.64,
-        "wer": 5.33,
+        "cer": 0.56,
+        "wer": 4.58,
         "pages": 40
       },
-      "pagesPerMinute": 36
+      "referenceLocal": {
+        "cer": 0.55,
+        "wer": 4.56,
+        "pages": 40
+      },
+      "pagesPerMinute": 47
     },
     "rotated": {
       "description": "Pages stored with /Rotate 90/180/270",
       "ocr": {
-        "cer": 0.07,
-        "wer": 0.45,
+        "cer": 0.04,
+        "wer": 0.29,
         "pages": 40
       },
       "layer": {
-        "cer": 0.07,
-        "wer": 0.45,
+        "cer": 0.04,
+        "wer": 0.29,
         "pages": 40
       },
       "reference": {
-        "cer": 0.64,
-        "wer": 5.54,
+        "cer": 0.54,
+        "wer": 4.67,
         "pages": 40
       },
-      "pagesPerMinute": 42
+      "referenceLocal": {
+        "cer": 0.51,
+        "wer": 4.4,
+        "pages": 40
+      },
+      "pagesPerMinute": 55
     },
     "french": {
       "description": "French text (Hugo), 200 dpi scan",
       "ocr": {
-        "cer": 0.1,
-        "wer": 0.55,
+        "cer": 0.07,
+        "wer": 0.36,
         "pages": 12
       },
       "layer": {
-        "cer": 0.1,
-        "wer": 0.55,
+        "cer": 0.07,
+        "wer": 0.36,
         "pages": 12
       },
       "reference": {
-        "cer": 0.41,
-        "wer": 2.84,
+        "cer": 0.36,
+        "wer": 2.35,
         "pages": 12
       },
-      "pagesPerMinute": 41
+      "referenceLocal": {
+        "cer": 0.39,
+        "wer": 2.5,
+        "pages": 12
+      },
+      "pagesPerMinute": 52
     },
     "german": {
       "description": "German text (Kafka), 200 dpi scan",
       "ocr": {
-        "cer": 0.06,
-        "wer": 0.47,
+        "cer": 0.02,
+        "wer": 0.18,
         "pages": 12
       },
       "layer": {
-        "cer": 0.06,
-        "wer": 0.5,
+        "cer": 0.03,
+        "wer": 0.24,
         "pages": 12
       },
       "reference": {
-        "cer": 0.74,
-        "wer": 6.3,
+        "cer": 0.46,
+        "wer": 4.24,
         "pages": 12
       },
-      "pagesPerMinute": 34
+      "referenceLocal": {
+        "cer": 0.46,
+        "wer": 4.26,
+        "pages": 12
+      },
+      "pagesPerMinute": 44
     },
     "spanish": {
       "description": "Spanish text (Cervantes), 200 dpi scan",
       "ocr": {
         "cer": 0.04,
-        "wer": 0.21,
+        "wer": 0.15,
         "pages": 12
       },
       "layer": {
         "cer": 0.04,
-        "wer": 0.21,
+        "wer": 0.15,
         "pages": 12
       },
       "reference": {
-        "cer": 0.39,
-        "wer": 3.36,
+        "cer": 0.35,
+        "wer": 2.94,
         "pages": 12
       },
-      "pagesPerMinute": 38
+      "referenceLocal": {
+        "cer": 0.33,
+        "wer": 2.54,
+        "pages": 12
+      },
+      "pagesPerMinute": 52
     },
     "portuguese": {
       "description": "Portuguese text (Machado de Assis), 200 dpi scan",
       "ocr": {
-        "cer": 0.08,
-        "wer": 0.45,
+        "cer": 0.05,
+        "wer": 0.24,
         "pages": 12
       },
       "layer": {
-        "cer": 0.08,
-        "wer": 0.54,
+        "cer": 0.06,
+        "wer": 0.3,
         "pages": 12
       },
       "reference": {
-        "cer": 0.72,
-        "wer": 5.89,
+        "cer": 0.47,
+        "wer": 3.95,
         "pages": 12
       },
-      "pagesPerMinute": 39
+      "referenceLocal": {
+        "cer": 0.57,
+        "wer": 4.19,
+        "pages": 12
+      },
+      "pagesPerMinute": 52
     },
     "hindi": {
       "description": "Hindi text (Premchand), 200 dpi scan",
       "ocr": {
-        "cer": 0.27,
-        "wer": 0.94,
+        "cer": 0.23,
+        "wer": 0.85,
         "pages": 12
       },
       "layer": {
-        "cer": 0.24,
-        "wer": 0.99,
+        "cer": 0.23,
+        "wer": 1.05,
         "pages": 12
       },
       "reference": {
-        "cer": 1.53,
-        "wer": 7.21,
+        "cer": 1.26,
+        "wer": 5.96,
         "pages": 12
       },
-      "pagesPerMinute": 33
+      "referenceLocal": {
+        "cer": 1.29,
+        "wer": 5.96,
+        "pages": 12
+      },
+      "pagesPerMinute": 42
     },
     "urdu": {
       "description": "Urdu text in Nastaliq (Nazir Ahmad), 200 dpi scan",
       "ocr": {
-        "cer": 22.09,
-        "wer": 64.19,
+        "cer": 21.9,
+        "wer": 63.47,
         "pages": 12
       },
       "layer": {
-        "cer": 22.06,
-        "wer": 64.16,
+        "cer": 21.87,
+        "wer": 63.44,
         "pages": 12
       },
       "reference": {
-        "cer": 28.02,
-        "wer": 67.64,
+        "cer": 21.24,
+        "wer": 63.95,
         "pages": 12
       },
-      "pagesPerMinute": 63
+      "referenceLocal": {
+        "cer": 21.34,
+        "wer": 64.02,
+        "pages": 12
+      },
+      "pagesPerMinute": 85
     },
     "arabic": {
       "description": "Arabic text (al-Manfaluti), 200 dpi scan",
       "ocr": {
-        "cer": 2.64,
-        "wer": 12.98,
+        "cer": 2.6,
+        "wer": 12.75,
         "pages": 12
       },
       "layer": {
-        "cer": 2.64,
-        "wer": 12.98,
+        "cer": 2.61,
+        "wer": 12.78,
         "pages": 12
       },
       "reference": {
-        "cer": 10.94,
-        "wer": 24.71,
+        "cer": 6.94,
+        "wer": 19.94,
         "pages": 12
       },
-      "pagesPerMinute": 56
+      "referenceLocal": {
+        "cer": 4.53,
+        "wer": 17.68,
+        "pages": 12
+      },
+      "pagesPerMinute": 73
     },
     "chinese": {
       "description": "Simplified Chinese text (Lu Xun), 200 dpi scan",
       "ocr": {
-        "cer": 4.16,
+        "cer": 4.44,
         "wer": null,
         "pages": 12
       },
       "layer": {
-        "cer": 4.18,
+        "cer": 4.46,
         "wer": null,
         "pages": 12
       },
       "reference": {
-        "cer": 4.58,
+        "cer": 4.23,
         "wer": null,
         "pages": 12
       },
-      "pagesPerMinute": 22
+      "referenceLocal": {
+        "cer": 4.91,
+        "wer": null,
+        "pages": 12
+      },
+      "pagesPerMinute": 29
     },
     "photo": {
       "description": "Phone photo: uneven light, a soft shadow, sensor noise",
       "ocr": {
-        "cer": 0.09,
-        "wer": 0.46,
+        "cer": 0.05,
+        "wer": 0.28,
         "pages": 20
       },
       "layer": {
-        "cer": 0.09,
-        "wer": 0.46,
+        "cer": 0.05,
+        "wer": 0.28,
         "pages": 20
       },
       "reference": {
-        "cer": 18.85,
-        "wer": 19.95,
+        "cer": 15.87,
+        "wer": 17.05,
         "pages": 20
       },
-      "pagesPerMinute": 35
+      "referenceLocal": {
+        "cer": 0.06,
+        "wer": 0.32,
+        "pages": 20
+      },
+      "pagesPerMinute": 47
     },
     "bitonal": {
       "description": "Black-and-white scan: 8 pt text, 200 dpi, 1 bit",
       "ocr": {
-        "cer": 0.16,
-        "wer": 0.92,
+        "cer": 0.1,
+        "wer": 0.54,
         "pages": 20
       },
       "layer": {
-        "cer": 0.16,
-        "wer": 0.97,
+        "cer": 0.11,
+        "wer": 0.59,
         "pages": 20
       },
       "reference": {
-        "cer": 0.83,
-        "wer": 6.33,
+        "cer": 0.64,
+        "wer": 5.17,
         "pages": 20
       },
-      "pagesPerMinute": 24
+      "referenceLocal": {
+        "cer": 0.64,
+        "wer": 5.17,
+        "pages": 20
+      },
+      "pagesPerMinute": 34
     },
     "faint": {
       "description": "Faint print: light grey ink on white, 200 dpi scan",
       "ocr": {
-        "cer": 0.09,
-        "wer": 0.46,
+        "cer": 0.06,
+        "wer": 0.32,
         "pages": 12
       },
       "layer": {
-        "cer": 0.09,
-        "wer": 0.49,
+        "cer": 0.06,
+        "wer": 0.32,
         "pages": 12
       },
       "reference": {
-        "cer": 1.92,
-        "wer": 15.44,
+        "cer": 2.94,
+        "wer": 21.28,
         "pages": 12
       },
-      "pagesPerMinute": 33
+      "referenceLocal": {
+        "cer": 100,
+        "wer": 100,
+        "pages": 12
+      },
+      "pagesPerMinute": 44
     },
     "turned-short": {
       "description": "Short pages (12 words) scanned sideways or upside down, no /Rotate",
       "ocr": {
-        "cer": 6.1,
-        "wer": 8.33,
+        "cer": 12.08,
+        "wer": 16.67,
         "pages": 12
       },
       "layer": {
-        "cer": 6.1,
-        "wer": 8.33,
+        "cer": 12.08,
+        "wer": 16.67,
         "pages": 12
       },
       "reference": {
-        "cer": 57.92,
-        "wer": 65.97,
+        "cer": 57.79,
+        "wer": 68.06,
         "pages": 12
       },
-      "pagesPerMinute": 78
+      "referenceLocal": {
+        "cer": 56.62,
+        "wer": 67.36,
+        "pages": 12
+      },
+      "pagesPerMinute": 117
     },
     "register": {
       "description": "Register entries (codes, e-mails) in 7 pt, every second page smeared, 220 dpi scan",
       "ocr": {
-        "cer": 3.57,
-        "wer": 16.95,
-        "pages": 12
-      },
-      "layer": {
-        "cer": 3.58,
+        "cer": 3.59,
         "wer": 17.09,
         "pages": 12
       },
-      "reference": {
-        "cer": 6.34,
-        "wer": 16.52,
+      "layer": {
+        "cer": 3.6,
+        "wer": 17.23,
         "pages": 12
       },
-      "pagesPerMinute": 23
+      "reference": {
+        "cer": 6.18,
+        "wer": 15.58,
+        "pages": 12
+      },
+      "referenceLocal": {
+        "cer": 3.53,
+        "wer": 16.24,
+        "pages": 12
+      },
+      "pagesPerMinute": 31
     },
     "register-columns": {
       "description": "The same register entries in two columns",
       "ocr": {
-        "cer": 3.65,
+        "cer": 3.68,
         "wer": 12.3,
         "pages": 12
       },
       "layer": {
-        "cer": 3.65,
+        "cer": 3.68,
         "wer": 12.3,
         "pages": 12
       },
       "reference": {
-        "cer": 3.91,
-        "wer": 10.88,
+        "cer": 3.59,
+        "wer": 10.49,
         "pages": 12
       },
-      "pagesPerMinute": 9
+      "referenceLocal": {
+        "cer": 2.62,
+        "wer": 10.02,
+        "pages": 12
+      },
+      "pagesPerMinute": 12
     },
     "historical-1827": {
       "description": "Real 1827 book scan (Wikisource-validated transcription)",
@@ -439,11 +549,16 @@
         "pages": 15
       },
       "reference": {
-        "cer": 0.77,
-        "wer": 3.62,
+        "cer": 0.79,
+        "wer": 3.4,
         "pages": 15
       },
-      "pagesPerMinute": 82
+      "referenceLocal": {
+        "cer": 0.77,
+        "wer": 3.47,
+        "pages": 15
+      },
+      "pagesPerMinute": 108
     },
     "typescripts": {
       "description": "Real typewritten reports, 200 dpi black-and-white scans (Wikisource-validated)",
@@ -458,11 +573,16 @@
         "pages": 21
       },
       "reference": {
-        "cer": 17.62,
-        "wer": 35.97,
+        "cer": 12.23,
+        "wer": 32.71,
         "pages": 21
       },
-      "pagesPerMinute": 43
+      "referenceLocal": {
+        "cer": 12.23,
+        "wer": 32.71,
+        "pages": 21
+      },
+      "pagesPerMinute": 57
     },
     "letters": {
       "description": "Real typed letters, 300 dpi greyscale archive scans (Wikisource-validated)",
@@ -477,27 +597,37 @@
         "pages": 9
       },
       "reference": {
-        "cer": 24.54,
-        "wer": 36.84,
+        "cer": 22.61,
+        "wer": 35.77,
         "pages": 9
       },
-      "pagesPerMinute": 38
+      "referenceLocal": {
+        "cer": 7.94,
+        "wer": 20.43,
+        "pages": 9
+      },
+      "pagesPerMinute": 47
     }
   },
   "overall": {
     "ocr": {
-      "cer": 0.82,
-      "wer": 2.83,
+      "cer": 0.79,
+      "wer": 2.62,
       "pages": 549
     },
     "layer": {
-      "cer": 0.82,
-      "wer": 2.84,
+      "cer": 0.79,
+      "wer": 2.64,
       "pages": 549
     },
     "reference": {
-      "cer": 3.71,
-      "wer": 10.86,
+      "cer": 3.08,
+      "wer": 9.28,
+      "pages": 549
+    },
+    "referenceLocal": {
+      "cer": 4.58,
+      "wer": 10.32,
       "pages": 549
     }
   }

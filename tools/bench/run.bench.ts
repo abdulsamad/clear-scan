@@ -1,16 +1,17 @@
 // Accuracy benchmark runner.
 //   pnpm bench               quick set (first pages of each category) - the pull-request gate
-//   pnpm bench:full          all pages, plus the native Tesseract reference column
+//   pnpm bench:full          all pages, plus the two native Tesseract columns
 // Env: BENCH_SET=pr|full, BENCH_REFERENCE=1 (needs `tesseract` on PATH),
 //      BENCH_UPDATE_BASELINE=1 to accept the current scores as the new baseline.
 // Baselines are per operating system (baseline-<set>-<platform>.json): the browser draws page images
 // slightly differently on each (ADR 3), which moves CER by more than the gate's tolerance.
 
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { expect, type Page, test } from '@playwright/test';
 import modelManifest from '../../packages/core/src/langs/manifest.json' with { type: 'json' };
 import { corpusDir, manifestPath, repoRoot, resultsDir, truthDir } from './paths';
@@ -39,6 +40,7 @@ interface CategoryResult {
   ocr: Rates;
   layer: Rates;
   reference?: Rates;
+  referenceLocal?: Rates;
   pagesPerMinute: number;
 }
 interface Results {
@@ -51,7 +53,7 @@ interface Results {
   referenceTesseract?: string;
   date: string;
   categories: Record<string, CategoryResult>;
-  overall: { ocr: Rates; layer: Rates; reference?: Rates };
+  overall: { ocr: Rates; layer: Rates; reference?: Rates; referenceLocal?: Rates };
 }
 
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
@@ -60,15 +62,34 @@ const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
 };
 const sha256 = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
-function referenceText(png: Buffer, dpi: number, work: string, language: string): string {
-  const image = join(work, 'page.png');
-  writeFileSync(image, png);
+/** Tesseract's own way to tell ink from paper by the paper around it, as ClearScan does (ADR 52). */
+const LOCAL_THRESHOLD = ['-c', 'thresholding_method=2'];
+
+async function referenceText(image: string, dpi: number, language: string, settings: string[] = []) {
   const tessdata = join(repoRoot, '.cache/tessdata', modelManifest.commit);
-  return execFileSync(
+  const { stdout } = await promisify(execFile)(
     'tesseract',
-    [image, 'stdout', '--tessdata-dir', tessdata, '-l', language, '--oem', '1', '--dpi', String(dpi)],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 },
+    [
+      image,
+      'stdout',
+      '--tessdata-dir',
+      tessdata,
+      '-l',
+      language,
+      '--oem',
+      '1',
+      '--dpi',
+      String(dpi),
+      ...settings,
+    ],
+    {
+      encoding: 'utf8',
+      maxBuffer: 1 << 26,
+      // Two run at once: with a thread per core each, they slow each other down.
+      env: { ...process.env, OMP_THREAD_LIMIT: '1' },
+    },
   );
+  return stdout;
 }
 
 async function runCategory(page: Page, category: ManifestCategory, truth: string[], work: string) {
@@ -88,6 +109,7 @@ async function runCategory(page: Page, category: ManifestCategory, truth: string
   const ocr: PageScore[] = [];
   const layer: PageScore[] = [];
   const reference: PageScore[] = [];
+  const referenceLocal: PageScore[] = [];
   const language = category.language ?? 'eng';
   const words = !category.unspaced;
   for (const [i, reference_] of truth.entries()) {
@@ -98,22 +120,23 @@ async function runCategory(page: Page, category: ManifestCategory, truth: string
         pngBase64: string;
         dpi: number;
       };
-      reference.push(
-        scorePage(
-          referenceText(Buffer.from(rendered.pngBase64, 'base64'), rendered.dpi, work, language),
-          reference_,
-          words,
-        ),
-      );
+      const image = join(work, 'page.png');
+      writeFileSync(image, Buffer.from(rendered.pngBase64, 'base64'));
+      const [plain, local] = await Promise.all([
+        referenceText(image, rendered.dpi, language),
+        referenceText(image, rendered.dpi, language, LOCAL_THRESHOLD),
+      ]);
+      reference.push(scorePage(plain, reference_, words));
+      referenceLocal.push(scorePage(local, reference_, words));
     }
   }
   return {
-    scores: { ocr, layer, reference },
+    scores: { ocr, layer, reference, referenceLocal },
     result: {
       description: category.description,
       ocr: aggregate(ocr),
       layer: aggregate(layer),
-      ...(REFERENCE ? { reference: aggregate(reference) } : {}),
+      ...(REFERENCE ? { reference: aggregate(reference), referenceLocal: aggregate(referenceLocal) } : {}),
       pagesPerMinute: Math.round((truth.length / out.seconds) * 60),
     } satisfies CategoryResult,
   };
@@ -128,7 +151,12 @@ test(`accuracy benchmark (${SET} set)`, async ({ page, browser }) => {
     );
   }
   const work = mkdtempSync(join(tmpdir(), 'clearscan-bench-'));
-  const all = { ocr: [] as PageScore[], layer: [] as PageScore[], reference: [] as PageScore[] };
+  const all = {
+    ocr: [] as PageScore[],
+    layer: [] as PageScore[],
+    reference: [] as PageScore[],
+    referenceLocal: [] as PageScore[],
+  };
   const categories: Record<string, CategoryResult> = {};
   for (const category of manifest.categories) {
     const truthFile = JSON.parse(readFileSync(join(truthDir, `${category.id}.json`), 'utf8')) as {
@@ -140,9 +168,10 @@ test(`accuracy benchmark (${SET} set)`, async ({ page, browser }) => {
     all.ocr.push(...scores.ocr);
     all.layer.push(...scores.layer);
     all.reference.push(...scores.reference);
+    all.referenceLocal.push(...scores.referenceLocal);
     console.log(
       `${category.id.padEnd(12)} OCR CER ${result.ocr.cer}%  text-layer CER ${result.layer.cer}%` +
-        (result.reference ? `  native ${result.reference.cer}%` : ''),
+        (result.reference ? `  native ${result.reference.cer}%  local ${result.referenceLocal?.cer}%` : ''),
     );
   }
 
@@ -161,7 +190,9 @@ test(`accuracy benchmark (${SET} set)`, async ({ page, browser }) => {
     overall: {
       ocr: aggregate(all.ocr),
       layer: aggregate(all.layer),
-      ...(REFERENCE ? { reference: aggregate(all.reference) } : {}),
+      ...(REFERENCE
+        ? { reference: aggregate(all.reference), referenceLocal: aggregate(all.referenceLocal) }
+        : {}),
     },
   };
   mkdirSync(resultsDir, { recursive: true });
