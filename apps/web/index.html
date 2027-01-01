@@ -248,21 +248,21 @@
           <summary>How accurate is it?</summary>
           <div class="answer">
             <p>
-              Very accurate on clean print: about 4 characters in 10,000 came out wrong (0.04%) on simulated
-              office scans.
+              Very accurate on clean print: about 4 characters in 10,000 came out wrong (%BENCH_SCAN_200_CER%)
+              on simulated office scans.
             </p>
             <p>
-              Poor scans are harder. In my tests, old typewritten reports had 8% of characters wrong and typed
-              letters 7%. Handwriting isn't read well.
+              Poor scans are harder. In my tests, old typewritten reports had %BENCH_TYPESCRIPTS_CER_ROUND% of
+              characters wrong and typed letters %BENCH_LETTERS_CER_ROUND%. Handwriting isn't read well.
             </p>
             <p>
               Language matters too. English, French, German, Spanish, Portuguese and Hindi read best. Arabic
-              had about 3% wrong and Simplified Chinese about 4%. Most printed Urdu reads poorly, with 22%
-              wrong.
+              had about %BENCH_ARABIC_CER_ROUND% wrong and Simplified Chinese about %BENCH_CHINESE_CER_ROUND%.
+              Most printed Urdu reads poorly, with %BENCH_URDU_CER_ROUND% wrong.
             </p>
             <p>
-              These numbers come from 549 test pages in nine languages, most of them simulated scans. I
-              haven't measured the other languages yet. See
+              These numbers come from %BENCH_ALL_PAGES% test pages in nine languages, most of them simulated
+              scans. I haven't measured the other languages yet. See
               <a href="%BRAND_REPO_URL%/blob/main/BENCHMARK.md" target="_blank" rel="noopener"
                 >all the test results</a
               >.

@@ -134,8 +134,8 @@
         <div class="prose">
           <p>
             It uses Tesseract, the engine desktop OCRmyPDF uses, with the same models, and does a similar job
-            to <code>ocrmypdf --redo-ocr</code>. On 549 test pages with known correct text, 504 of them
-            simulated scans, this is how many characters it got wrong:
+            to <code>ocrmypdf --redo-ocr</code>. On %BENCH_ALL_PAGES% test pages with known correct text,
+            %BENCH_SIMULATED_PAGES% of them simulated scans, this is how many characters it got wrong:
           </p>
           <div class="table glass">
             <table>
@@ -148,41 +148,41 @@
               <tbody>
                 <tr>
                   <th scope="row">Office scan, 200 dpi (simulated)</th>
-                  <td class="num">0.04%</td>
+                  <td class="num">%BENCH_SCAN_200_CER%</td>
                 </tr>
                 <tr>
                   <th scope="row">Crooked scan, up to 3 degrees (simulated)</th>
-                  <td class="num">0.03%</td>
+                  <td class="num">%BENCH_SKEWED_CER%</td>
                 </tr>
                 <tr>
                   <th scope="row">Phone-photo lighting (simulated)</th>
-                  <td class="num">0.05%</td>
+                  <td class="num">%BENCH_PHOTO_CER%</td>
                 </tr>
                 <tr>
                   <th scope="row">Real 1827 book scan</th>
-                  <td class="num">0.70%</td>
+                  <td class="num">%BENCH_HISTORICAL_1827_CER%</td>
                 </tr>
                 <tr>
                   <th scope="row">Real typewritten reports, black-and-white scans</th>
-                  <td class="num">7.95%</td>
+                  <td class="num">%BENCH_TYPESCRIPTS_CER%</td>
                 </tr>
                 <tr>
                   <th scope="row">Small, partly smeared print in two columns (simulated)</th>
-                  <td class="num">3.68%</td>
+                  <td class="num">%BENCH_REGISTER_COLUMNS_CER%</td>
                 </tr>
                 <tr>
-                  <th scope="row">All 45 real pages</th>
-                  <td class="num">about 6%</td>
+                  <th scope="row">All %BENCH_REAL_PAGES% real pages</th>
+                  <td class="num">about %BENCH_REAL_CER_ROUND%</td>
                 </tr>
                 <tr>
-                  <th scope="row">All 549 pages</th>
-                  <td class="num">0.79%</td>
+                  <th scope="row">All %BENCH_ALL_PAGES% pages</th>
+                  <td class="num">%BENCH_ALL_CER%</td>
                 </tr>
               </tbody>
             </table>
           </div>
           <p class="source">
-            From the full run of 2027-01-01.
+            From the full run of %BENCH_DATE%.
             <a href="%BRAND_REPO_URL%/blob/main/BENCHMARK.md" target="_blank" rel="noopener"
               >Every result, and how to reproduce it</a
             >.

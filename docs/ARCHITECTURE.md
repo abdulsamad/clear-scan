@@ -318,6 +318,10 @@ typecheck, unit, build, e2e in Chromium; benchmark quick set on pull requests an
 that touch OCR, not again after a merge; e2e in all three browsers when started by hand) and
 `full-benchmark.yml` (full benchmark + native reference, weekly and by hand).
 
+Every published accuracy figure comes from the last accepted full run, `tools/bench/baseline-full-linux.json`: the
+pages through `%BENCH_...%` placeholders, `BENCHMARK.md` and README through `pnpm bench:report`. The weekly run says what
+changed, and `pnpm bench:update` publishes it through a pull request (ADR 80).
+
 ## 6. Performance envelope (measured)
 
 | Scenario                                      | Number                                                                                       | Source      |
@@ -486,3 +490,4 @@ that touch OCR, not again after a merge; e2e in all three browsers when started 
 | [77](adr/0077-headline-story.md)            | The headline shows a bad scan put straight and made searchable           |
 | [78](adr/0078-asking-for-a-star.md)         | People who keep coming back are asked for a star, once                   |
 | [79](adr/0079-example-on-the-home-page.md)  | The home page shows a line of text before and after                      |
+| [80](adr/0080-published-figures.md)         | Accuracy figures come from one file, updated through a pull request      |

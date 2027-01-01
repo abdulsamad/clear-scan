@@ -54,6 +54,8 @@ Narrower runs:
 ```bash
 pnpm test packages/core/test/tokenizer.test.ts
 pnpm e2e --project=chromium e2e/ocr.spec.ts
+pnpm bench:report                 # BENCHMARK.md and README's figures from baseline-full-linux.json
+pnpm bench:update                 # maintainers: publish the last weekly run's figures; asks, then opens a PR
 ```
 
 - **E2E tests serve the production build** (`vite preview` on port 4173), so run `pnpm build` after
@@ -94,12 +96,13 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `apps/web/sw/`, `apps/web/vite/sw.ts`       | The service worker (`sw.ts`, with its pure routing in `rules.ts`) and the build step that compiles it into `/sw.js` with the precache list. ADR 46.                 |
 | `apps/web/vite/seo.ts`, `apps/web/404.html` | Build plugin: `sitemap.xml` (every page), `robots.txt` and the home page's JSON-LD from `brand.json`; the real 404 page. ADR 48.                                    |
 | `apps/web/vite/pages.ts`, `partials/`       | The site's pages (the one list for build inputs, sitemap and dist check) and the parts they share: head, social tags, top bar, footer. ADR 54.                      |
+| `apps/web/vite/figures.ts`                  | Build plugin: fills `%BENCH_...%` in the pages from the last accepted full benchmark run. ADR 80.                                                                   |
 | `apps/web/<guide>/index.html`               | The guides: static, no script but the theme's (`src/guide.ts`) and the page view count, every claim from README, BENCHMARK.md or an ADR. ADR 54.                    |
 | `apps/web/src/usage.ts`                     | Sends the one anonymous usage event (skipped under Global Privacy Control).                                                                                         |
 | `apps/web/public/outside.js`                | Loads the one outside script, Cloudflare's page view count: pinned by address and hash, skipped under Global Privacy Control, and nothing may depend on it. ADR 76. |
 | `functions/api/event.ts`                    | The only server code: validates and stores the usage event in Workers Analytics Engine.                                                                             |
 | `e2e/`                                      | Playwright tests on synthetic PDFs built in `e2e/fixtures.ts`.                                                                                                      |
-| `tools/bench/`                              | Accuracy benchmark: corpus, runner, scoring, report, per-OS baselines.                                                                                              |
+| `tools/bench/`                              | Accuracy benchmark: corpus, runner, scoring, report, per-OS baselines. `changes.ts`, `claims.ts` and `update.ts` publish its figures (ADR 80).                      |
 | `tools/spikes/`, `apps/web/spikes/`         | Measurement spikes behind ADRs 4-9. Harness pages are dev-server only.                                                                                              |
 | `tools/langs/hash-models.ts`                | Maintainer script: rehashes every language model into the manifest (needs `gh`).                                                                                    |
 | `scripts/`                                  | Build checks, `THIRD_PARTY_NOTICES.md` generator, brand assets, README and manifest screenshots, the sample PDF (ADR 63).                                           |
@@ -215,7 +218,8 @@ and the conversion waits until its copies are released.
 | The CSP or any network access                                | Needs an ADR. `e2e/languages.spec.ts` asserts other hosts are blocked.                                                                                       |
 | The page view script                                         | Read the new file first, then change `outside.js` and `_headers` together and update ADR 76's list of what it sends.                                         |
 | UI                                                           | Use tokens from `tokens.css` only; motion follows ADR 39. Check light and dark mode, phone width, keyboard use and `prefers-reduced-motion`.                 |
-| Product facts in README (languages, speed, privacy, limits)  | Keep the Questions (FAQ) in `apps/web/index.html` and the guides (ADR 54) in step. A unit test checks the guides' figures against BENCHMARK.md.              |
+| Product facts in README (languages, speed, privacy, limits)  | Keep the Questions (FAQ) in `apps/web/index.html` and the guides (ADR 54) in step.                                                                           |
+| An accuracy figure, or a sentence that depends on one        | Never type a figure: use `%BENCH_...%` on the pages and `pnpm bench:report` for README and BENCHMARK.md. List the sentence in `tools/bench/claims.ts`.       |
 | Product name, tagline or links                               | Edit `brand.json`, then follow `docs/RENAMING.md` (`pnpm brand:assets`, `pnpm readme:screenshots`).                                                          |
 | Architecture, a module's responsibility or a measured number | Update `docs/ARCHITECTURE.md` (and this file if the map or rules change).                                                                                    |
 

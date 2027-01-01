@@ -21,7 +21,8 @@
     "bench": "playwright test -c tools/bench run.bench",
     "bench:full": "BENCH_SET=full BENCH_REFERENCE=1 playwright test -c tools/bench run.bench",
     "bench:fetch": "node tools/bench/fetch.ts",
-    "bench:report": "node tools/bench/report.ts"
+    "bench:report": "node tools/bench/report.ts",
+    "bench:update": "node tools/bench/update.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

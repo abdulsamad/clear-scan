@@ -7,4 +7,6 @@ export const corpusVersion = 1;
 export const corpusDir = join(repoRoot, '.cache/bench', `corpus-v${corpusVersion}`);
 export const manifestPath = join(benchDir, `corpus-v${corpusVersion}.json`);
 export const truthDir = join(benchDir, 'truth');
+/** The last accepted full run on Linux: the gate's baseline and every published figure (ADR 80). */
+export const publishedPath = join(benchDir, 'baseline-full-linux.json');
 export const resultsDir = join(benchDir, 'results');
