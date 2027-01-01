@@ -3,7 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <!-- A guide (ADR 54): no script but the page view count (ADR 76), and every claim matches README.md, BENCHMARK.md or an ADR (53). -->
+    <!-- partial:theme -->
+    <!-- A guide (ADR 54): no script but the theme (ADR 56) and the page view count (ADR 76), and every claim matches README.md, BENCHMARK.md or an ADR (53). -->
     <title>OCR a password-protected PDF, privately - %BRAND_NAME%</title>
     <meta
       name="description"
@@ -13,6 +14,7 @@
     <!-- partial:head -->
     <!-- partial:views -->
     <link rel="stylesheet" href="/src/styles/guide.css" />
+    <script type="module" src="/src/guide.ts"></script>
   </head>
   <body>
     <div class="backdrop" aria-hidden="true"></div>

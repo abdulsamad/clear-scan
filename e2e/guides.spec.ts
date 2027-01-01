@@ -1,6 +1,6 @@
-// The guides (ADR 54): each page names itself to search engines and to sharing, loads
-// under the production CSP with only the page view script (ADR 76), links only to pages that answer, and the Hindi
-// guide's button opens the tool with Hindi chosen for that visit only.
+// The guides (ADR 54): each page names itself to search engines and to sharing, loads under the production CSP with
+// only the theme (ADR 56) and page view (ADR 76) scripts, links only to pages that answer, and the Hindi guide's
+// button opens the tool with Hindi chosen for that visit only.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -28,7 +28,9 @@ async function withProductionCsp(page: Page) {
 const content = (page: Page, selector: string) => page.locator(selector).getAttribute('content');
 
 for (const path of guides) {
-  test(`${path} names itself, has one script, and loads under the CSP without errors`, async ({ page }) => {
+  test(`${path} names itself, has only its own scripts, and loads under the CSP without errors`, async ({
+    page,
+  }) => {
     await withProductionCsp(page);
     const problems: string[] = [];
     page.on('console', (message) => {
@@ -52,7 +54,13 @@ for (const path of guides) {
     expect(await content(page, 'meta[property="og:title"]')).toBe(title);
     expect(await content(page, 'meta[property="og:description"]')).toBe(description);
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
-    await expect(page.locator('script')).toHaveCount(1); // the page view count (ADR 76)
+    // The theme (ADR 56) and the page view count (ADR 76), and not the tool's code.
+    const scripts = await page
+      .locator('script')
+      .evaluateAll((all) =>
+        all.map((script) => script.getAttribute('src')?.replace(/-[\w-]{8}\.js$/, '') ?? 'inline'),
+      );
+    expect(scripts.sort()).toEqual(['/assets/guide', '/assets/theme', '/outside.js', '/theme-boot.js']);
     await expect(page.locator('meta[name="robots"]')).toHaveCount(0);
     // The footer says which guide this is.
     const current = page.getByRole('navigation', { name: 'Guides' }).locator('[aria-current="page"]');

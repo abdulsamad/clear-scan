@@ -61,3 +61,27 @@ test('holding Enter on the theme button switches once, instead of flashing the p
   await page.keyboard.press('Enter'); // a new press still works
   await expect.poll(() => page.evaluate(theme)).toBe('auto');
 });
+
+test('a theme picked on the home page holds on a guide, from before it is drawn, and can be changed there', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+  // What the page has when its body starts: the boot script has run, the button's code has not.
+  await page.addInitScript(() => {
+    new MutationObserver((_, observer) => {
+      if (!document.body) return;
+      observer.disconnect();
+      document.documentElement.dataset.first = document.documentElement.dataset.theme ?? 'none';
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await page.goto('/ocr-hindi-pdf/');
+  await expect(page.locator('html')).toHaveAttribute('data-first', 'dark');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(11, 12, 16)');
+
+  await page.getByRole('button', { name: 'Switch to light theme' }).click();
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(243, 244, 248)');
+  await page.goto('/');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(243, 244, 248)');
+});

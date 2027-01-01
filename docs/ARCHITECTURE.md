@@ -97,7 +97,7 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   vite/pages.ts         the site's pages: build inputs, sitemap and dist check; puts partials/ in place (ADR 54)
   partials/             what every page shares: head, social tags and canonical link, top bar, footer
   404.html              the real 404 page: no script, noindex (ADR 48)
-  <guide>/index.html    guides for searches people make: static, no script but the page view count (ADR 54, 76)
+  <guide>/index.html    guides for searches people make: static, no script but the theme and the page view count (ADR 54, 56, 76)
   spikes/, bench/       dev-server-only harness pages (never in the build)
 functions/api/event.ts  Cloudflare Pages Function: validates and stores the usage event (ADR 13)
 wrangler.toml         Pages settings read by every Git build: output dir, Analytics Engine binding
@@ -297,7 +297,7 @@ than 80, with their place on the page as shown (ADR 68).
   without one it serves `index.html` with 200 for all of them. `check-dist.ts` fails if any of the three is
   missing (ADR 48), or any page in `vite/pages.ts`, or if a page doesn't name itself as canonical (ADR 54).
 - The guides (`/make-scanned-pdf-searchable/`, `/fix-bad-ocr-pdf/`, `/ocr-hindi-pdf/`,
-  `/ocr-password-protected-pdf/`) are static pages with no script but the page view count (ADR 76). Only `/` works offline:
+  `/ocr-password-protected-pdf/`) are static pages with no script but the theme (ADR 56) and the page view count (ADR 76). Only `/` works offline:
   the service worker answers navigations to it alone. `/?lang=hin,eng` opens the tool with those languages
   for one visit (ADR 54).
 

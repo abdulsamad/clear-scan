@@ -30,8 +30,10 @@ choice: someone on a light system may still want the dark look, or the other way
   values outside the media query too, so they are written twice; the two blocks must be kept in step.
 - **Switching is instant.** While a new theme is applied every transition is off for a frame
   (`.theme-switching`), so controls don't each fade to the new colours on their own schedule.
-- **The tool's page only.** The picker is in the shared top bar but `hidden` until `theme.ts` runs; the
-  guides and the 404 page have no script (ADR 54), so they keep following the system.
+- **The tool's page and the guides** (the guides since 2027-01-01; before, they followed the system, so someone who had
+  picked dark got a light page on the next click). They load the boot script, and the button's own code after it
+  (`src/guide.ts`), so the theme can be changed back where it is seen. The 404 page has no script and still follows
+  the system: there the button is `hidden`.
 
 ## Considered
 
@@ -44,8 +46,7 @@ choice: someone on a light system may still want the dark look, or the other way
   dismissal handling; the native select needs none.
 - **Applying the stored theme from the module script:** it runs after parsing, so a visitor who picked
   a theme saw the system's for a moment on every load.
-- **The theme on the guides too:** would need the boot script there, against ADR 54's no-script pages,
-  with no picker on them to change it back.
+- **Only the boot script on the guides:** the theme would be right, with no button there to change it back.
 
 ## Consequences
 
