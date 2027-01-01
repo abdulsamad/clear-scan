@@ -316,9 +316,9 @@
               anywhere.
             </p>
             <p>
-              The searchable PDF opens with the same password, unless you choose to make it without one. You
-              can also download the text as a separate file. That txt file has no password, so keep it safe,
-              or skip it if you don't need it.
+              The searchable PDF opens with the same password. You can take it off once the file is converted:
+              press "Remove the password". You can also download the text as a separate file. That txt file
+              has no password, so keep it safe, or skip it if you don't need it.
             </p>
             <p>
               To only remove the password, open the PDF with it and press "Download without password". No
@@ -467,17 +467,11 @@
       </form>
     </template>
 
-    <!-- Once its password has opened a PDF: a copy without it, as it is or searchable (unprotect.ts, ADR 82). -->
+    <!-- A PDF, or its searchable copy, without the password it was opened with (unprotect.ts, ADR 82). -->
     <template id="unprotect-tpl">
       <div class="unprotect" role="group">
-        <button class="btn unprotect-save" type="button">
-          <span class="unprotect-label">Download without password</span>
-        </button>
-        <label class="option">
-          <input type="checkbox" class="unprotect-choice" />
-          Make the searchable PDF without a password too
-        </label>
         <p class="unprotect-note"></p>
+        <button class="btn unprotect-go" type="button"></button>
         <p class="unprotect-said" role="status"></p>
       </div>
     </template>

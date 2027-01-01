@@ -69,6 +69,11 @@ export class Encryption {
      * the file (and what is made from it) too. Undefined for a file anyone can open.
      */
     readonly password?: string,
+    /**
+     * Attached files are encrypted another way than the rest (/EFF), which this doesn't decrypt: they
+     * can only be read while the /Encrypt dictionary is there (ADR 82).
+     */
+    readonly attachmentsApart = false,
   ) {}
 
   /** Changing the document (bit 4) and copying its text (bit 5) are both allowed. */
@@ -148,6 +153,7 @@ export async function openEncryption(context: PDFContext, password?: string): Pr
   let strings: Method;
   let streams: Method;
   let length: number;
+  let attachmentsApart = false;
   if (version === 1 || version === 2) {
     [strings, streams] = ['rc4', 'rc4'];
     length = version === 1 ? 5 : (number(dict, 'Length') ?? 40) / 8;
@@ -164,6 +170,13 @@ export async function openEncryption(context: PDFContext, password?: string): Pr
       throw new ProtectedPdfError('unsupported');
     };
     [strings, streams] = [method('StrF'), method('StmF')];
+    if (dict.has(PDFName.of('EFF'))) {
+      try {
+        attachmentsApart = method('EFF') !== streams;
+      } catch {
+        attachmentsApart = true; // a method this doesn't know: the rest of the file still opens
+      }
+    }
     length = version === 5 ? 32 : 16;
   } else {
     throw new ProtectedPdfError('unsupported');
@@ -213,7 +226,7 @@ export async function openEncryption(context: PDFContext, password?: string): Pr
   }
 
   const encryption = (key: Uint8Array, typed?: string) =>
-    new Encryption(key, revision, strings, streams, encryptMetadata, permissions, typed);
+    new Encryption(key, revision, strings, streams, encryptMetadata, permissions, typed, attachmentsApart);
   // The empty password first, as the user password only (as pdf.js, which draws the pages, tries it):
   // most protected files open with it (ADR 35).
   const anyone = await open(new Uint8Array(), true);

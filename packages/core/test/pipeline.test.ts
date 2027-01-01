@@ -6,6 +6,7 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Recognition, TesseractWorker } from '../src/engine/tesseract';
 import { ocrPdf, type OcrAssets } from '../src/pipeline';
+import { removePassword } from '../src/unprotect';
 
 const engine = vi.hoisted(() => ({
   recognize: vi.fn(),
@@ -277,13 +278,12 @@ describe('ocrPdf on a file that needs a password (ADR 53)', () => {
     await expect(pageTexts(result.pdf)).rejects.toThrow(/password/i);
   });
 
-  it('saves the result without the password when asked, still keeping nothing (ADR 82)', async () => {
+  it('makes a result whose password can be removed afterwards (ADR 82)', async () => {
     fakeEngine(new Map());
-    const options = { assets, createCanvas, workers: 1, password: 'user', removePassword: true };
-    const result = await ocrPdf(input(), options);
-    expect(stores.opened).not.toHaveBeenCalled();
-    expect(new TextDecoder('latin1').decode(result.pdf)).not.toContain('/Encrypt');
-    expect((await pageTexts(result.pdf))[0]).toBe('ProtectedPage1');
+    const result = await ocrPdf(input(), { assets, createCanvas, workers: 1, password: 'user' });
+    const pdf = await removePassword(result.pdf, 'user');
+    expect(new TextDecoder('latin1').decode(pdf)).not.toContain('/Encrypt');
+    expect((await pageTexts(pdf))[0]).toBe('ProtectedPage1');
   });
 
   it('says it needs a password, or that the one given is wrong, before reading anything', async () => {

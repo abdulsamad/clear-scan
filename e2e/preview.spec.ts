@@ -11,6 +11,7 @@ import { PDFDocument, PDFName } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { setOverlay } from './comparison';
 import { type FixturePage, makeScannedPdf, OLD_FORM_TEXT, OLD_PAGE_TEXT } from './fixtures';
+import { pdfWithAttachment, signedPdf } from '../packages/core/test/fixtures/encrypted/variants';
 
 const STANDARD_FONTS = `${dirname(fileURLToPath(import.meta.resolve('pdfjs-dist/package.json')))}/standard_fonts/`;
 
@@ -410,14 +411,20 @@ test('a PDF opened with its password downloads without it, with no conversion (A
   await card.getByLabel('Password for statement.pdf').press('Enter');
 
   const offer = card.getByRole('group', { name: 'Password of statement.pdf' });
-  await expect(offer).toContainText('Without a password, anyone who has the file can open it.');
   await expect(offer).not.toContainText('digitally signed');
-  await expect(offer.getByRole('checkbox')).not.toBeChecked();
   const button = offer.getByRole('button', { name: 'Download without password' });
+  // What it means is read with the button, and it comes after the card's main one.
+  await expect(button).toHaveAccessibleDescription(
+    /Anyone who has the copy can open, print, copy and change it\./,
+  );
+  await expect(card.locator('.convert')).toBeFocused();
+  const top = async () => (await card.locator('.convert').boundingBox())?.y;
+  const convertAt = await top();
   const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
   expect(download.suggestedFilename()).toBe('statement-no-password.pdf');
   await expect(offer.getByRole('status')).toHaveText('Downloaded statement-no-password.pdf.');
   await expect(button).toBeVisible();
+  expect(await top()).toBe(convertAt); // what it says moves nothing above it
   const pdf = new Uint8Array(await readFile(await download.path()));
   expect(new TextDecoder('latin1').decode(pdf)).not.toContain('/Encrypt');
   expect(await pageTexts(pdf)).toEqual(['Protected']);
@@ -425,6 +432,47 @@ test('a PDF opened with its password downloads without it, with no conversion (A
   await expect(card.locator('.job-status')).toHaveText('Ready - 1 page');
   await expect(card.locator('.convert')).toBeVisible();
   expect(events).toEqual([]);
+});
+
+/** Add a file that needs the password "user", open it, and return what its card then offers. */
+async function openProtected(page: Page, name: string, pdf: Uint8Array): Promise<Locator> {
+  await page.goto('/');
+  await drop(page, name, pdf);
+  await page.getByLabel(`Password for ${name}`).fill('user');
+  await page.getByLabel(`Password for ${name}`).press('Enter');
+  return page.getByRole('group', { name: `Password of ${name}` });
+}
+
+test('says that a signed PDF loses its valid signature without its password (ADR 82)', async ({ page }) => {
+  const offer = await openProtected(page, 'signed.pdf', await signedPdf());
+  await expect(offer.getByRole('button')).toHaveAccessibleDescription(
+    /This PDF is digitally signed: a new copy won't have a valid signature\.$/,
+  );
+});
+
+test('refuses to remove a password that attached files need, and says so as an error (ADR 82)', async ({
+  page,
+}) => {
+  let downloads = 0;
+  page.on('download', () => downloads++);
+  const offer = await openProtected(page, 'attached.pdf', await pdfWithAttachment('A note.', true));
+  await offer.getByRole('button', { name: 'Download without password' }).click();
+  const said = offer.getByRole('status');
+  await expect(said).toContainText('attached files are locked separately');
+  await expect(said).toHaveClass(/error/);
+  expect(downloads).toBe(0);
+  await expect(page.locator('.job .convert')).toBeVisible(); // it still converts, with its password
+});
+
+test('a long file name stays inside the card on a phone (ADR 82)', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const name = 'statement_account_0000111122223333_2026_12_december_final.pdf';
+  const offer = await openProtected(page, name, encrypted('user-aes-256'));
+  await offer.getByRole('button', { name: 'Download without password' }).click();
+  const said = offer.getByRole('status');
+  await expect(said).toContainText('Downloaded statement_account');
+  const [text, block] = [await said.boundingBox(), await offer.boundingBox()];
+  expect(text!.x + text!.width).toBeLessThanOrEqual(block!.x + block!.width + 0.5);
 });
 
 test('a PDF without a password offers nothing about one (ADR 82)', async ({ page }) => {

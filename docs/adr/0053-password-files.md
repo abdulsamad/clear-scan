@@ -1,6 +1,6 @@
 # 53. PDFs that need a password open with one typed into their card
 
-Date: 2026-12-10 - Status: accepted; the password can be left out of the output since
+Date: 2026-12-10 - Status: accepted; the password can be taken off the output since
 [ADR 82](0082-remove-password.md)
 
 ## Context

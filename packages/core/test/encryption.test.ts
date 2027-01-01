@@ -11,6 +11,7 @@ import { pageList } from '../src/pages';
 import { extractPages } from '../src/sample';
 import { decodeStream } from '../src/strip/page';
 import { isSigned, removePassword } from '../src/unprotect';
+import { pdfWithAttachment, signedPdf } from './fixtures/encrypted/variants';
 
 const fixture = (name: string) =>
   new Uint8Array(readFileSync(new URL(`fixtures/encrypted/${name}.pdf`, import.meta.url)));
@@ -291,6 +292,7 @@ describe('saving a file without its password (ADR 82)', () => {
 
   it('knows a file with a digital signature', async () => {
     expect(isSigned(await openForEditing(fixture('user-aes-256'), 'user'))).toBe(false);
+    expect(isSigned(await openForEditing(await signedPdf(), 'user'))).toBe(true);
     const signature = { Type: 'Sig', ByteRange: [0, 10, 20, 10], Contents: PDFHexString.of('00') };
     for (const inField of [false, true]) {
       const doc = await PDFDocument.create();
@@ -300,5 +302,31 @@ describe('saving a file without its password (ADR 82)', () => {
     const empty = await PDFDocument.create();
     empty.context.register(empty.context.obj({ FT: 'Sig' })); // a field nobody has signed
     expect(isSigned(empty)).toBe(false);
+  });
+
+  /** The attached file, as pdf.js reads it. */
+  const attachment = async (bytes: Uint8Array, password?: string) => {
+    const task = getDocument({ data: bytes.slice(), verbosity: 0, password });
+    const doc = await task.promise;
+    const [id] = [...((await doc.getAttachments()) ?? new Map<string, unknown>()).keys()];
+    const content = (await doc.getAttachmentContent(id as string)) as Uint8Array;
+    await task.destroy();
+    return new TextDecoder().decode(content);
+  };
+
+  it('keeps an attached file readable', async () => {
+    const input = await pdfWithAttachment('The attached note.', false);
+    expect(await attachment(await removePassword(input, 'user'))).toBe('The attached note.');
+  });
+
+  it('refuses a file whose attachments are encrypted apart: they could never be read again', async () => {
+    const input = await pdfWithAttachment('The attached note.', true);
+    const error = await removePassword(input, 'user').catch((e: unknown) => e);
+    expect(error).toMatchObject({ name: 'OcrError', code: 'encrypted' });
+    expect((error as OcrError).message).toMatch(/attached files are locked separately/);
+    // With its password kept it still saves as before.
+    const doc = await openForEditing(input, 'user');
+    expect(encryptionOf(doc)?.attachmentsApart).toBe(true);
+    expect((await pdfjs(await saveCompact(doc), 'user')).text).toBe('Protected');
   });
 });

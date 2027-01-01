@@ -18,7 +18,8 @@ export const IMAGES_FAILED =
 export const SAMPLE_FAILED = "Couldn't try these pages. Pick others to try, or convert the whole file.";
 
 /** Shown when a file can't be saved without its password for a reason core did not describe (ADR 82). */
-export const UNPROTECT_FAILED = "Couldn't remove the password. Try again.";
+export const UNPROTECT_FAILED =
+  "Couldn't remove the password. Try again. If it keeps failing, the file may have been moved or changed: add it again.";
 
 /**
  * Core's `OcrError`, written to be shown. Checked by name: the page loads core's code only once a

@@ -1,46 +1,89 @@
-// On a card whose PDF opened with its password: the same PDF without that password, or a searchable PDF
-// without one (ADR 82). Shown only once the password has opened the file (unlock.ts asks for it).
+// Under a card's buttons, for a PDF that opened with its password: the same PDF without that password
+// before converting, and the searchable PDF without it after (ADR 82). main.ts does the work.
 
-const WARNING = 'Without a password, anyone who has the file can open it.';
-const SIGNED = "This PDF is digitally signed: a new copy won't have a valid signature.";
+import { downloadIcon } from './download';
+
+/** What came of it: what to say on the card, and whether that is an error. */
+export interface Unprotected {
+  text: string;
+  error?: boolean;
+  /** Nothing more to do here: only `text` stays. */
+  finished?: boolean;
+}
 
 export interface UnprotectOptions {
   /** The file's name on its card, for screen readers: several cards can offer this at once. */
   name: string;
-  /** It holds a digital signature, which a new copy breaks. */
-  signed: boolean;
-  /** Whether the searchable PDF is to be saved without the password. */
-  onChoice: (remove: boolean) => void;
-  /** Save the file as it is, without its password; resolves with what to say once that is done. */
-  save: () => Promise<string>;
+  /** What it does and what it means, read before the button. */
+  note: string;
+  label: string;
+  /** The button downloads the file: it has the downloads' icon. */
+  downloads: boolean;
+  run: () => Promise<Unprotected>;
 }
 
-export function createUnprotect({ name, signed, onChoice, save }: UnprotectOptions): HTMLElement {
+export interface Unprotect {
+  readonly element: HTMLElement;
+  /** The card moves on: the offer goes, or, while it works, stays only to say how that went. */
+  retire(): void;
+}
+
+const WORKING = 'Removing the password';
+/** Work shorter than this (ms) isn't announced: it would only flash by. */
+const SAY_AFTER = 400;
+
+let offers = 0;
+
+export function createUnprotect({ name, note, label, downloads, run }: UnprotectOptions): Unprotect {
   const template = document.getElementById('unprotect-tpl');
   if (!(template instanceof HTMLTemplateElement))
     throw new Error('#unprotect-tpl is missing from index.html');
   const element = template.content.firstElementChild?.cloneNode(true) as HTMLElement;
   const q = <T extends Element>(selector: string) => element.querySelector(selector) as T;
-  const choice = q<HTMLInputElement>('.unprotect-choice');
-  const button = q<HTMLButtonElement>('.unprotect-save');
-  const label = q<HTMLElement>('.unprotect-label');
+  const button = q<HTMLButtonElement>('.unprotect-go');
+  const about = q<HTMLElement>('.unprotect-note');
   const said = q<HTMLElement>('.unprotect-said');
   element.setAttribute('aria-label', `Password of ${name}`);
-  q<HTMLElement>('.unprotect-note').textContent = signed ? `${WARNING} ${SIGNED}` : WARNING;
-  choice.addEventListener('change', () => onChoice(choice.checked));
+  about.textContent = note;
+  about.id = `unprotect-${++offers}`;
+  button.setAttribute('aria-describedby', about.id); // what it means is heard with the button
+  button.append(...(downloads ? [downloadIcon()] : []), label);
 
-  const ready = label.textContent;
+  let working = false;
+  let retired = false;
+  const say = (text: string, error = false) => {
+    said.textContent = text;
+    said.classList.toggle('error', error);
+  };
+  /** Only what it says is left. */
+  const reduce = () => {
+    about.remove();
+    button.remove();
+  };
   button.addEventListener('click', () => {
-    if (button.getAttribute('aria-disabled') === 'true') return;
-    button.setAttribute('aria-disabled', 'true'); // not `disabled`, which would drop keyboard focus
-    label.textContent = 'Removing the password';
-    said.textContent = '';
-    void save()
-      .then((text) => (said.textContent = text))
-      .finally(() => {
-        button.removeAttribute('aria-disabled');
-        label.textContent = ready;
-      });
+    if (working) return;
+    working = true;
+    // Not `disabled`, which would drop keyboard focus. The label stays, so nothing beside it moves.
+    button.setAttribute('aria-disabled', 'true');
+    say('');
+    const timer = setTimeout(() => say(WORKING), SAY_AFTER);
+    void run().then(({ text, error, finished }) => {
+      clearTimeout(timer);
+      working = false;
+      button.removeAttribute('aria-disabled');
+      say(text, error);
+      if (finished) reduce();
+      // After the card moved on only an error is still worth its place.
+      if (retired && !error) element.remove();
+    });
   });
-  return element;
+  return {
+    element,
+    retire() {
+      if (!working) return element.remove();
+      retired = true;
+      reduce();
+      say(WORKING);
+    },
+  };
 }

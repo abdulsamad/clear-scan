@@ -66,7 +66,7 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   src/main.ts           review cards, queue, progress, downloads
   src/name.ts           a file's name, cut in its middle where there is no room
   src/unlock.ts         the password field of a card whose PDF needs one (ADR 53)
-  src/unprotect.ts      then offers the PDF, or its searchable copy, without that password (ADR 82)
+  src/unprotect.ts      offers the PDF, or once converted its searchable copy, without that password (ADR 82)
   src/inputs.ts         what a drop becomes: a card per PDF, one for its images in name order (pure; ADR 50)
   src/review.ts         pages to try typed as ranges, tried (ADR 14, 36)
   src/compare.ts        the side-by-side dialog: a tried page, or a converted file's, its find box, zoom and doubtful words (ADR 36, 42-44, 49, 66-68, 70-72)

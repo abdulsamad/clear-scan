@@ -30,7 +30,7 @@ import { finishedTitle, titleStage, type TitleStage, workingTitle } from './tabt
 import { countUsed, filesUsed, offerStar } from './star';
 import { initThemeToggle } from './theme';
 import { createUnlock, type Unlock } from './unlock';
-import { createUnprotect } from './unprotect';
+import { createUnprotect, type Unprotect } from './unprotect';
 import { countJob } from './usage';
 import { convertLabel, languageHintText, nameList, unfinishedText } from './wording';
 
@@ -79,10 +79,8 @@ interface Job {
   password: string | null;
   /** The form asking for that password, while the card waits for it. */
   unlock: Unlock | null;
-  /** What the card offers once that password has opened the file: a copy without it (ADR 82). */
-  unprotect: HTMLElement | null;
-  /** Chosen there: the searchable PDF is saved without the password. */
-  removePassword: boolean;
+  /** The card's offer of its PDF without that password, once it has opened the file (ADR 82). */
+  unprotect: Unprotect | null;
   /**
    * For the usage event (ADR 13), as a yes or no each and nothing more: whether the card was made by
    * "Convert again", and whether a try of some of its pages has finished.
@@ -482,7 +480,6 @@ function createJob(file: File, batchIndex: number, added: Added, again: boolean)
     password: null,
     unlock: null,
     unprotect: null,
-    removePassword: false,
     again,
     tried: false,
   };
@@ -545,7 +542,7 @@ function moveCards(update: () => void): void {
 
 function setState(job: Job, state: 'done' | 'error' | 'cancelled', text: string): void {
   stopAsking(job);
-  stopOffering(job);
+  job.unprotect?.retire();
   job.el.classList.remove('ready', 'done', 'error', 'cancelled');
   job.el.classList.add(state);
   job.status.textContent = text;
@@ -696,7 +693,7 @@ async function showPreview(job: Job, asked = false): Promise<void> {
     if (previewing !== current) return; // closed in the frame before this ran
     const hadFocus = job.unlock?.element.contains(document.activeElement) ?? false;
     passwordTaken(job); // its password opened it
-    offerUnprotect(job, preview.signed);
+    offerCopy(job, preview.signed);
     if (review) {
       job.actions.before(review.element);
       showReady(job);
@@ -716,7 +713,7 @@ const needsPassword = (error: unknown): error is Error & { code: 'password' | 'w
 function askForPassword(job: Job, wrong: boolean): void {
   ready.delete(job);
   updateBatch();
-  stopOffering(job);
+  job.unprotect?.retire();
   const tried = job.password;
   job.password = null;
   // What is wrong shows under the field (unlock.ts); the status says what the card waits for.
@@ -777,39 +774,92 @@ function stopAsking(job: Job): void {
   job.convertButton.hidden = false;
 }
 
-/** Once a card's password has opened its file: offer the file without it (ADR 82). */
-function offerUnprotect(job: Job, signed: boolean): void {
-  if (!job.password || job.unprotect) return;
-  job.removePassword = false;
+// --- Without the password (ADR 82) ---------------------------------------------------------------
+
+/** Once a card's password has opened its file: offer the same file without it, under the buttons. */
+function offerCopy(job: Job, signed: boolean): void {
+  const { password } = job;
+  if (!password || job.unprotect?.element.isConnected) return;
   job.unprotect = createUnprotect({
     name: job.added.name,
-    signed,
-    onChoice: (remove) => (job.removePassword = remove),
-    save: () => saveUnprotected(job),
+    note:
+      'Only want the password gone? This saves a copy as it is. Anyone who has the copy can open, print, copy and change it.' +
+      (signed ? " This PDF is digitally signed: a new copy won't have a valid signature." : ''),
+    label: 'Download without password',
+    downloads: true,
+    run: async () => {
+      try {
+        const pdf = await withoutPassword(job.file, password);
+        // Removed meanwhile: nobody is waiting for it. (Converting, or cancelled: it was still asked for.)
+        if (!job.el.isConnected) return { text: '' };
+        const name = unprotectedName(stem(job.file));
+        saveBlob(pdf, name);
+        return { text: `Downloaded ${name}.` };
+      } catch (error) {
+        logError(error);
+        return { text: userMessage(error, UNPROTECT_FAILED), error: true };
+      }
+    },
   });
-  job.bar.after(job.unprotect); // above the pages to try, if any, and the buttons
+  job.actions.after(job.unprotect.element);
 }
 
-function stopOffering(job: Job): void {
-  job.unprotect?.remove();
-  job.unprotect = null;
-}
-
-/** Save a card's file as it is, but without its password. Resolves with what to say of it on the card. */
-async function saveUnprotected(job: Job): Promise<string> {
+/**
+ * On a finished card, whose searchable PDF has its file's password: take it off that PDF, without
+ * converting again. Every way to save the PDF uses the new one from then on. `note` says what the
+ * downloads need; `link` is the PDF's.
+ */
+function offerRemoval(job: Job, outputs: Outputs, link: HTMLAnchorElement, note: HTMLElement): void {
   const { password } = job;
-  if (!password) return '';
-  try {
+  if (!password) return;
+  const offer = createUnprotect({
+    name: job.added.name,
+    note: "Don't need the password? Without it, anyone who has the searchable PDF can open, print, copy and change it.",
+    label: 'Remove the password',
+    downloads: false,
+    run: async () => {
+      try {
+        const pdf = await withoutPassword(outputs.pdf, password);
+        outputs.pdf = pdf;
+        URL.revokeObjectURL(link.href);
+        link.href = URL.createObjectURL(pdf);
+        note.textContent = 'Neither file has a password: anyone who has them can open them.';
+        // Downloaded before: this one hasn't been, so leaving asks first again.
+        const downloaded = !untaken.has(job);
+        if (downloaded) {
+          untaken.add(job);
+          link.addEventListener('click', () => taken([job]), { once: true });
+        }
+        // The button goes: keyboard focus moves to what comes next.
+        if (offer.element.contains(document.activeElement)) link.focus({ preventScroll: true });
+        return {
+          text: `Password removed. Download the searchable PDF${downloaded ? ' again' : ''} to get it without one.`,
+          finished: true,
+        };
+      } catch (error) {
+        logError(error);
+        return { text: userMessage(error, UNPROTECT_FAILED), error: true };
+      }
+    },
+  });
+  job.unprotect = offer;
+  job.actions.after(offer.element);
+}
+
+/**
+ * A PDF without its password. One at a time, and a conversion started meanwhile waits for it (as for a
+ * closing preview): each holds the whole file, twice.
+ */
+function withoutPassword(file: Blob, password: string): Promise<Blob> {
+  const turn = released;
+  const work = (async () => {
+    await turn;
     const { removePassword } = await import('@clearscan/core');
-    const pdf = await removePassword(new Uint8Array(await job.file.arrayBuffer()), password);
-    if (job.controller.signal.aborted) return ''; // the card was removed meanwhile
-    const name = unprotectedName(stem(job.file));
-    saveBlob(new Blob([pdf as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }), name);
-    return `Downloaded ${name}.`;
-  } catch (error) {
-    logError(error);
-    return userMessage(error, UNPROTECT_FAILED);
-  }
+    const pdf = await removePassword(new Uint8Array(await file.arrayBuffer()), password);
+    return new Blob([pdf as Uint8Array<ArrayBuffer>], { type: 'application/pdf' });
+  })();
+  released = work.catch(() => {});
+  return work;
 }
 
 /** A ready card's file can't be used after all: it leaves the ready files and says why. */
@@ -888,7 +938,7 @@ function convert(jobs: Job[]): void {
     job.el.classList.remove('ready');
     job.convertButton.remove();
     job.previewButton.remove();
-    stopOffering(job); // what was chosen there is kept (`removePassword`)
+    job.unprotect?.retire();
     job.cancelButton.textContent = 'Cancel';
     job.status.textContent = 'Waiting';
     showDetail(job, '');
@@ -1237,7 +1287,6 @@ async function runJob(job: Job): Promise<Outcome> {
       forceOcr: forceOcr.checked,
       fileName: job.added.name, // kept with the saved pages, on this device only (ADR 47)
       password: job.password ?? undefined, // then nothing is saved (ADR 53)
-      removePassword: job.removePassword,
       resume: !job.added.sample, // nor for the sample, which is a click away
     });
     const finishedAt = performance.now();
@@ -1379,10 +1428,9 @@ function finish(
   if (job.password) {
     const note = document.createElement('p');
     note.className = 'job-note';
-    note.textContent = job.removePassword
-      ? 'Neither file has a password: anyone who has them can open them.'
-      : 'The searchable PDF opens with the same password. The text file has none.';
+    note.textContent = 'The searchable PDF opens with the same password. The text file has none.';
     job.actions.before(note);
+    offerRemoval(job, outputs, pdfLink, note);
   }
 }
 

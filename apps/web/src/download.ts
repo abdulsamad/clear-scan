@@ -34,7 +34,7 @@ export function downloadLink(blob: Blob, filename: string, label: string): HTMLA
   return a;
 }
 
-function downloadIcon(): SVGSVGElement {
+export function downloadIcon(): SVGSVGElement {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   for (const [k, v] of Object.entries({
