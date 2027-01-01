@@ -121,7 +121,7 @@ OCR output depends slightly on how the browser draws scanned images (see
   dpi greyscale. Signatures and handwritten notes on the letters aren't in the transcriptions, so they
   aren't in the ground truth either: part of the letters' error rate is ink no OCR should read as text
   ([ADR 52](docs/adr/0052-noisy-scans.md)).
-- Ground truth is in \`tools/bench/truth/\`. The PDFs (about 430 MB) are a GitHub release
+- Ground truth is in \`tools/bench/truth/\`. The PDFs (about 450 MB) are a GitHub release
   (\`bench-corpus-v${manifest.version}\`), downloaded and checked against the SHA-256s in
   \`tools/bench/corpus-v${manifest.version}.json\`.
 

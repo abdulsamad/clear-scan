@@ -1,7 +1,7 @@
 {
   "version": 1,
   "generatedWith": {
-    "browser": "chromium 159.0.8154.6"
+    "browser": "chromium 160.0.8195.19"
   },
   "pagesPerCategory": 40,
   "prPagesPerCategory": 4,
@@ -354,6 +354,49 @@
       "prFile": "bitonal.pr.pdf",
       "prBytes": 695046,
       "prSha256": "66394826d6797a1fdde0df070fd9e24d97aa21b9ec8e6422fa615dc0e94d0971"
+    },
+    {
+      "fontPt": 11,
+      "columns": 1,
+      "noise": 0.003,
+      "blur": 0,
+      "encoding": 0.85,
+      "skew": 0,
+      "rotate": false,
+      "language": "eng",
+      "id": "faint",
+      "description": "Faint print: light grey ink on white, 200 dpi scan",
+      "dpi": 200,
+      "pages": 12,
+      "ink": 200,
+      "file": "faint.pdf",
+      "bytes": 6294899,
+      "sha256": "c194b271778945eb545129d325701c6ec4b5929c3bd14652ddb93d36a3a9a9d8",
+      "prFile": "faint.pr.pdf",
+      "prBytes": 2143194,
+      "prSha256": "5111cb7a8c48f78cf5a03f2abf0eb5a7fc014f7c9999de07114165ed62c70834"
+    },
+    {
+      "fontPt": 16,
+      "columns": 1,
+      "noise": 0.003,
+      "blur": 0,
+      "encoding": 0.85,
+      "skew": 0,
+      "rotate": false,
+      "language": "eng",
+      "id": "turned-short",
+      "description": "Short pages (12 words) scanned sideways or upside down, no /Rotate",
+      "dpi": 200,
+      "pages": 12,
+      "words": 12,
+      "turned": true,
+      "file": "turned-short.pdf",
+      "bytes": 2759806,
+      "sha256": "53e0296b76c6255582c1a83624c28943188e57ff818568dccdbe3c34d563b039",
+      "prFile": "turned-short.pr.pdf",
+      "prBytes": 915750,
+      "prSha256": "1482730925a7d9b7c138346841bf209498175cd939714f1163b2357f478aefbd"
     },
     {
       "fontPt": 7,
