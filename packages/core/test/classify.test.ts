@@ -208,6 +208,13 @@ describe('repeatsVisibleText (ADR 29)', () => {
     expect(repeatsVisibleText(shown(ligatures), REPORT.toUpperCase().replace(/ /g, '  '))).toBe(true);
   });
 
+  it('takes Arabic and English punctuation as the same (ADR 81)', () => {
+    const words = '\u0646\u0639\u0645, \u0644\u0627; '.repeat(12);
+    const corrected = words.replace(/,/g, '\u060C').replace(/;/g, '\u061B');
+    expect(repeatsVisibleText(shown(words), corrected)).toBe(true);
+    expect(repeatsVisibleText(shown(corrected), words)).toBe(true);
+  });
+
   it('is not a repeat when the image shows more than a fifth of the text read', () => {
     const table = 'Region North 1204 South 988 East 1501 West 1311 Total 5004';
     expect(repeatsVisibleText(shown(REPORT), `${REPORT} ${table}`)).toBe(false);

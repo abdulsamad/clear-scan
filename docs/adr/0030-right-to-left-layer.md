@@ -38,7 +38,8 @@ that form, when Tesseract's text has right-to-left letters and the layer has a m
   the words with the same direction whose baselines are within half a font size: Tesseract's per-word
   baselines drift along a sloping line.
 - Anything else Tesseract doesn't write (other text operators, kerning in `TJ`, a font with /W) leaves
-  the layer as it is. A layer without mirrored words stays byte for byte as Tesseract wrote it.
+  the layer as it is. A layer without mirrored words stays byte for byte as Tesseract wrote it,
+  unless its punctuation is corrected (ADR 81).
 
 `PIPELINE_VERSION` is 7.
 

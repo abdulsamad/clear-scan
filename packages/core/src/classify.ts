@@ -182,8 +182,9 @@ export const hasRealText = (content: PageContent): boolean =>
  * text drawn over an image that covers most of the page, such as a background or a letterhead. Its
  * new layer would only repeat that text in search and copy-paste. Compared as pairs of neighbouring
  * characters, ignoring case, spaces and ligatures, so OCR's small misreadings and the order pdf.js
- * draws words in matter little. A page whose image shows text of its own beyond a fifth of what was
- * read, or whose visible text is only a line or two over a scan, is not a repeat.
+ * draws words in matter little. Arabic punctuation counts as the English kind, so correcting it in what
+ * was read never decides whether a page is kept (ADR 81). A page whose image shows text of its own beyond
+ * a fifth of what was read, or whose visible text is only a line or two over a scan, is not a repeat.
  */
 export function repeatsVisibleText(content: PageContent, ocrText: string): boolean {
   if (content.visibleGlyphs < MIN_VISIBLE_GLYPHS) return false;
@@ -202,7 +203,11 @@ export function repeatsVisibleText(content: PageContent, ocrText: string): boole
 }
 
 function characterPairs(text: string): string[] {
-  const chars = [...text.normalize('NFKC').toLowerCase().replace(/\s+/g, '')];
+  const sameMarks = text
+    .replace(/\u060C/g, ',')
+    .replace(/\u061B/g, ';')
+    .replace(/\u061F/g, '?');
+  const chars = [...sameMarks.normalize('NFKC').toLowerCase().replace(/\s+/g, '')];
   return chars.slice(1).map((char, i) => `${chars[i]}${char}`);
 }
 

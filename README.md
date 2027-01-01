@@ -63,7 +63,7 @@ Characters read wrong, on test pages with known text. Lower is better. Of the 54
 | Real book from 1827                       | **0.70%**    | 0.79%                  |
 | Real typewritten reports, 1-bit scans     | **7.95%**    | 12.23%                 |
 | **All 45 real pages**                     | **about 6%** | about 11%              |
-| **All 549 pages**                         | **0.79%**    | 3.08%                  |
+| **All 549 pages**                         | **0.78%**    | 3.08%                  |
 
 Both use the same models and page images, the command line (version 5.5.6) with its default settings.
 

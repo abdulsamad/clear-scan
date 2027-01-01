@@ -1,6 +1,7 @@
 import Tesseract from 'tesseract.js';
 import type { LoadedModel } from '../langs/models';
 import { halveImage, renderedPixels, type Rotation, turnImage, yieldToMain } from '../render';
+import { usesArabicMarks, withArabicMarks } from './arabic';
 import { readableRightToLeft } from './layer';
 import { marksOfWriting } from '../clean';
 import { type DoubtfulWord, doubtfulWords, type ReadWord } from '../doubtful';
@@ -123,10 +124,14 @@ export function startWorkers(
         // In small thin print a 1 reads as a "|", which documents hardly ever print (ADR 65).
         tessedit_char_blacklist: '|',
       });
+      if (usesArabicMarks(models.map(({ code }) => code))) arabicMarks.add(worker);
       return worker;
     }),
   );
 }
+
+/** Workers whose languages are written with Arabic punctuation, which Tesseract often misreads (ADR 81). */
+const arabicMarks = new WeakSet<TesseractWorker>();
 
 /**
  * Workers that were terminated. tesseract.js 7 sends a job to a terminated worker through a null
@@ -537,16 +542,20 @@ async function read(worker: TesseractWorker, image: ArrayBuffer, rotation: Strai
   );
   if (!data.pdf) throw new Error('Tesseract returned no text layer');
   const text = data.text ?? '';
+  const written = new Uint8Array(data.pdf);
+  // Right-to-left words come out of Tesseract mirrored, and viewers copy them backwards (ADR 30).
+  const layerPdf = await readableRightToLeft(written, text, arabicMarks.has(worker));
+  // A layer that could not be rewritten keeps its English marks: then so do the text and the words.
+  const correct = arabicMarks.has(worker) && layerPdf !== written ? withArabicMarks : (read: string) => read;
   return {
-    text,
-    // Right-to-left words come out of Tesseract mirrored, and viewers copy them backwards (ADR 30).
-    layerPdf: await readableRightToLeft(new Uint8Array(data.pdf), text),
+    text: correct(text),
+    layerPdf,
     confidence: data.confidence ?? 0,
     // The angle the copy Tesseract read was turned by: its own measurement, or the one passed in.
     skew: ((data.rotateRadians ?? 0) * 180) / Math.PI,
     rotation: 0,
     unreadInk: false,
-    ...readWords(data.tsv),
+    ...readWords(data.tsv, correct),
   };
 }
 
@@ -556,14 +565,17 @@ async function read(worker: TesseractWorker, image: ArrayBuffer, rotation: Strai
  * paragraph, line, word, left, top, width, height, confidence, text. A line that came out empty is listed
  * as a word of spaces as large as the line, or as several lines: not a word, but a sign of missed ones.
  */
-function readWords(tsv: string | null): Pick<Reading, 'words' | 'emptyLines'> {
+function readWords(
+  tsv: string | null,
+  correct: (text: string) => string,
+): Pick<Reading, 'words' | 'emptyLines'> {
   if (!tsv) return { words: null, emptyLines: 0 };
   const words: NonNullable<Reading['words']> = [];
   let emptyLines = 0;
   for (const row of tsv.split('\n')) {
     if (!row.startsWith('5\t')) continue;
     const columns = row.split('\t');
-    const text = columns.slice(11).join('').trim();
+    const text = correct(columns.slice(11).join('').trim());
     if (!text) {
       emptyLines++;
       continue;

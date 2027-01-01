@@ -309,6 +309,9 @@ for (const { language, font, lines } of [
     expect(words(sidecar).length).toBeGreaterThan(10);
     expect(words(copied ?? '').sort()).toEqual(words(sidecar).sort());
     expect(copied).toContain('4815162342');
+    // Tesseract reads the first line's comma as an English one, or in some fonts as a colon: the English
+    // one never stays after an Arabic letter (ADR 81).
+    expect(`${sidecar}\n${copied}`).not.toMatch(/\p{Script=Arabic}[,;?]/u);
   });
 }
 
