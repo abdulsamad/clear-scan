@@ -50,8 +50,8 @@ for (const path of PAGES) {
     console.error(`dist/${pageFile(path)} must name ${path} as its canonical address`);
     process.exit(1);
   }
-  if (html.includes('name="robots"') || html.includes('%PAGE_')) {
-    console.error(`dist/${pageFile(path)} has a robots tag or an unfilled %PAGE_ value`);
+  if (html.includes('name="robots"') || /%(PAGE|BENCH)_/.test(html)) {
+    console.error(`dist/${pageFile(path)} has a robots tag or an unfilled %PAGE_ or %BENCH_ value`);
     process.exit(1);
   }
 }

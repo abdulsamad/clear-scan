@@ -1,77 +1,91 @@
-// Writes BENCHMARK.md from the latest full benchmark run: `pnpm bench:full && pnpm bench:report`.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+// Writes BENCHMARK.md and README's measured parts from the published results (ADR 80): `pnpm bench:report`.
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { format, resolveConfig } from 'prettier';
+import { figureValues, fillFigures, type FullResults } from '../../apps/web/vite/figures.ts';
 import brand from '../../brand.json' with { type: 'json' };
-import { manifestPath, repoRoot, resultsDir } from './paths.ts';
+import { manifestPath, publishedPath, repoRoot } from './paths.ts';
 
-interface Rates {
-  cer: number;
-  /** null for text without spaces between words (Chinese). */
-  wer: number | null;
-  pages: number;
-}
-interface Results {
-  date: string;
-  browser: string;
-  tesseractCore: string;
-  model: string;
-  referenceTesseract?: string;
-  categories: Record<
-    string,
-    {
-      description: string;
-      ocr: Rates;
-      layer: Rates;
-      reference?: Rates;
-      referenceLocal?: Rates;
-      pagesPerMinute: number;
-    }
-  >;
-  overall: { ocr: Rates; layer: Rates; reference?: Rates; referenceLocal?: Rates };
-}
+/** README's parts, between `<!-- bench:name -->` and `<!-- /bench -->`. */
+const README_PARTS: Record<string, string> = {
+  summary: `%BENCH_SCAN_200_CER% of characters wrong on simulated office scans, about %BENCH_REAL_CER_ROUND% on old real ones.
+  [Measured](#accuracy) on %BENCH_ALL_PAGES% pages.`,
+  accuracy: `
 
-const resultsPath = join(resultsDir, 'full-latest.json');
-if (!existsSync(resultsPath)) throw new Error('No full results yet: run `pnpm bench:full` first.');
-const r = JSON.parse(readFileSync(resultsPath, 'utf8')) as Results;
-const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as {
-  version: number;
-  pagesPerCategory: number;
-  categories: { id: string; source?: string }[];
+Characters read wrong, on test pages with known text. Lower is better. Of the %BENCH_ALL_PAGES% pages, %BENCH_SIMULATED_PAGES% are simulated scans and
+%BENCH_REAL_PAGES% are real: a book from 1827, typewritten reports and typed letters.
+
+| | ${brand.name} | Tesseract command line |
+|---|---|---|
+| Office scan, 200 dpi (simulated) | **%BENCH_SCAN_200_CER%** | %BENCH_SCAN_200_TESSERACT_CER% |
+| Crooked scan, up to 3 degrees (simulated) | **%BENCH_SKEWED_CER%** | %BENCH_SKEWED_TESSERACT_CER% |
+| Phone photo lighting (simulated) | **%BENCH_PHOTO_CER%** | %BENCH_PHOTO_TESSERACT_CER% |
+| Real book from 1827 | **%BENCH_HISTORICAL_1827_CER%** | %BENCH_HISTORICAL_1827_TESSERACT_CER% |
+| Real typewritten reports, 1-bit scans | **%BENCH_TYPESCRIPTS_CER%** | %BENCH_TYPESCRIPTS_TESSERACT_CER% |
+| **All %BENCH_REAL_PAGES% real pages** | **about %BENCH_REAL_CER_ROUND%** | about %BENCH_REAL_TESSERACT_CER_ROUND% |
+| **All %BENCH_ALL_PAGES% pages** | **%BENCH_ALL_CER%** | %BENCH_ALL_TESSERACT_CER% |
+
+Both use the same models and page images, the command line (version %BENCH_TESSERACT_VERSION%) with its default settings.
+
+`,
 };
 
-const pct = (n: number | null | undefined) => (n === undefined || n === null ? '-' : `${n.toFixed(2)}%`);
-const rows = Object.entries(r.categories)
-  .map(
-    ([id, c]) =>
-      `| \`${id}\` | ${c.description} | ${c.ocr.pages} | **${pct(c.ocr.cer)}** | ${pct(c.ocr.wer)} | ${pct(c.layer.cer)} | ${pct(c.reference?.cer)} | ${pct(c.referenceLocal?.cer)} |`,
-  )
-  .join('\n');
-const o = r.overall;
+/** README with its measured parts written again. A part that is missing, unknown or there twice throws. */
+export function readmeText(readme: string, r: FullResults): string {
+  const values = figureValues(r);
+  const left = new Map(Object.entries(README_PARTS));
+  const text = readme.replace(
+    /(<!-- bench:(\w+) -->)[\s\S]*?(<!-- \/bench -->)/g,
+    (_match, open: string, name: string, close: string) => {
+      const part = left.get(name);
+      if (part === undefined) throw new Error(`README.md: unknown or repeated part bench:${name}`);
+      left.delete(name);
+      return open + fillFigures(part, values) + close;
+    },
+  );
+  if (left.size) throw new Error(`README.md: no part bench:${[...left.keys()].join(', bench:')}`);
+  return text;
+}
 
-const all = Object.entries(r.categories);
-const real = new Set(manifest.categories.filter((c) => c.source).map((c) => c.id));
-const released = new Set(manifest.categories.map((c) => c.id));
-const sizes = (wanted: (id: string) => boolean) =>
-  all.filter(([id]) => wanted(id)).map(([, c]) => c.ocr.pages);
-const sum = (pages: number[]) => pages.reduce((total, n) => total + n, 0);
-const range = (pages: number[]) => `${Math.min(...pages)} to ${Math.max(...pages)}`;
-const realSizes = sizes((id) => real.has(id));
-const simulatedSizes = sizes((id) => !real.has(id));
-const unreleased = all.filter(([id]) => !released.has(id));
-const unreleasedNote = unreleased.length
-  ? ` Not in the public download yet: ${unreleased.map(([id]) => `\`${id}\``).join(' and ')}
+export interface Corpus {
+  version: number;
+  categories: { id: string; source?: string }[];
+}
+
+export function benchmarkText(r: FullResults, manifest: Corpus): string {
+  const pct = (n: number | null) => (n === null ? '-' : `${n.toFixed(2)}%`);
+  const rows = Object.entries(r.categories)
+    .map(
+      ([id, c]) =>
+        `| \`${id}\` | ${c.description} | ${c.ocr.pages} | **${pct(c.ocr.cer)}** | ${pct(c.ocr.wer)} | ${pct(c.layer.cer)} | ${pct(c.reference.cer)} | ${pct(c.referenceLocal.cer)} |`,
+    )
+    .join('\n');
+  const { overall: o, real } = r;
+
+  const all = Object.entries(r.categories);
+  const realIds = new Set(manifest.categories.filter((c) => c.source).map((c) => c.id));
+  const released = new Set(manifest.categories.map((c) => c.id));
+  const sizes = (wanted: (id: string) => boolean) =>
+    all.filter(([id]) => wanted(id)).map(([, c]) => c.ocr.pages);
+  const sum = (pages: number[]) => pages.reduce((total, n) => total + n, 0);
+  const range = (pages: number[]) => `${Math.min(...pages)} to ${Math.max(...pages)}`;
+  const realSizes = sizes((id) => realIds.has(id));
+  const simulatedSizes = sizes((id) => !realIds.has(id));
+  const unreleased = all.filter(([id]) => !released.has(id));
+  const unreleasedNote = unreleased.length
+    ? ` Not in the public download yet: ${unreleased.map(([id]) => `\`${id}\``).join(' and ')}
 (${sum(unreleased.map(([, c]) => c.ocr.pages))} pages).`
-  : '';
+    : '';
 
-// Said in words too: a reader of the bold column alone would miss it.
-const ahead = all.filter(([, c]) =>
-  [c.reference, c.referenceLocal].some((native) => native && native.cer < c.ocr.cer),
-);
-const aheadNote = ahead.length
-  ? `\n\nThe command line, one way or the other, did better than ${brand.name} on ${ahead.map(([id]) => `\`${id}\``).join(', ')}.`
-  : '';
+  // Said in words too: a reader of the bold column alone would miss it.
+  const ahead = all.filter(([, c]) =>
+    [c.reference, c.referenceLocal].some((native) => native.cer < c.ocr.cer),
+  );
+  const aheadNote = ahead.length
+    ? `\n\nThe command line, one way or the other, did better than ${brand.name} on ${ahead.map(([id]) => `\`${id}\``).join(', ')}.`
+    : '';
 
-const md = `# Accuracy benchmark
+  return `# Accuracy benchmark
 
 ${brand.name} is measured on ${o.ocr.pages} pages with known correct text: ${sum(simulatedSizes)} simulated scans and ${sum(realSizes)} real ones,
 so the **All** row mostly describes simulated scans.${unreleasedNote}
@@ -80,7 +94,8 @@ Lower is better. Numbers below are from the full run on ${r.date}.
 | Category | What it tests | Pages | OCR CER | OCR WER | Copy-paste CER | Tesseract CER | Tesseract, local threshold CER |
 |---|---|---|---|---|---|---|---|
 ${rows}
-| **All** | | ${o.ocr.pages} | **${pct(o.ocr.cer)}** | ${pct(o.ocr.wer)} | ${pct(o.layer.cer)} | ${pct(o.reference?.cer)} | ${pct(o.referenceLocal?.cer)} |
+| **All** | | ${o.ocr.pages} | **${pct(o.ocr.cer)}** | ${pct(o.ocr.wer)} | ${pct(o.layer.cer)} | ${pct(o.reference.cer)} | ${pct(o.referenceLocal.cer)} |
+| **Real scans** | | ${real.ocr.pages} | **${pct(real.ocr.cer)}** | ${pct(real.ocr.wer)} | ${pct(real.layer.cer)} | ${pct(real.reference.cer)} | ${pct(real.referenceLocal.cer)} |
 
 - **OCR CER / WER** - character / word error rate of the text ${brand.name} recognised. Chinese has no
   WER ("-"): it isn't written with spaces between words. The **All** row's WER leaves it out.
@@ -90,7 +105,7 @@ ${rows}
   are found from the words' baselines and taken in reading order: pdf.js, which extracts the text, lists
   their words from left to right, as it does for any right-to-left PDF
   ([ADR 30](docs/adr/0030-right-to-left-layer.md), [ADR 51](docs/adr/0051-non-latin-benchmark.md)).
-- **Tesseract CER** - the \`tesseract\` command-line tool (${r.referenceTesseract ?? 'n/a'}) with its default
+- **Tesseract CER** - the \`tesseract\` command-line tool (${r.referenceTesseract}) with its default
   settings and the same model, on the same page images as ${brand.name} renders them, before it cleans and
   straightens its own copy ([ADR 52](docs/adr/0052-noisy-scans.md)).
 - **Tesseract, local threshold CER** - the same with \`thresholding_method=2\`, which tells ink from paper by the
@@ -198,8 +213,16 @@ When a change moves the scores, refresh these too:
   \`\`\`bash
   gh workflow run full-benchmark.yml --ref <branch>
   gh run download <run-id> -n benchmark-full -D .cache/benchmark-full
-  cp .cache/benchmark-full/tools/bench/results/full-latest.json tools/bench/baseline-full-linux.json
+  cp .cache/benchmark-full/full-latest.json tools/bench/baseline-full-linux.json
+  pnpm bench:report
   \`\`\`
+
+## Published figures
+
+Every figure here, in README and on the site comes from \`tools/bench/baseline-full-linux.json\`
+([ADR 80](docs/adr/0080-published-figures.md)). The weekly run only compares: its summary page on GitHub says
+when a figure changed. \`pnpm bench:update\` then takes that run's scores, shows what changed and, if you
+agree, opens a pull request or updates the one already open.
 
 ## Run it yourself
 
@@ -207,7 +230,7 @@ When a change moves the scores, refresh these too:
 pnpm bench:fetch            # quick set (node tools/bench/fetch.ts --full for everything)
 pnpm bench                  # quick set, gated
 pnpm bench:full             # all pages + the two Tesseract columns (needs \`tesseract\` on PATH)
-pnpm bench:report           # regenerate this file
+pnpm bench:report           # write this file and README's figures from the published scores
 \`\`\`
 
 ## Known gaps
@@ -230,6 +253,23 @@ pnpm bench:report           # regenerate this file
   only, not Naskh. Other scripts (Traditional Chinese and vertical text, Japanese, Korean, Bengali, ...)
   work in the app but aren't measured.
 `;
+}
 
-writeFileSync(join(repoRoot, 'BENCHMARK.md'), md);
-console.log('BENCHMARK.md written');
+/** Both files as they should be for `r`, formatted as `pnpm format` would. */
+export async function publishedFiles(r: FullResults): Promise<Record<string, string>> {
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Corpus;
+  const readme = readFileSync(join(repoRoot, 'README.md'), 'utf8');
+  const options = { ...(await resolveConfig(join(repoRoot, 'README.md'))), parser: 'markdown' };
+  return {
+    'BENCHMARK.md': await format(benchmarkText(r, manifest), options),
+    'README.md': await format(readmeText(readme, r), options),
+  };
+}
+
+if (import.meta.main) {
+  const results = JSON.parse(readFileSync(publishedPath, 'utf8')) as FullResults;
+  for (const [file, text] of Object.entries(await publishedFiles(results))) {
+    writeFileSync(join(repoRoot, file), text);
+    console.log(`${file} written`);
+  }
+}

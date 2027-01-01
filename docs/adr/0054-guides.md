@@ -45,9 +45,9 @@ those, and leads to the tool, is how those searches find it.
 - **No structured data on the guides.** Google stopped showing HowTo results in 2023, and the pages are
   not news articles; the home page keeps its `WebApplication` (ADR 48).
 - **Facts come from the repository.** As for the Questions section (ADR 48), every claim about ClearScan
-  matches README.md, BENCHMARK.md or an ADR, and makes no new one. A unit test (`vite/pages.test.ts`)
-  fails if a measured figure on a page (two decimals and a percent sign) is not in BENCHMARK.md, so a new
-  benchmark run can't leave the pages quoting old numbers unnoticed. The pages give the date of the run.
+  matches README.md, BENCHMARK.md or an ADR, and makes no new one. Measured
+  figures are filled in from the benchmark's results at build time (ADR 80, which replaced a test that
+  compared them with BENCHMARK.md). The pages give the date of the run.
 - **`/?lang=hin,eng` opens the tool with those languages** (the Hindi guide's button), for that visit
   only: they aren't saved, and the address drops them once read, so a reload or a later visit gets the
   visitor's own choice back; confirming them in the picker (Done) saves them, as any choice there. Only
@@ -80,7 +80,7 @@ those, and leads to the tool, is how those searches find it.
 ## Consequences
 
 - The pages repeat product facts. The AGENTS.md checklist row for README facts now names the guides too,
-  and the figures test catches benchmark numbers that drift.
+  and benchmark figures can't drift (ADR 80).
 - The guides work online only: the service worker answers navigations to `/` alone. Their stylesheet is
   under `/assets/`, so it is precached with the rest (7 KB compressed). The installed app, which works
   offline, hides the footer's guide links (`display-mode: standalone`), so it never leads to an error page.

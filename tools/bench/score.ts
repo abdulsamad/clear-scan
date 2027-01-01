@@ -98,6 +98,9 @@ export function aggregate(scores: readonly PageScore[]): Rates {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
+/** A category fails the gate if its error rate rises by more than this many percentage points. */
+export const TOLERANCE = 0.1;
+
 export interface GatedScores {
   ocr: Rates;
   layer: Rates;

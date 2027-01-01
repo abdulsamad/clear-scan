@@ -29,8 +29,8 @@ the **same PDF**. The page images are never touched, so the document looks exact
 ## Features
 
 - **Private** - all the reading happens in your browser. [What is counted](#privacy).
-- **Accurate** - 0.04% of characters wrong on simulated office scans, about 6% on old real ones. [Measured](#accuracy)
-  on 549 pages.
+- **Accurate** - <!-- bench:summary -->0.04% of characters wrong on simulated office scans, about 6% on old real ones.
+  [Measured](#accuracy) on 549 pages.<!-- /bench -->
 - **123 languages** - mix up to 4 in one document.
 - **PDFs and photos** - scans, JPG, PNG and WebP images, and password-protected PDFs.
 - **Hard scans** - crooked, faint, noisy and sideways pages.
@@ -50,6 +50,8 @@ the **same PDF**. The page images are never touched, so the document looks exact
 
 ## Accuracy
 
+<!-- bench:accuracy -->
+
 Characters read wrong, on test pages with known text. Lower is better. Of the 549 pages, 504 are simulated scans and
 45 are real: a book from 1827, typewritten reports and typed letters.
 
@@ -63,10 +65,13 @@ Characters read wrong, on test pages with known text. Lower is better. Of the 54
 | **All 45 real pages**                     | **about 6%** | about 11%              |
 | **All 549 pages**                         | **0.79%**    | 3.08%                  |
 
-Both use the same models and page images, the command line (version 5.5.6) with its default settings. ClearScan also
-cleans and straightens its copy of each page, and tells ink from paper by the paper around it. Tesseract has that last
-setting too (`thresholding_method=2`), and turning it on closes most of the gap on the photos and typed letters. On
-the 1827 book the two are too close to call.
+Both use the same models and page images, the command line (version 5.5.6) with its default settings.
+
+<!-- /bench -->
+
+ClearScan also cleans and straightens its copy of each page, and tells ink from paper by the paper around it.
+Tesseract has that last setting too (`thresholding_method=2`), and turning it on closes most of the gap on the photos
+and typed letters. On the 1827 book the two are too close to call.
 
 Results for every category and language, the method and how to run it yourself are in [BENCHMARK.md](BENCHMARK.md).
 

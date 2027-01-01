@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import brand from '../../brand.json' with { type: 'json' };
+import { figuresPlugin } from './vite/figures.ts';
 import { libs, libsPlugin } from './vite/libs.ts';
 import { pagesPlugin } from './vite/pages.ts';
 import { seoPlugin } from './vite/seo.ts';
@@ -38,7 +39,7 @@ function brandPlugin(): Plugin {
 
 export default defineConfig({
   // The service worker's step comes last: it lists what the others have written (ADR 46).
-  plugins: [pagesPlugin(), brandPlugin(), libsPlugin(), seoPlugin(), swPlugin()],
+  plugins: [pagesPlugin(), brandPlugin(), figuresPlugin(), libsPlugin(), seoPlugin(), swPlugin()],
   define: { __LIBS__: JSON.stringify(libs), __BRAND_NAME__: JSON.stringify(brand.name) },
   build: { target: 'es2022' },
   worker: { format: 'es' },

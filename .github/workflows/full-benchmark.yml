@@ -39,12 +39,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - run: pnpm bench:full
-      - run: pnpm bench:report
+      # Only says what changed: publishing it is `pnpm bench:update`, run by a maintainer (ADR 80).
+      - run: node tools/bench/changes.ts
+        if: success() || failure()
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: benchmark-full
-          path: |
-            tools/bench/results
-            BENCHMARK.md
+          path: tools/bench/results
           retention-days: 90

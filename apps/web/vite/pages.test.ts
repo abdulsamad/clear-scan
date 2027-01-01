@@ -51,7 +51,6 @@ describe('expandPartials', () => {
 });
 
 describe('the pages', () => {
-  const benchmark = read('../../BENCHMARK.md');
   const footer = read('partials/footer.html');
 
   it.each(PAGES)('%s exists, with its own title and description, and the shared parts', (path) => {
@@ -67,13 +66,8 @@ describe('the pages', () => {
     expect(footer).toContain(`href="${path}"`);
   });
 
-  // The guides quote the benchmark; a number that isn't in BENCHMARK.md has drifted from it. Whole
-  // figures only: 0.70% must not pass inside 10.70%.
-  it.each(PAGES)('every measured figure on %s is one BENCHMARK.md has', (path) => {
-    const figures = read(pageFile(path)).match(/\d+\.\d\d%/g) ?? [];
-    for (const figure of figures)
-      expect(benchmark, `${figure} on ${path}`).toMatch(
-        new RegExp(`(?<![\\d.])${figure.replace('.', '\\.')}`),
-      );
+  // Measured figures come from the results as `%BENCH_...%` (ADR 80): one typed by hand would go stale.
+  it.each(PAGES)('%s has no measured figure typed by hand', (path) => {
+    expect(read(pageFile(path)).match(/\d+\.\d\d%/g)).toBeNull();
   });
 });

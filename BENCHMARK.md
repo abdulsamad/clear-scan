@@ -32,6 +32,7 @@ Lower is better. Numbers below are from the full run on 2027-01-01.
 | `typescripts`      | Real typewritten reports, 200 dpi black-and-white scans (Wikisource-validated)     | 21    | **7.95%**  | 27.18%  | 7.94%          | 12.23%        | 12.23%                         |
 | `letters`          | Real typed letters, 300 dpi greyscale archive scans (Wikisource-validated)         | 9     | **6.52%**  | 18.82%  | 6.52%          | 22.61%        | 7.94%                          |
 | **All**            |                                                                                    | 549   | **0.79%**  | 2.62%   | 0.79%          | 3.08%         | 4.58%                          |
+| **Real scans**     |                                                                                    | 45    | **6.18%**  | 20.94%  | 6.17%          | 10.58%        | 9.24%                          |
 
 - **OCR CER / WER** - character / word error rate of the text ClearScan recognised. Chinese has no
   WER ("-"): it isn't written with spaces between words. The **All** row's WER leaves it out.
@@ -151,8 +152,16 @@ When a change moves the scores, refresh these too:
   ```bash
   gh workflow run full-benchmark.yml --ref <branch>
   gh run download <run-id> -n benchmark-full -D .cache/benchmark-full
-  cp .cache/benchmark-full/tools/bench/results/full-latest.json tools/bench/baseline-full-linux.json
+  cp .cache/benchmark-full/full-latest.json tools/bench/baseline-full-linux.json
+  pnpm bench:report
   ```
+
+## Published figures
+
+Every figure here, in README and on the site comes from `tools/bench/baseline-full-linux.json`
+([ADR 80](docs/adr/0080-published-figures.md)). The weekly run only compares: its summary page on GitHub says
+when a figure changed. `pnpm bench:update` then takes that run's scores, shows what changed and, if you
+agree, opens a pull request or updates the one already open.
 
 ## Run it yourself
 
@@ -160,7 +169,7 @@ When a change moves the scores, refresh these too:
 pnpm bench:fetch            # quick set (node tools/bench/fetch.ts --full for everything)
 pnpm bench                  # quick set, gated
 pnpm bench:full             # all pages + the two Tesseract columns (needs `tesseract` on PATH)
-pnpm bench:report           # regenerate this file
+pnpm bench:report           # write this file and README's figures from the published scores
 ```
 
 ## Known gaps
