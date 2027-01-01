@@ -79,7 +79,7 @@ test('the sample opens and converts like any file, but is not counted, saved or 
   await expect(page.locator('#try-sample')).toHaveText('No scan? Try a sample');
   await expect(card).not.toContainText('Download original');
   // Long enough to show trying a few pages too (ADR 64).
-  await expect(card.getByRole('textbox', { name: /^Which pages should we try/ })).toHaveValue('2, 4-5');
+  await expect(card.getByRole('textbox', { name: /^Which pages do you want to try/ })).toHaveValue('2, 4-5');
   await expect(card.locator('.job-status')).toHaveText('Ready - 6 pages');
   await convert(page);
   await expect(page.locator('.job.done')).toBeVisible({ timeout: 120_000 });

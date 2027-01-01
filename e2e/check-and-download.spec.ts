@@ -81,11 +81,11 @@ test('a finished file opens beside its original, page by page, and lets go when 
   const six = Array.from({ length: 6 }, () => QUARTZ); // long enough to offer trying some (ADR 64)
   await page.setInputFiles('#file', pdfFile('next.pdf', await makeScannedPdf(page, six)));
   const waiting = page.locator('.job').nth(1);
-  await expect(waiting.getByRole('textbox', { name: /^Which pages should we try/ })).toBeVisible();
+  await expect(waiting.getByRole('textbox', { name: /^Which pages do you want to try/ })).toBeVisible();
   await open.focus();
   await page.keyboard.press('Enter');
   await expect(card.getByRole('dialog')).toBeVisible();
-  await expect(waiting.getByRole('textbox', { name: /^Which pages should we try/ })).toHaveCount(0);
+  await expect(waiting.getByRole('textbox', { name: /^Which pages do you want to try/ })).toHaveCount(0);
   await expect(waiting.getByRole('button', { name: 'Try pages' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(card.getByRole('dialog')).toHaveCount(0);

@@ -102,7 +102,7 @@ test('tries a few pages before converting, then summarises the whole file', asyn
   await expect(card.locator('.job-status')).toHaveText('Ready - 6 pages');
   // Pages to try are typed, as in a print dialog. Filled in: three pages spread through the file, not
   // the first (often a cover). No page is drawn until a try has finished (ADR 36).
-  const pages = card.getByRole('textbox', { name: /^Which pages should we try/ });
+  const pages = card.getByRole('textbox', { name: /^Which pages do you want to try/ });
   await expect(pages).toHaveValue('2, 4-5');
   await expect(card.locator('.range-hint')).toHaveText(/^3 pages - about \d+ sec$/);
   await expect(card.locator('img[src]')).toHaveCount(0);
@@ -224,7 +224,7 @@ test('tries a few pages before converting, then summarises the whole file', asyn
   await compareButton.click();
   await compare.getByRole('button', { name: 'Try different pages' }).click();
   await expect(compare).toBeHidden();
-  await expect(card.getByRole('heading', { name: 'Which pages should we try next?' })).toBeVisible();
+  await expect(card.getByRole('heading', { name: 'Which pages do you want to try next?' })).toBeVisible();
   await expect(card.locator('.range-help')).toContainText("You've tried pages 2, 4.");
   await expect(pages).toHaveValue('1, 3, 5');
   await expect(pages).toBeFocused();
@@ -464,7 +464,7 @@ test('several files wait together: one preview at a time, and convert them all a
     { name: 'short.pdf', mimeType: 'application/pdf', buffer: Buffer.from(short) },
   ]);
   const [first, second] = [page.locator('.job').nth(0), page.locator('.job').nth(1)];
-  const pagesToTry = { name: /^Which pages should we try/ };
+  const pagesToTry = { name: /^Which pages do you want to try/ };
   await expect(first.getByRole('textbox', pagesToTry)).toHaveValue('2, 4-5'); // the first file opens straight away
   await expect(second.getByRole('textbox', pagesToTry)).toHaveCount(0);
 
@@ -642,7 +642,7 @@ test('an original page without any text has nothing to select beside its searcha
   const six = Array.from({ length: 6 }, () => clean);
   await drop(page, 'clean-scan.pdf', await makeScannedPdf(page, six));
   const card = page.locator('.job');
-  await card.getByRole('textbox', { name: /^Which pages should we try/ }).fill('1');
+  await card.getByRole('textbox', { name: /^Which pages do you want to try/ }).fill('1');
   await card.getByRole('button', { name: 'Try 1 page' }).click();
   const compare = card.getByRole('dialog');
   await expect(compare).toBeVisible({ timeout: 120_000 });
@@ -663,7 +663,7 @@ test('a one-page try opens its comparison with focus on Close, as there is no pa
   await page.goto('/');
   await drop(page, 'single.pdf', await makeScannedPdf(page, PAGES));
   const card = page.locator('.job');
-  await card.getByRole('textbox', { name: /^Which pages should we try/ }).fill('2');
+  await card.getByRole('textbox', { name: /^Which pages do you want to try/ }).fill('2');
   await card.getByRole('button', { name: 'Try 1 page' }).click();
   const compare = card.getByRole('dialog');
   await expect(compare).toBeVisible({ timeout: 120_000 });

@@ -47,7 +47,7 @@ async function readText(pdf: Uint8Array, page: number): Promise<string> {
 /** Try these pages of the file just dropped, and wait for the comparison to open on the first. */
 async function tryPages(page: Page, pages: string): Promise<Locator> {
   const card = page.locator('.job');
-  const input = card.getByRole('textbox', { name: /^Which pages should we try/ });
+  const input = card.getByRole('textbox', { name: /^Which pages do you want to try/ });
   await input.fill(pages);
   await input.press('Enter');
   const compare = card.getByRole('dialog');

@@ -125,11 +125,11 @@ describe('askForPages', () => {
 
   it('asks for the first pages, then for others', () => {
     expect(ask(6, [], [2, 4, 5])).toEqual([
-      'Which pages should we try first?',
+      'Which pages do you want to try first?',
       'A quick check before you convert. Keep the pages below, or type your own, like 1-3, 6.',
     ]);
     expect(ask(6, [4, 2, 5], [1, 3, 6])).toEqual([
-      'Which pages should we try next?',
+      'Which pages do you want to try next?',
       "You've tried pages 2, 4-5. Keep the pages below, or type your own, like 1-3, 6.",
     ]);
   });

@@ -11,8 +11,11 @@ of them advice ("Keep it visible") that only matters while a file converts. The 
 
 ## Decision
 
-- **The backdrop is still:** one glow at the top over a faint grid of dots, drawn as two CSS gradients
-  from the tokens `--glow` and `--dots`. It is the same on the guides and the 404 page.
+- **The backdrop is still:** one glow at the top over a faint grid, drawn as CSS gradients from the
+  tokens `--glow`, `--grid-line` and `--grid-cell`. It is the same on the guides and the 404 page. The grid was of dots
+  until 2027-01-01, too faint to notice; the maintainer chose lines that fade down the page, with a few squares tinted
+  like selected text, from eight tried on the real page. The squares keep clear of the text on the first screen, so
+  a phone has its own two.
 - **The top bar stays on screen** on every page, except in windows under 480px tall. The root's
   `scroll-padding-top` is the bar's height, so a card scrolled to or a control reached with Tab is never
   hidden under it.

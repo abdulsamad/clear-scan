@@ -123,10 +123,10 @@ export function askForPages(
   if (!example) return { heading: 'Try this page first', before: sofar, example, after: '' };
   return {
     heading: !tried.size
-      ? 'Which pages should we try first?'
+      ? 'Which pages do you want to try first?'
       : left === 1
         ? 'One page left to try'
-        : 'Which pages should we try next?',
+        : 'Which pages do you want to try next?',
     before: `${sofar} Keep the ${filled.length === 1 ? 'page' : 'pages'} below, or type your own, like `,
     example,
     after: '.',

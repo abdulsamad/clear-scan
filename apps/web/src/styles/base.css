@@ -109,9 +109,33 @@ body {
   inset: 0;
   pointer-events: none;
   z-index: 0;
+  background: radial-gradient(ellipse 65% 440px at 50% -40px, var(--glow), transparent) no-repeat;
+}
+/* A grid of 48px squares that fades down the page, with a few of them tinted (ADR 60). A tinted square is placed
+   by its column from the middle one and its row, where no text is. */
+.backdrop::before {
+  --cell: linear-gradient(var(--grid-cell) 0 0) no-repeat;
+  content: '';
+  position: absolute;
+  inset: 0;
   background:
-    radial-gradient(ellipse 65% 440px at 50% -40px, var(--glow), transparent) no-repeat,
-    radial-gradient(var(--dots) 1px, transparent 1px) center top / 24px 24px;
+    var(--cell) calc(50% + 0.5px - 9 * 48px) calc(2 * 48px + 1px) / 47px 47px,
+    var(--cell) calc(50% + 0.5px - 3 * 48px) calc(2 * 48px + 1px) / 47px 47px,
+    var(--cell) calc(50% + 0.5px + 5 * 48px) calc(2 * 48px + 1px) / 47px 47px,
+    var(--cell) calc(50% + 0.5px + 12 * 48px) calc(5 * 48px + 1px) / 47px 47px,
+    var(--cell) calc(50% + 0.5px - 13 * 48px) calc(7 * 48px + 1px) / 47px 47px,
+    linear-gradient(var(--grid-line) 1px, transparent 1px) center top / 48px 48px,
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) center top / 48px 48px;
+  mask-image: radial-gradient(ellipse 75% 85% at 50% 0, #000 25%, transparent);
+}
+@media (max-width: 640px) {
+  .backdrop::before {
+    background:
+      var(--cell) calc(50% + 0.5px + 3 * 48px) calc(2 * 48px + 1px) / 47px 47px,
+      var(--cell) calc(50% + 0.5px + 4 * 48px) calc(3 * 48px + 1px) / 47px 47px,
+      linear-gradient(var(--grid-line) 1px, transparent 1px) center top / 48px 48px,
+      linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) center top / 48px 48px;
+  }
 }
 
 .topbar {
