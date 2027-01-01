@@ -33,7 +33,7 @@ question marks were all Arabic there, but nothing says they always are. ADR 51 f
 
 ## Measured
 
-Full categories on macOS, error rates before and after. "PDF" is the text copied from the finished file.
+Full categories, error rates before and after, the same on macOS and Linux. "PDF" is the text copied from the finished file.
 
 | Category   | Pages | CER              | WER              | PDF CER          | PDF WER          |
 | ---------- | ----- | ---------------- | ---------------- | ---------------- | ---------------- |
@@ -41,14 +41,14 @@ Full categories on macOS, error rates before and after. "PDF" is the text copied
 | `urdu`     | 12    | 21.90% -> 21.83% | 63.47% -> 63.37% | 21.87% -> 21.80% | 63.44% -> 63.35% |
 | `scan-200` | 40    | 0.04% -> 0.04%   | 0.30% -> 0.30%   | 0.04% -> 0.04%   | 0.31% -> 0.31%   |
 
-No page of the three got worse in either measure, and the English text came out the same to the character. Of the 159
-English commas in Arabic, 158 were replaced (one follows a full stop), and 14 of 15 in Urdu. The text and the PDF had
-the same marks on every page.
+No other category moved. No page of these three got worse in either measure, and the English text came out the same to
+the character. Of the 159 English commas in Arabic, 158 were replaced (one follows a full stop), and 14 of 15 in Urdu.
+The text and the PDF had the same marks on every page.
 
 ## Consequences
 
-- Commas Tesseract reads as something else (`.`, `:`, the letter hamza), or not at all, stay wrong: the output has 158 for the 397
-  in the correct text.
+- Commas Tesseract reads as something else (`.`, `:`, the letter hamza), or not at all, stay wrong: the output has 158
+  for the 397 in the correct text.
 - An English mark that really is printed after an Arabic letter comes out as the Arabic one.
 - Tests: `packages/core/test/arabic.test.ts` (the rule), `layer.test.ts` (text, finished PDF and doubtful words agree, in
   the right order), `classify.test.ts` (kept pages), `e2e/ocr.spec.ts` (an Arabic page).

@@ -19,8 +19,8 @@ Lower is better. Numbers below are from the full run on 2027-01-01.
 | `spanish`          | Spanish text (Cervantes), 200 dpi scan                                             | 12    | **0.04%**  | 0.15%   | 0.04%          | 0.35%         | 0.33%                          |
 | `portuguese`       | Portuguese text (Machado de Assis), 200 dpi scan                                   | 12    | **0.05%**  | 0.24%   | 0.06%          | 0.47%         | 0.57%                          |
 | `hindi`            | Hindi text (Premchand), 200 dpi scan                                               | 12    | **0.23%**  | 0.85%   | 0.23%          | 1.26%         | 1.29%                          |
-| `urdu`             | Urdu text in Nastaliq (Nazir Ahmad), 200 dpi scan                                  | 12    | **21.90%** | 63.47%  | 21.87%         | 21.24%        | 21.34%                         |
-| `arabic`           | Arabic text (al-Manfaluti), 200 dpi scan                                           | 12    | **2.60%**  | 12.75%  | 2.61%          | 6.94%         | 4.53%                          |
+| `urdu`             | Urdu text in Nastaliq (Nazir Ahmad), 200 dpi scan                                  | 12    | **21.83%** | 63.37%  | 21.80%         | 21.24%        | 21.34%                         |
+| `arabic`           | Arabic text (al-Manfaluti), 200 dpi scan                                           | 12    | **1.87%**  | 8.89%   | 1.87%          | 6.94%         | 4.53%                          |
 | `chinese`          | Simplified Chinese text (Lu Xun), 200 dpi scan                                     | 12    | **4.44%**  | -       | 4.46%          | 4.23%         | 4.91%                          |
 | `photo`            | Phone photo: uneven light, a soft shadow, sensor noise                             | 20    | **0.05%**  | 0.28%   | 0.05%          | 15.87%        | 0.06%                          |
 | `bitonal`          | Black-and-white scan: 8 pt text, 200 dpi, 1 bit                                    | 20    | **0.10%**  | 0.54%   | 0.11%          | 0.64%         | 0.64%                          |
@@ -31,7 +31,7 @@ Lower is better. Numbers below are from the full run on 2027-01-01.
 | `historical-1827`  | Real 1827 book scan (Wikisource-validated transcription)                           | 15    | **0.70%**  | 3.28%   | 0.70%          | 0.79%         | 0.77%                          |
 | `typescripts`      | Real typewritten reports, 200 dpi black-and-white scans (Wikisource-validated)     | 21    | **7.95%**  | 27.18%  | 7.94%          | 12.23%        | 12.23%                         |
 | `letters`          | Real typed letters, 300 dpi greyscale archive scans (Wikisource-validated)         | 9     | **6.52%**  | 18.82%  | 6.52%          | 22.61%        | 7.94%                          |
-| **All**            |                                                                                    | 549   | **0.79%**  | 2.62%   | 0.79%          | 3.08%         | 4.58%                          |
+| **All**            |                                                                                    | 549   | **0.78%**  | 2.57%   | 0.78%          | 3.08%         | 4.58%                          |
 | **Real scans**     |                                                                                    | 45    | **6.18%**  | 20.94%  | 6.17%          | 10.58%        | 9.24%                          |
 
 - **OCR CER / WER** - character / word error rate of the text ClearScan recognised. Chinese has no
@@ -54,7 +54,7 @@ The command line, one way or the other, did better than ClearScan on `urdu`, `ch
 
 |            |                                                                                     |
 | ---------- | ----------------------------------------------------------------------------------- |
-| Browser    | chromium 160.0.8195.19 (Playwright's bundled build, headless)                       |
+| Browser    | chromium 161.0.8219.4 (Playwright's bundled build, headless)                        |
 | OCR engine | tesseract.js-core simd-lstm (pinned; relaxed-SIMD builds can vary by CPU)           |
 | Model      | tessdata_fast eng @ 874164186573                                                    |
 | Corpus     | v1: 25 categories; synthetic categories have 12 to 40 pages each, real ones 9 to 21 |
