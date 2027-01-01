@@ -133,9 +133,9 @@
         <h2>How accurate is it?</h2>
         <div class="prose">
           <p>
-            It uses Tesseract, the engine desktop OCRmyPDF uses, with the same models, and does what
-            <code>ocrmypdf --redo-ocr --oversample 300</code> does. On a public benchmark of 549 scanned pages
-            with known correct text, this is how many characters it got wrong:
+            It uses Tesseract, the engine desktop OCRmyPDF uses, with the same models, and does a similar job
+            to <code>ocrmypdf --redo-ocr</code>. On 549 test pages with known correct text, 504 of them
+            simulated scans, this is how many characters it got wrong:
           </p>
           <div class="table glass">
             <table>
@@ -147,11 +147,11 @@
               </thead>
               <tbody>
                 <tr>
-                  <th scope="row">Typical 200 dpi office scan</th>
+                  <th scope="row">Office scan, 200 dpi (simulated)</th>
                   <td class="num">0.07%</td>
                 </tr>
                 <tr>
-                  <th scope="row">Crooked scan, up to 3 degrees</th>
+                  <th scope="row">Crooked scan, up to 3 degrees (simulated)</th>
                   <td class="num">0.09%</td>
                 </tr>
                 <tr>
@@ -167,8 +167,12 @@
                   <td class="num">7.95%</td>
                 </tr>
                 <tr>
-                  <th scope="row">Small, partly smeared print in two columns</th>
+                  <th scope="row">Small, partly smeared print in two columns (simulated)</th>
                   <td class="num">3.65%</td>
+                </tr>
+                <tr>
+                  <th scope="row">All 45 real pages</th>
+                  <td class="num">about 6%</td>
                 </tr>
                 <tr>
                   <th scope="row">All 549 pages</th>

@@ -29,7 +29,8 @@ the **same PDF**. The page images are never touched, so the document looks exact
 ## Features
 
 - **Private** - all the reading happens in your browser. [What is counted](#privacy).
-- **Accurate** - 0.07% of characters wrong on a typical office scan. [Measured](#accuracy) on 549 pages.
+- **Accurate** - 0.07% of characters wrong on simulated office scans, about 6% on old real ones. [Measured](#accuracy)
+  on 549 pages.
 - **123 languages** - mix up to 4 in one document.
 - **PDFs and photos** - scans, JPG, PNG and WebP images, and password-protected PDFs.
 - **Hard scans** - crooked, faint, noisy and sideways pages.
@@ -49,19 +50,25 @@ the **same PDF**. The page images are never touched, so the document looks exact
 
 ## Accuracy
 
-Characters read wrong, on public test pages with known text. Lower is better.
+Characters read wrong, on test pages with known text. Lower is better. Of the 549 pages, 504 are simulated scans and
+45 are real: a book from 1827, typewritten reports and typed letters.
 
-|                                       | ClearScan | Tesseract command line |
-| ------------------------------------- | --------- | ---------------------- |
-| Typical office scan, 200 dpi          | **0.07%** | 0.64%                  |
-| Crooked scan, up to 3 degrees         | **0.09%** | 12.73%                 |
-| Phone photo lighting (simulated)      | **0.09%** | 18.85%                 |
-| Real book from 1827                   | **0.70%** | 0.77%                  |
-| Real typewritten reports, 1-bit scans | **7.95%** | 17.62%                 |
-| **All 549 pages**                     | **0.82%** | 3.71%                  |
+|                                           | ClearScan    | Tesseract command line |
+| ----------------------------------------- | ------------ | ---------------------- |
+| Office scan, 200 dpi (simulated)          | **0.07%**    | 0.64%                  |
+| Crooked scan, up to 3 degrees (simulated) | **0.09%**    | 12.73%                 |
+| Phone photo lighting (simulated)          | **0.09%**    | 18.85%                 |
+| Real book from 1827                       | **0.70%**    | 0.77%                  |
+| Real typewritten reports, 1-bit scans     | **7.95%**    | 17.62%                 |
+| **All 45 real pages**                     | **about 6%** | about 14%              |
+| **All 549 pages**                         | **0.82%**    | 3.71%                  |
 
-Both use the same models and page images, the command line with its default settings. Results for every
-category and language, the method and how to run it yourself are in [BENCHMARK.md](BENCHMARK.md).
+Both use the same models and page images, the command line (version 5.5.0) with its default settings. ClearScan also
+cleans and straightens its copy of each page, and tells ink from paper by the paper around it. Tesseract has that last
+setting too (`thresholding_method=2`), and turning it on closes most of the gap on the photos and typed letters. Its
+version matters as well: 5.5.6 got about 11% wrong on the real pages. On the 1827 book the two are too close to call.
+
+Results for every category and language, the method and how to run it yourself are in [BENCHMARK.md](BENCHMARK.md).
 
 **Speed:** about 1-2 seconds per page depending on the device (0.7 on an 8-core Apple Silicon Mac), so 15-40 minutes
 per 1,000 pages. Keep the tab visible while it runs, as browsers slow hidden tabs down a lot.
@@ -104,7 +111,7 @@ The full design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and the reas
 <summary><b>More limits</b></summary>
 
 - Accuracy is measured in English, French, German, Spanish, Portuguese, Hindi, Urdu, Arabic and Simplified Chinese,
-  the last four on synthetic pages only. Other languages work but aren't measured yet.
+  all but English on simulated pages only. Other languages work but aren't measured yet.
 - Tilted scans are benchmarked up to 3 degrees and tested up to 15. From about 20 degrees, text in the corners can be
   missed.
 - About one in twenty pages of only a few words, scanned upside down, comes out as junk.

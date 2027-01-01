@@ -108,9 +108,10 @@
         <h2>How good is the new text?</h2>
         <div class="prose">
           <p>
-            %BRAND_NAME% does what <code>ocrmypdf --redo-ocr --oversample 300</code> does, with the same
-            Tesseract engine and models. On a public benchmark of 549 scanned pages, its text had these shares
-            of characters wrong, beside the plain <code>tesseract</code> command on the same images:
+            %BRAND_NAME% does a similar job to <code>ocrmypdf --redo-ocr</code>, with the same Tesseract
+            engine and models. On 549 test pages, 504 of them simulated scans, its text had these shares of
+            characters wrong, beside the plain <code>tesseract</code> command with its default settings on the
+            same images:
           </p>
           <div class="table glass">
             <table>
@@ -123,12 +124,12 @@
               </thead>
               <tbody>
                 <tr>
-                  <th scope="row">Typical 200 dpi office scan</th>
+                  <th scope="row">Office scan, 200 dpi (simulated)</th>
                   <td class="num">0.07%</td>
                   <td class="num">0.64%</td>
                 </tr>
                 <tr>
-                  <th scope="row">Crooked scan, up to 3 degrees</th>
+                  <th scope="row">Crooked scan, up to 3 degrees (simulated)</th>
                   <td class="num">0.09%</td>
                   <td class="num">12.73%</td>
                 </tr>
@@ -138,9 +139,14 @@
                   <td class="num">24.54%</td>
                 </tr>
                 <tr>
-                  <th scope="row">Small, partly smeared print in two columns</th>
+                  <th scope="row">Small, partly smeared print in two columns (simulated)</th>
                   <td class="num">3.65%</td>
                   <td class="num">3.91%</td>
+                </tr>
+                <tr>
+                  <th scope="row">All 45 real pages</th>
+                  <td class="num">about 6%</td>
+                  <td class="num">about 14%</td>
                 </tr>
                 <tr>
                   <th scope="row">All 549 pages</th>
@@ -151,7 +157,8 @@
             </table>
           </div>
           <p class="source">
-            From the full run of 2026-12-31. The figure for all pages is higher than in earlier runs because
+            From the full run of 2026-12-31, with <code>tesseract</code> 5.5.0. Other settings or a newer
+            version narrow some of these gaps. The figure for all pages is higher than in earlier runs because
             24 pages of small, partly smeared print were added. The text you copy out of the new PDF scores
             almost the same as the OCR itself.
             <a href="%BRAND_REPO_URL%/blob/main/BENCHMARK.md" target="_blank" rel="noopener">Every result</a>.

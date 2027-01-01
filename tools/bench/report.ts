@@ -41,9 +41,25 @@ const rows = Object.entries(r.categories)
   .join('\n');
 const o = r.overall;
 
+const all = Object.entries(r.categories);
+const real = new Set(manifest.categories.filter((c) => c.source).map((c) => c.id));
+const released = new Set(manifest.categories.map((c) => c.id));
+const sizes = (wanted: (id: string) => boolean) =>
+  all.filter(([id]) => wanted(id)).map(([, c]) => c.ocr.pages);
+const sum = (pages: number[]) => pages.reduce((total, n) => total + n, 0);
+const range = (pages: number[]) => `${Math.min(...pages)} to ${Math.max(...pages)}`;
+const realSizes = sizes((id) => real.has(id));
+const simulatedSizes = sizes((id) => !real.has(id));
+const unreleased = all.filter(([id]) => !released.has(id));
+const unreleasedNote = unreleased.length
+  ? ` Not in the public download yet: ${unreleased.map(([id]) => `\`${id}\``).join(' and ')}
+(${sum(unreleased.map(([, c]) => c.ocr.pages))} pages).`
+  : '';
+
 const md = `# Accuracy benchmark
 
-${brand.name} is measured on a fixed, public corpus of scanned pages with known correct text.
+${brand.name} is measured on ${o.ocr.pages} pages with known correct text: ${sum(simulatedSizes)} simulated scans and ${sum(realSizes)} real ones,
+so the **All** row mostly describes simulated scans.${unreleasedNote}
 Lower is better. Numbers below are from the full run on ${r.date}.
 
 | Category | What it tests | Pages | OCR CER | OCR WER | Copy-paste CER | Native Tesseract CER |
@@ -61,7 +77,11 @@ ${rows}
   ([ADR 30](docs/adr/0030-right-to-left-layer.md), [ADR 51](docs/adr/0051-non-latin-benchmark.md)).
 - **Native Tesseract CER** - the \`tesseract\` command-line tool (${r.referenceTesseract ?? 'n/a'}) with
   its default settings and the same model, on the same page images as ClearScan renders them, before it
-  cleans its own copy ([ADR 52](docs/adr/0052-noisy-scans.md)). For comparison.
+  cleans and straightens its own copy and tells ink from paper by the paper around it
+  ([ADR 52](docs/adr/0052-noisy-scans.md)). Tesseract has that last setting too. In a check on a Mac on
+  2027-01-01 (tesseract 5.5.6, released corpus), turning it on (\`thresholding_method=2\`) took its error
+  rate from 15.87% to 0.06% on \`photo\` and from 22.63% to 7.83% on \`letters\`. It made no difference on
+  \`typescripts\` (12.15%) and \`skewed\` got worse (11.78% to 13.34%).
 
 ## Setup
 
@@ -70,7 +90,7 @@ ${rows}
 | Browser | ${r.browser} (Playwright's bundled build, headless) |
 | OCR engine | ${r.tesseractCore} (pinned; relaxed-SIMD builds can vary by CPU) |
 | Model | ${r.model} |
-| Corpus | v${manifest.version}: ${manifest.categories.length} categories; synthetic categories have ${manifest.pagesPerCategory} pages each |
+| Corpus | v${manifest.version}: ${all.length} categories; synthetic categories have ${range(simulatedSizes)} pages each, real ones ${range(realSizes)} |
 
 OCR output depends slightly on how the browser draws scanned images (see
 [ADR 3](docs/adr/0003-rendering-determinism.md)), so scores are only compared within one pinned browser.
@@ -179,6 +199,11 @@ pnpm bench:report           # regenerate this file
 
 ## Known gaps
 
+- **Real scans** are few and old: a book, typewritten reports and typed letters. There are no modern office
+  scans and no real phone photos. With so few pages, their rates would move with other pages of the same kind.
+- **Tuning**: some settings were chosen on these same pages ([ADR 52](docs/adr/0052-noisy-scans.md),
+  [ADR 69](docs/adr/0069-one-grey-second-reading.md)), so new pages may read worse.
+
 - **Skew** is benchmarked up to 3 degrees. Tilted pages are read from a straightened copy
   ([ADR 6](docs/adr/0006-skew-correction.md)); steeper tilts, which Tesseract alone reads as empty, are
   measured from the pixels ([ADR 16](docs/adr/0016-steep-tilt.md)) and tested up to 15 degrees, but
@@ -188,7 +213,7 @@ pnpm bench:report           # regenerate this file
   ([ADR 57](docs/adr/0057-faint-ink-short-turns.md)). Both are tested end to end, and have a
   category each (\`turned-short\`, \`faint\`), of synthetic pages only.
 - **Languages**: English, French, German, Spanish, Portuguese, Hindi, Urdu, Arabic and Simplified
-  Chinese. The non-Latin ones are synthetic pages only, not yet real scans. Urdu is measured in Nastaliq
+  Chinese. All but English are synthetic pages only, not yet real scans. Urdu is measured in Nastaliq
   only, not Naskh. Other scripts (Traditional Chinese and vertical text, Japanese, Korean, Bengali, ...)
   work in the app but aren't measured.
 `;
