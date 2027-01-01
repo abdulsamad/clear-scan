@@ -82,7 +82,12 @@ async function referenceText(image: string, dpi: number, language: string, setti
       String(dpi),
       ...settings,
     ],
-    { encoding: 'utf8', maxBuffer: 1 << 26 },
+    {
+      encoding: 'utf8',
+      maxBuffer: 1 << 26,
+      // Two run at once: with a thread per core each, they slow each other down.
+      env: { ...process.env, OMP_THREAD_LIMIT: '1' },
+    },
   );
   return stdout;
 }

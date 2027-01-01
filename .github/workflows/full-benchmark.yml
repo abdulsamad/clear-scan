@@ -13,7 +13,7 @@ jobs:
   benchmark:
     name: Full accuracy benchmark
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
