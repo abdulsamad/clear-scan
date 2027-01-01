@@ -580,6 +580,19 @@ test.describe('on a phone', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'only Chromium emulates a touch screen here');
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
+  test('the button is whole on the first screen of a small phone (ADR 61)', async ({ page }) => {
+    // What the browser's bars leave of an iPhone SE, a small Android phone and an iPhone.
+    for (const size of [
+      { width: 375, height: 553 },
+      { width: 360, height: 560 },
+      { width: 390, height: 664 },
+    ]) {
+      await page.setViewportSize(size);
+      await page.goto('/');
+      await expect(page.getByText('Choose PDFs or images')).toBeInViewport({ ratio: 1 });
+    }
+  });
+
   test('the drop zone says to choose files, not to drop them (ADR 61)', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByText('Choose PDFs or images')).toBeVisible();

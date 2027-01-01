@@ -4683,8 +4683,11 @@ html:has(dialog:modal) body {
   footer {
     padding-inline: 20px;
   }
-  .eyebrow-wide {
+  :is(.eyebrow-wide, .lede-wide) {
     display: none;
+  }
+  .lede-phone {
+    display: inline;
   }
   .first-screen {
     padding-block: clamp(32px, 6svh, 48px) 40px; /* less in a short window, which has the button to show */
@@ -4910,10 +4913,7 @@ html:has(dialog:modal) body {
       background: none;
     }
     main.tool:not(:has(.job)) .drop-icon {
-      margin-bottom: 12px;
-      background: color-mix(in srgb, var(--accent) 12%, transparent);
-      box-shadow: none;
-      color: var(--link);
+      display: none; /* the button says it, and is wanted on the first screen */
     }
     main.tool:not(:has(.job)) .drop strong {
       justify-self: stretch;

@@ -170,6 +170,9 @@ h1 mark::after {
   bottom: -4px;
 }
 
+.lede-phone {
+  display: none; /* components.css shows it on a phone, in place of .lede-wide */
+}
 .lede {
   margin: 0 0 32px;
   max-width: 34em;

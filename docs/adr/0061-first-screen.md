@@ -36,6 +36,9 @@ the one thing to do there. Portrait tablets had the same.
   filled button, without "Tap here to start", and the sample is a plain line. With a file added the zone is the
   small "Add more files" row, as before. The language and "Re-read pages" are a group of rows as in a phone's
   settings: the whole language row opens the list, and re-reading is a switch.
+- **A phone's first screen shows that button whole** (2027-01-01). With the browser's bars showing, an iPhone SE leaves
+  about 550px, and the button started below them. So a phone gets a shorter line under the headline, without "Drop
+  in", and no upload icon over the button.
 
 ## Consequences
 
