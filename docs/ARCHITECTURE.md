@@ -79,6 +79,7 @@ apps/web/             the website (Vite, plain TypeScript, no framework)
   src/save.ts           download all as a ZIP, save all to a folder: names, limits, streaming (ADR 45)
   src/languages.ts      language picker
   src/install.ts        offers the installed app: a line on one finished card, a link in the footer (ADR 75)
+  src/star.ts           asks for a star on GitHub, once, from the tenth file on (ADR 78); ask.ts shows both lines
   src/usage.ts          anonymous usage counter: the one event, skipped under GPC (ADR 13)
   src/firstscreen.ts    glides the page when the first screen shrinks to make room for files (ADR 61)
   src/tabtitle.ts       a running job's progress in the tab's title (ADR 47)
@@ -483,3 +484,4 @@ that touch OCR, not again after a merge; e2e in all three browsers when started 
 | [75](adr/0075-install-prompt.md)            | The installed app is offered once, after a good result, and never pushed |
 | [76](adr/0076-page-views.md)                | Page views counted by one pinned Cloudflare script, never under GPC      |
 | [77](adr/0077-headline-story.md)            | The headline shows a bad scan put straight and made searchable           |
+| [78](adr/0078-asking-for-a-star.md)         | People who keep coming back are asked for a star, once                   |

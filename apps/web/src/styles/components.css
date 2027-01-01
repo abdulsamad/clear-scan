@@ -1441,15 +1441,19 @@ html:has(dialog:modal) body {
   border-radius: 18px;
   line-height: 1.4;
 }
-/* The offer to install (install.ts, ADR 75): its room first, then the line fades in. */
-.job-hint.install {
+/* A question asked once (ask.ts, ADR 75, 78): its room first, then the line fades in. */
+.job-hint.ask {
   row-gap: 10px;
   margin-top: 16px;
 }
-.install .hint-text {
+.ask .hint-text {
   text-wrap: pretty;
 }
-.job-hint.install.waiting {
+.star-go svg {
+  fill: currentColor;
+  color: var(--star);
+}
+.job-hint.ask.waiting {
   visibility: hidden;
   animation: none;
 }

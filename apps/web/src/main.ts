@@ -19,6 +19,7 @@ import type { Compare } from './compare';
 import type { Review } from './review';
 import type { CheckPlan, InspectPage, Summary } from './summary';
 import { finishedTitle, titleStage, type TitleStage, workingTitle } from './tabtitle';
+import { countUsed, filesUsed, offerStar } from './star';
 import { initThemeToggle } from './theme';
 import { createUnlock, type Unlock } from './unlock';
 import { countJob } from './usage';
@@ -1300,7 +1301,7 @@ function finish(
   finished.add(job);
   if (!job.added.sample) {
     untaken.add(job);
-    rememberUsed();
+    if (!job.again) countUsed(); // the same file converted again is still one
   }
   updateResults();
 
@@ -1544,6 +1545,9 @@ function closeCheck(): void {
 const finished = new Set<Job>();
 /** Finished cards with nothing taken yet (a download, the ZIP or a folder save): leaving asks first. */
 const untaken = new Set<Job>();
+/** Cards that had the question about the app. */
+const askedOn = new WeakSet<Job>();
+const starTemplate = byId<HTMLTemplateElement>('star-tpl');
 const taken = (jobs: readonly Job[]) => {
   for (const job of jobs) untaken.delete(job);
   // Then one card may offer the app (ADR 75), never the sample's. Not after a ZIP or folder
@@ -1556,11 +1560,14 @@ const taken = (jobs: readonly Job[]) => {
     (saving && performance.now() - savingSince > TAP_LASTS)
   )
     return;
-  offerInstall(job.actions, (update) => {
+  const change = (update: () => void): void => {
     // The comparison is part of the card: with it open there is nothing to see glide.
     if (job.el.querySelector('dialog[open]')) update();
     else void reshape(job, update);
-  });
+  };
+  // One question to a card: after the app's, the star waits for another file (ADR 78).
+  if (offerInstall(job.actions, change)) askedOn.add(job);
+  else if (!askedOn.has(job)) offerStar(starTemplate, job.actions, change);
 };
 /** A ZIP or a folder save is under way: further clicks are ignored (focus stays where it is). */
 let saving = false;
@@ -1919,22 +1926,6 @@ function whenIdle(run: () => void): void {
   if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 4000 });
   else setTimeout(run, 1500);
 }
-/** Set once a file of the visitor's own is converted, never for the sample. Stays on the device (ADR 77). */
-const USED_KEY = 'ocr-used';
-function rememberUsed(): void {
-  try {
-    localStorage.setItem(USED_KEY, '1');
-  } catch {
-    // storage unavailable: the headline's story is told twice next time
-  }
-}
-function wasUsed(): boolean {
-  try {
-    return localStorage.getItem(USED_KEY) !== null;
-  } catch {
-    return false;
-  }
-}
 /**
  * The headline's story (ADR 77): twice, or once for people who have used the site. Without it the headline stands as it
  * is written, so a failure is no loss.
@@ -1944,7 +1935,7 @@ function playHeadline(): void {
   const mark = h1?.querySelector<HTMLElement>('mark');
   if (!h1 || !mark || matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches) return;
   import('./headline')
-    .then(({ playHeadline }) => playHeadline(h1, mark, byId('jobs'), wasUsed() ? 1 : 2))
+    .then(({ playHeadline }) => playHeadline(h1, mark, byId('jobs'), filesUsed() ? 1 : 2))
     .catch(() => {});
 }
 /**

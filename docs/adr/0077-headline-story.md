@@ -21,7 +21,8 @@ turned down a caret that blinks for ever.
   easily missed; more, even after a long break, pulls at the eye while people read or choose a file.
 - **It ends at the first file,** the sample's too, and is not told again on that page.
 - **People who have converted a file of their own see it once per page load** in that browser: they know what the site
-  does, so it is a greeting. `ocr-used` in `localStorage` says so. It holds nothing about the file and is never sent.
+  does, so it is a greeting. `ocr-used` in `localStorage` says so: how many they converted (ADR 78).
+  It holds nothing about the files and is never sent.
   The sample does not set it.
 - It plays only on the tool's page with the headline on screen, and never under `prefers-reduced-motion` or in forced
   colours. Where it will not play, its code is not even loaded.

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ASKED_KEY, readWell, rememberAsked, wasAsked } from '../src/install';
+import { rememberAsked, wasAsked } from '../src/ask';
+import { ASKED_KEY, readWell } from '../src/install';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -26,9 +27,9 @@ describe('asking once', () => {
       getItem: (key: string) => stored.get(key) ?? null,
       setItem: (key: string, value: string) => stored.set(key, value),
     });
-    expect(wasAsked()).toBe(false);
-    rememberAsked();
-    expect(wasAsked()).toBe(true);
+    expect(wasAsked(ASKED_KEY)).toBe(false);
+    rememberAsked(ASKED_KEY);
+    expect(wasAsked(ASKED_KEY)).toBe(true);
     expect([...stored.keys()]).toEqual([ASKED_KEY]);
     expect(ASKED_KEY).not.toMatch(/clear|scan/i);
   });
@@ -37,7 +38,7 @@ describe('asking once', () => {
       throw new Error('SecurityError');
     };
     vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse });
-    expect(() => rememberAsked()).not.toThrow();
-    expect(wasAsked()).toBe(false);
+    expect(() => rememberAsked(ASKED_KEY)).not.toThrow();
+    expect(wasAsked(ASKED_KEY)).toBe(false);
   });
 });

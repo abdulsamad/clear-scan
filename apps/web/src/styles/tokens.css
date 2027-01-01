@@ -70,6 +70,9 @@
   --chart-low: #8a4b00;
   --chart-muted: rgb(17 18 22 / 0.2);
 
+  /* The star asked for on GitHub, in the yellow it has there once given (ADR 78) */
+  --star: #e5a50a;
+
   /* Backdrop: one glow behind the headline, over a grid with a few tinted squares (ADR 60) */
   --glow: rgb(53 110 246 / 0.13);
   --grid-line: rgb(17 18 22 / 0.065);
@@ -153,6 +156,7 @@
     --chart-muted: rgb(255 255 255 / 0.24);
     --glow: rgb(91 140 255 / 0.17);
     --grid-line: rgb(255 255 255 / 0.075);
+    --star: #f5c542;
     --prism-mix: #fff;
     --pane-tint: transparent;
     --pane-rim: var(--glass-border);
@@ -200,6 +204,7 @@
   --chart-muted: rgb(255 255 255 / 0.24);
   --glow: rgb(91 140 255 / 0.17);
   --grid-line: rgb(255 255 255 / 0.075);
+  --star: #f5c542;
   --prism-mix: #fff;
   --pane-tint: transparent;
   --pane-rim: var(--glass-border);
