@@ -403,6 +403,30 @@ test('converts a PDF that needs a password, and the result needs it too', async 
   await expect(pageTexts(output)).rejects.toThrow(/password/i);
 });
 
+test('converts a PDF that needs a password into one that needs none, when asked (ADR 82)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  const input = await readFile(
+    new URL('../packages/core/test/fixtures/encrypted/user-aes-256.pdf', import.meta.url),
+  );
+  await page.setInputFiles('#file', { name: 'statement.pdf', mimeType: 'application/pdf', buffer: input });
+  const field = page.getByLabel('Password for statement.pdf');
+  await field.fill('user');
+  await field.press('Enter');
+  await page.getByLabel('Make the searchable PDF without a password too').check();
+  await convert(page);
+  await expect(page.locator('.unprotect')).toHaveCount(0);
+  const card = page.locator('.job.done');
+  await expect(card).toContainText('Done - 1 page', { timeout: 120_000 });
+  await expect(card.locator('.job-note')).toHaveText(
+    'Neither file has a password: anyone who has them can open them.',
+  );
+  const output = await download(page, /searchable pdf/i);
+  expect(new TextDecoder('latin1').decode(output)).not.toContain('/Encrypt');
+  expect((await pageTexts(output))[0]).toContain('Protected');
+});
+
 test('cancel stops a running job', async ({ page }) => {
   // Stopping workers mid-page once left an unhandled rejection in WebKit (a job sent to a worker
   // that had just been terminated).

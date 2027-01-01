@@ -396,6 +396,42 @@ test('a PDF whose owner forbids changes is reported before anything is converted
   await drop(page, 'no-changes.pdf', new Uint8Array(locked));
   await expect(page.locator('.job.error')).toContainText("owner doesn't allow changing it");
   await expect(page.locator('.job .convert')).toHaveCount(0);
+  await expect(page.locator('.unprotect')).toHaveCount(0); // nor without its protection (ADR 82)
+});
+
+test('a PDF opened with its password downloads without it, with no conversion (ADR 82)', async ({ page }) => {
+  const events = captureEvents(page);
+  await page.goto('/');
+  await drop(page, 'statement.pdf', encrypted('user-no-changes'));
+  const card = page.locator('.job');
+  await expect(card.locator('.job-status')).toHaveText('Needs a password');
+  await expect(card.locator('.unprotect')).toHaveCount(0); // not before the password has opened it
+  await card.getByLabel('Password for statement.pdf').fill('user');
+  await card.getByLabel('Password for statement.pdf').press('Enter');
+
+  const offer = card.getByRole('group', { name: 'Password of statement.pdf' });
+  await expect(offer).toContainText('Without a password, anyone who has the file can open it.');
+  await expect(offer).not.toContainText('digitally signed');
+  await expect(offer.getByRole('checkbox')).not.toBeChecked();
+  const button = offer.getByRole('button', { name: 'Download without password' });
+  const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
+  expect(download.suggestedFilename()).toBe('statement-no-password.pdf');
+  await expect(offer.getByRole('status')).toHaveText('Downloaded statement-no-password.pdf.');
+  await expect(button).toBeVisible();
+  const pdf = new Uint8Array(await readFile(await download.path()));
+  expect(new TextDecoder('latin1').decode(pdf)).not.toContain('/Encrypt');
+  expect(await pageTexts(pdf)).toEqual(['Protected']);
+  // Nothing was converted or counted, and the card is as ready as before.
+  await expect(card.locator('.job-status')).toHaveText('Ready - 1 page');
+  await expect(card.locator('.convert')).toBeVisible();
+  expect(events).toEqual([]);
+});
+
+test('a PDF without a password offers nothing about one (ADR 82)', async ({ page }) => {
+  await page.goto('/');
+  await drop(page, 'plain.pdf', await makeScannedPdf(page, PAGES.slice(0, 1)));
+  await expect(page.locator('.job-status')).toHaveText('Ready - 1 page');
+  await expect(page.locator('.unprotect')).toHaveCount(0);
 });
 
 test('a PDF without pages is reported when dropped', async ({ page }) => {

@@ -10,6 +10,7 @@ import { OcrError, openForEditing } from '../src/open';
 import { pageList } from '../src/pages';
 import { extractPages } from '../src/sample';
 import { decodeStream } from '../src/strip/page';
+import { isSigned, removePassword } from '../src/unprotect';
 
 const fixture = (name: string) =>
   new Uint8Array(readFileSync(new URL(`fixtures/encrypted/${name}.pdf`, import.meta.url)));
@@ -246,5 +247,58 @@ describe('files that need a password to open (ADR 53)', () => {
     expect(encryptionOf(doc)?.password).toBeUndefined();
     // So its owner's restrictions still hold (ADR 35).
     expect((await refusal(fixture('no-modify'), 'owner')).code).toBe('encrypted');
+  });
+});
+
+describe('saving a file without its password (ADR 82)', () => {
+  it.each([
+    ...NEED_PASSWORD.flatMap((name) => [[name, 'user'] as const, [name, 'owner'] as const]),
+    ['user-accented-rc4-128', 'pässwörd'] as const,
+    ['user-accented-aes-256', 'pässwörd'] as const,
+    ['user-euro-rc4-128', '€uro–ł'] as const,
+  ])('removes the password of %s, opened with "%s"', async (name, password) => {
+    const saved = await removePassword(fixture(name), password);
+    expect(new TextDecoder('latin1').decode(saved)).not.toContain('/Encrypt');
+    // Any viewer opens it with no password, and it reads the same.
+    expect(await pdfjs(saved)).toEqual({ text: 'Protected', title: 'Secret title', permissions: null });
+    const reopened = await openForEditing(saved);
+    expect(encryptionOf(reopened)).toBeUndefined();
+    expect(pageContent(reopened)).toMatch(/Tj/);
+    // The app still passes the password it holds when it shows the result: it does no harm.
+    expect((await pdfjs(saved, password)).text).toBe('Protected');
+  });
+
+  it("removes the owner's restrictions with it", async () => {
+    const input = fixture('user-no-changes');
+    expect((await pdfjs(input, 'user')).permissions).not.toBeNull();
+    expect((await pdfjs(await removePassword(input, 'user'))).permissions).toBeNull();
+  });
+
+  it.each([
+    ['', 'password'],
+    ['wrong', 'wrong-password'],
+  ])('needs the right password, not "%s"', async (password, code) => {
+    const error = await removePassword(fixture('user-aes-256'), password).catch((e: unknown) => e);
+    expect(error).toMatchObject({ name: 'OcrError', code });
+  });
+
+  it('leaves the protection of a file anyone can open as it is (ADR 35)', async () => {
+    const saved = await removePassword(fixture('aes-256'), 'owner');
+    expect(new TextDecoder('latin1').decode(saved)).toContain('/Encrypt');
+    const error = await removePassword(fixture('no-modify'), 'owner').catch((e: unknown) => e);
+    expect(error).toMatchObject({ name: 'OcrError', code: 'encrypted' });
+  });
+
+  it('knows a file with a digital signature', async () => {
+    expect(isSigned(await openForEditing(fixture('user-aes-256'), 'user'))).toBe(false);
+    const signature = { Type: 'Sig', ByteRange: [0, 10, 20, 10], Contents: PDFHexString.of('00') };
+    for (const inField of [false, true]) {
+      const doc = await PDFDocument.create();
+      doc.context.register(doc.context.obj(inField ? { FT: 'Sig', V: signature } : signature));
+      expect(isSigned(doc)).toBe(true);
+    }
+    const empty = await PDFDocument.create();
+    empty.context.register(empty.context.obj({ FT: 'Sig' })); // a field nobody has signed
+    expect(isSigned(empty)).toBe(false);
   });
 });

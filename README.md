@@ -32,7 +32,8 @@ the **same PDF**. The page images are never touched, so the document looks exact
 - **Accurate** - <!-- bench:summary -->0.04% of characters wrong on simulated office scans, about 6% on old real ones.
   [Measured](#accuracy) on 549 pages.<!-- /bench -->
 - **123 languages** - mix up to 4 in one document.
-- **PDFs and photos** - scans, JPG, PNG and WebP images, and password-protected PDFs.
+- **PDFs and photos** - scans, JPG, PNG and WebP images, and password-protected PDFs, whose password it can
+  also remove if you know it.
 - **Hard scans** - crooked, faint, noisy and sideways pages.
 - **Check the result** - compare each page with its scan, find words, and see which ones the OCR was unsure of.
 - **Big jobs** - several files at once, tested up to 1,244 pages. Close the tab and continue later.

@@ -9,6 +9,7 @@ import { pageList } from './pages';
 import type { OcrAssets } from './pipeline';
 import { type CanvasFactory, renderPreview } from './render';
 import { extractPages } from './sample';
+import { isSigned } from './unprotect';
 
 /** A PDF's pages as images and as text, the way the original and a try's result are both shown. */
 export interface PageViews {
@@ -37,6 +38,8 @@ export interface PageViews {
 }
 
 export interface PdfPreview extends PageViews {
+  /** It holds a digital signature, which no new copy of it keeps valid (ADR 82). */
+  readonly signed: boolean;
   /** A new PDF holding only these pages (0-based), to try OCR on with `ocrPdf`. */
   extractPages(indices: readonly number[]): Promise<Uint8Array>;
   /**
@@ -127,6 +130,7 @@ export async function openPreview(bytes: Uint8Array, options: PreviewOptions): P
 
   return {
     pageCount: pages.length,
+    signed: isSigned(editable),
     renderPage: images(doc, () => closed),
     // The original's own text, as a reader shows it: often an old OCR layer, which is what a try is
     // compared against (ADR 42).

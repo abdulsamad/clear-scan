@@ -27,3 +27,4 @@ export {
 export { type CanvasFactory, TARGET_DPI } from './render';
 export { forgetJob, PIPELINE_VERSION } from './store';
 export { stripInvisibleTextOps } from './strip/tokenizer';
+export { removePassword } from './unprotect';

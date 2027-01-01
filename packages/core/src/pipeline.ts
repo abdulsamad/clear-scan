@@ -12,7 +12,7 @@ import type { PDFPageProxy } from 'pdfjs-dist';
 import type { DoubtfulWord } from './doubtful';
 import { analysePage, existingText, hasRealText, repeatsVisibleText } from './classify';
 import { removeUnreachableObjects, saveCompact, shareIdenticalFonts } from './compact';
-import { encryptionOf } from './encryption';
+import { dropPassword, encryptionOf } from './encryption';
 import { graftLayer } from './graft';
 import { openForEditing, openForRendering } from './open';
 import { pageList } from './pages';
@@ -76,9 +76,11 @@ export interface OcrOptions {
   resume?: boolean;
   /**
    * The password of a file that needs one to open (ADR 53). It is used to open the file in memory,
-   * never kept or sent anywhere; the output needs the same password.
+   * never kept or sent anywhere; the output needs the same password, unless `removePassword`.
    */
   password?: string | undefined;
+  /** Save the output of a file opened with `password` without one, for anyone to open (ADR 82). */
+  removePassword?: boolean;
   /**
    * The file's name, kept with saved progress on this device only (never sent anywhere), so an app can
    * say which file stopped part-way (ADR 47).
@@ -387,6 +389,7 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
   // Size clean-up: one shared copy of the text-layer font, and no orphaned objects (old content
   // streams and fonts that stripping left unreferenced).
   shareIdenticalFonts(output, layers);
+  if (options.removePassword) dropPassword(output);
   removeUnreachableObjects(output);
   const pdf = await saveCompact(output);
   // Cancelled while saving: never hand back a result the user asked to discard.

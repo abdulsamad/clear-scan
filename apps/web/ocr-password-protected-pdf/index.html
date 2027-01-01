@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <!-- partial:theme -->
-    <!-- A guide (ADR 54): no script but the theme (ADR 56) and the page view count (ADR 76), and every claim matches README.md, BENCHMARK.md or an ADR (53). -->
+    <!-- A guide (ADR 54): no script but the theme (ADR 56) and the page view count (ADR 76), and every claim matches README.md, BENCHMARK.md or an ADR (53, 82). -->
     <title>OCR a password-protected PDF, privately - %BRAND_NAME%</title>
     <meta
       name="description"
@@ -29,7 +29,8 @@
           <p class="lede">
             Bank statements, salary slips and e-statements often need a password to open. %BRAND_NAME% opens
             one in your browser tab with the password you type, makes it searchable, and gives it back with
-            the same password. Neither the file nor the password leaves your device.
+            the same password, or without one if you choose. Neither the file nor the password leaves your
+            device.
           </p>
           <div class="cta">
             <a class="btn primary" href="/">Open %BRAND_NAME%</a>
@@ -86,8 +87,9 @@
               saved for a file with a password, so if you close the tab sooner, you have to start again.
             </li>
             <li class="glass">
-              <strong>Download.</strong> The searchable PDF opens with the same password. The text file has
-              none, so keep it as carefully as the statement.
+              <strong>Download.</strong> The searchable PDF opens with the same password, unless you ticked
+              "Make the searchable PDF without a password too". The text file never has one, so keep it as
+              carefully as the statement.
             </li>
           </ol>
         </div>
@@ -107,8 +109,9 @@
             </li>
             <li>
               <strong>Restricted files, with their password.</strong> Once it's typed, a file converts even if
-              it forbids changes or copying, and the searchable PDF keeps the same restrictions. A file that
-              opens without a password but forbids changes or copying text isn't converted.
+              it forbids changes or copying, and the searchable PDF keeps the same restrictions, unless you
+              remove the password. A file that opens without a password but forbids changes or copying text
+              isn't converted.
             </li>
           </ul>
         </div>
@@ -129,8 +132,14 @@
           <summary>Can it remove the password?</summary>
           <div class="answer">
             <p>
-              No: the searchable PDF needs the same password as the original. The <code>.txt</code> file with
-              its text has no password.
+              Yes, if you know it. Type it to open the PDF, then press "Download without password" for the
+              same PDF without one, with no conversion. Or tick "Make the searchable PDF without a password
+              too" before converting. It can't find or guess a password you don't have.
+            </p>
+            <p>
+              Anyone who has the new file can open it, and it no longer limits printing, copying or changes.
+              If the PDF is digitally signed, the new copy won't have a valid signature. Your original file
+              stays as it is.
             </p>
           </div>
         </details>

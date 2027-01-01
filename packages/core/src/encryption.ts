@@ -3,6 +3,7 @@
 // reads and edits them decrypted, and saves the output encrypted again with the same key, /Encrypt
 // dictionary and file ID: both passwords and the permissions stay as they were. pdf-lib can't decrypt,
 // so this implements PDF's standard security handler (ISO 32000-2, 7.6.4): RC4 and AES, revisions 2-6.
+// Only when asked is a file that was opened with its password saved without one (ADR 82).
 
 import {
   PDFArray,
@@ -104,6 +105,16 @@ const documents = new WeakMap<PDFDocument, Encryption>();
 export const encryptionOf = (doc: PDFDocument): Encryption | undefined => documents.get(doc);
 export const setEncryption = (doc: PDFDocument, encryption: Encryption): void => {
   documents.set(doc, encryption);
+};
+/**
+ * Have a document that was opened with its password saved without it, and so without its owner's
+ * restrictions (ADR 82). A file anyone can open is left as it is: its restrictions are its owner's
+ * (ADR 35), and no password was typed for it.
+ */
+export const dropPassword = (doc: PDFDocument): void => {
+  if (!encryptionOf(doc)?.password) return;
+  documents.delete(doc);
+  delete doc.context.trailerInfo.Encrypt;
 };
 
 const number = (dict: PDFDict, key: string): number | undefined => {

@@ -277,6 +277,15 @@ describe('ocrPdf on a file that needs a password (ADR 53)', () => {
     await expect(pageTexts(result.pdf)).rejects.toThrow(/password/i);
   });
 
+  it('saves the result without the password when asked, still keeping nothing (ADR 82)', async () => {
+    fakeEngine(new Map());
+    const options = { assets, createCanvas, workers: 1, password: 'user', removePassword: true };
+    const result = await ocrPdf(input(), options);
+    expect(stores.opened).not.toHaveBeenCalled();
+    expect(new TextDecoder('latin1').decode(result.pdf)).not.toContain('/Encrypt');
+    expect((await pageTexts(result.pdf))[0]).toBe('ProtectedPage1');
+  });
+
   it('says it needs a password, or that the one given is wrong, before reading anything', async () => {
     fakeEngine(new Map());
     for (const [password, code] of [

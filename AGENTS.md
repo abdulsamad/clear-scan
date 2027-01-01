@@ -89,6 +89,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `apps/web/src/headline.ts`                  | The headline's letters go crooked like a bad scan and are put straight: twice, once for people who have converted a file, never after one is added. ADR 77.         |
 | `apps/web/src/inputs.ts`                    | What a drop becomes: a card per PDF, and one for its images, sorted by name, made into one PDF by core's `imagesToPdf`. ADR 50.                                     |
 | `apps/web/src/unlock.ts`                    | The password field of a card whose PDF needs one; the password stays on the card, in the tab's memory. ADR 53.                                                      |
+| `apps/web/src/unprotect.ts`                 | Once that password has opened it: the PDF without it, or a searchable PDF without it, when asked. ADR 82.                                                           |
 | `apps/web/src/save.ts`                      | Download all as a ZIP (fflate, loaded on click) or save all to a folder: names, limits, streaming. ADR 45.                                                          |
 | `apps/web/src/install.ts`                   | Offers the installed app: one line on a finished card on phones and tablets, asked once, and a link in the footer. ADR 75.                                          |
 | `apps/web/src/star.ts`, `ask.ts`            | Asks for a star on GitHub: one line on a finished card, once, from the tenth file on. `ask.ts` shows this line and the app's. ADR 78.                               |
@@ -120,6 +121,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `images.ts`                  | `imagesToPdf()`: JPEG, PNG and WebP images as one PDF, their own pixels drawn upright, sized from their dpi (ADR 50)           |
 | `xref.ts`                    | `loadEditable()`: pdf-lib load where objects defined twice resolve through the xref, as in pdf.js (ADR 19)                     |
 | `encryption.ts`, `crypto.ts` | Protected PDFs: decrypted on opening, with a typed password if needed; encrypted again on saving (ADR 35, 53)                  |
+| `unprotect.ts`               | `removePassword()`: the same PDF without the password it was opened with; whether a PDF is signed (ADR 82)                     |
 | `pages.ts`                   | The one page list: pdf.js's pages matched to pdf-lib's copy by object, never by number (ADR 20)                                |
 | `preview.ts`, `sample.ts`    | `openPreview()`: page count, chosen pages cut into a small PDF to try, both sides' pages and text (ADR 14, 36, 42, 49)         |
 | `prepare.ts`, `download.ts`  | Engine scripts and models with byte progress; one shared transfer per URL (preload and job can share)                          |

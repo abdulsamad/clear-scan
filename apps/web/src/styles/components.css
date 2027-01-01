@@ -1728,7 +1728,28 @@ html:has(dialog:modal) body {
 .unlock-hint.error {
   color: var(--err);
 }
-/* On a finished card whose PDF kept its password: what that means for the two downloads below it. */
+/* Once the password has opened it (ADR 82): the file without it, and the same for the searchable PDF. */
+.unprotect {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+.unprotect .option {
+  padding: 0;
+}
+.unprotect > p {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+/* Out of the layout while empty, but still there for screen readers (as .action-note). */
+.unprotect-said:empty {
+  position: absolute;
+}
+/* On a finished card whose PDF needed a password: whether the two downloads below it do. */
 .job-note {
   margin: 8px 0 0;
   font-size: 13px;
@@ -4750,6 +4771,9 @@ html:has(dialog:modal) body {
   .job-hint .btn {
     min-height: 44px;
     border-radius: 22px;
+  }
+  .unprotect .option {
+    min-height: 44px;
   }
   .langs {
     align-items: center;
