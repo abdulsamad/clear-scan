@@ -8,12 +8,12 @@ export const usesArabicMarks = (languages: readonly string[]): boolean =>
 
 const ARABIC_MARK: Readonly<Record<string, string>> = { ',': '\u060C', ';': '\u061B', '?': '\u061F' };
 const ARABIC = /\p{Script_Extensions=Arabic}/u;
-/** Invisible directional marks: Tesseract puts them in its text, but not in its PDF layer. */
+/** Invisible directional marks, which Tesseract may put in a word of its text or of its PDF layer. */
 const DIRECTION = /[\u200E\u200F\u061C]/g;
 /** A letter or vowel mark, then an English mark that no digit follows. */
 const MARK_AFTER_LETTER = /([\p{L}\p{M}])([\u200E\u200F\u061C]*)([,;?])(?![\u200E\u200F\u061C]*\p{Nd})/gu;
-/** A web or e-mail address, which may hold Arabic letters itself. */
-const ADDRESS = /:\/\/|@|www\.|[a-z0-9-]\.[a-z]{2,}/i;
+/** A web or e-mail address, which may hold Arabic letters itself, or the end of one (`?name=`). */
+const ADDRESS = /:\/\/|@|www\.|[a-z0-9-]\.[a-z]{2,}|\?[\w-]+=/i;
 
 /**
  * `text` with the English marks right after an Arabic-script letter or vowel mark replaced by the Arabic

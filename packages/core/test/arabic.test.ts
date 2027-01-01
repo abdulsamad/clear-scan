@@ -28,6 +28,8 @@ describe('withArabicMarks', () => {
     ['a mark that stands alone', `${SALAM} , ${SALAM}`],
     ['a URL with Arabic letters', `https://example.com/${SALAM}?q=${SALAM},x`],
     ['a URL without its scheme', `example.com/${SALAM}?q=1 www.${SALAM}.com/${SALAM};a`],
+    ['a URL in Arabic letters alone', `${SALAM}.${SALAM}/${SALAM}?q=${SALAM}`],
+    ['the end of a URL that began on the line above', `/wiki/${SALAM}?action=edit ${SALAM}?page-id=5`],
     ['an e-mail address', `${SALAM}?@example.com`],
     ['marks that are Arabic already', `${SALAM}\u060C ${SALAM}\u061B ${SALAM}\u061F`],
   ])('leaves %s', (_, read) => {

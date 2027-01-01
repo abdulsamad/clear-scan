@@ -50,5 +50,11 @@ The text and the PDF had the same marks on every page.
 - Commas Tesseract reads as something else (`.`, `:`, the letter hamza), or not at all, stay wrong: the output has 158
   for the 397 in the correct text.
 - An English mark that really is printed after an Arabic letter comes out as the Arabic one.
+- A mark after a closing quote or bracket stays as read: no letter comes right before it. One of the 447 marks in the
+  correct Arabic text is in such a place.
+- Tesseract's text can join words its layer keeps apart, in languages written without spaces. With such a language and
+  Arabic chosen together, a mark beside such a join could differ between the two. Not seen in a real reading.
+- A page on the edge of ADR 29's limit, whose own text has Arabic marks, may now be kept where it was read before: the
+  marks no longer count as a difference.
 - Tests: `packages/core/test/arabic.test.ts` (the rule), `layer.test.ts` (text, finished PDF and doubtful words agree, in
   the right order), `classify.test.ts` (kept pages), `e2e/ocr.spec.ts` (an Arabic page).
