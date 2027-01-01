@@ -418,13 +418,19 @@ test('a PDF opened with its password downloads without it, with no conversion (A
     /Anyone who has the copy can open, print, copy and change it\./,
   );
   await expect(card.locator('.convert')).toBeFocused();
-  const top = async () => (await card.locator('.convert').boundingBox())?.y;
+  // Its place in the card, read at one moment: the page itself may still be scrolling to the card (ADR 41).
+  const top = () =>
+    card.evaluate(
+      (el) =>
+        (el.querySelector('.convert') as HTMLElement).getBoundingClientRect().top -
+        el.getBoundingClientRect().top,
+    );
   const convertAt = await top();
   const [download] = await Promise.all([page.waitForEvent('download'), button.click()]);
   expect(download.suggestedFilename()).toBe('statement-no-password.pdf');
   await expect(offer.getByRole('status')).toHaveText('Downloaded statement-no-password.pdf.');
   await expect(button).toBeVisible();
-  expect(await top()).toBe(convertAt); // what it says moves nothing above it
+  expect(await top()).toBeCloseTo(convertAt, 1); // what it says moves nothing above it
   const pdf = new Uint8Array(await readFile(await download.path()));
   expect(new TextDecoder('latin1').decode(pdf)).not.toContain('/Encrypt');
   expect(await pageTexts(pdf)).toEqual(['Protected']);
