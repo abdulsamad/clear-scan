@@ -22,7 +22,12 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr
+      # The current Tesseract: Ubuntu's own package is years behind, and its version moves the comparison.
+      # Linked by itself, so nothing else of Homebrew's comes before the tools set up above.
+      - run: |
+          /home/linuxbrew/.linuxbrew/bin/brew install tesseract
+          sudo ln -s /home/linuxbrew/.linuxbrew/bin/tesseract /usr/local/bin/tesseract
+          tesseract --version
       - uses: actions/cache@v6
         with:
           path: |

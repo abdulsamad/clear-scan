@@ -18,9 +18,16 @@ interface Results {
   referenceTesseract?: string;
   categories: Record<
     string,
-    { description: string; ocr: Rates; layer: Rates; reference?: Rates; pagesPerMinute: number }
+    {
+      description: string;
+      ocr: Rates;
+      layer: Rates;
+      reference?: Rates;
+      referenceLocal?: Rates;
+      pagesPerMinute: number;
+    }
   >;
-  overall: { ocr: Rates; layer: Rates; reference?: Rates };
+  overall: { ocr: Rates; layer: Rates; reference?: Rates; referenceLocal?: Rates };
 }
 
 const resultsPath = join(resultsDir, 'full-latest.json');
@@ -36,7 +43,7 @@ const pct = (n: number | null | undefined) => (n === undefined || n === null ? '
 const rows = Object.entries(r.categories)
   .map(
     ([id, c]) =>
-      `| \`${id}\` | ${c.description} | ${c.ocr.pages} | **${pct(c.ocr.cer)}** | ${pct(c.ocr.wer)} | ${pct(c.layer.cer)} | ${pct(c.reference?.cer)} |`,
+      `| \`${id}\` | ${c.description} | ${c.ocr.pages} | **${pct(c.ocr.cer)}** | ${pct(c.ocr.wer)} | ${pct(c.layer.cer)} | ${pct(c.reference?.cer)} | ${pct(c.referenceLocal?.cer)} |`,
   )
   .join('\n');
 const o = r.overall;
@@ -56,16 +63,24 @@ const unreleasedNote = unreleased.length
 (${sum(unreleased.map(([, c]) => c.ocr.pages))} pages).`
   : '';
 
+// Said in words too: a reader of the bold column alone would miss it.
+const ahead = all.filter(([, c]) =>
+  [c.reference, c.referenceLocal].some((native) => native && native.cer < c.ocr.cer),
+);
+const aheadNote = ahead.length
+  ? `\n\nThe command line, one way or the other, did better than ${brand.name} on ${ahead.map(([id]) => `\`${id}\``).join(', ')}.`
+  : '';
+
 const md = `# Accuracy benchmark
 
 ${brand.name} is measured on ${o.ocr.pages} pages with known correct text: ${sum(simulatedSizes)} simulated scans and ${sum(realSizes)} real ones,
 so the **All** row mostly describes simulated scans.${unreleasedNote}
 Lower is better. Numbers below are from the full run on ${r.date}.
 
-| Category | What it tests | Pages | OCR CER | OCR WER | Copy-paste CER | Native Tesseract CER |
-|---|---|---|---|---|---|---|
+| Category | What it tests | Pages | OCR CER | OCR WER | Copy-paste CER | Tesseract CER | Tesseract, local threshold CER |
+|---|---|---|---|---|---|---|---|
 ${rows}
-| **All** | | ${o.ocr.pages} | **${pct(o.ocr.cer)}** | ${pct(o.ocr.wer)} | ${pct(o.layer.cer)} | ${pct(o.reference?.cer)} |
+| **All** | | ${o.ocr.pages} | **${pct(o.ocr.cer)}** | ${pct(o.ocr.wer)} | ${pct(o.layer.cer)} | ${pct(o.reference?.cer)} | ${pct(o.referenceLocal?.cer)} |
 
 - **OCR CER / WER** - character / word error rate of the text ${brand.name} recognised. Chinese has no
   WER ("-"): it isn't written with spaces between words. The **All** row's WER leaves it out.
@@ -75,13 +90,11 @@ ${rows}
   are found from the words' baselines and taken in reading order: pdf.js, which extracts the text, lists
   their words from left to right, as it does for any right-to-left PDF
   ([ADR 30](docs/adr/0030-right-to-left-layer.md), [ADR 51](docs/adr/0051-non-latin-benchmark.md)).
-- **Native Tesseract CER** - the \`tesseract\` command-line tool (${r.referenceTesseract ?? 'n/a'}) with
-  its default settings and the same model, on the same page images as ClearScan renders them, before it
-  cleans and straightens its own copy and tells ink from paper by the paper around it
-  ([ADR 52](docs/adr/0052-noisy-scans.md)). Tesseract has that last setting too. In a check on a Mac on
-  2027-01-01 (tesseract 5.5.6, released corpus), turning it on (\`thresholding_method=2\`) took its error
-  rate from 15.87% to 0.06% on \`photo\` and from 22.63% to 7.83% on \`letters\`. It made no difference on
-  \`typescripts\` (12.15%) and \`skewed\` got worse (11.78% to 13.34%).
+- **Tesseract CER** - the \`tesseract\` command-line tool (${r.referenceTesseract ?? 'n/a'}) with its default
+  settings and the same model, on the same page images as ${brand.name} renders them, before it cleans and
+  straightens its own copy ([ADR 52](docs/adr/0052-noisy-scans.md)).
+- **Tesseract, local threshold CER** - the same with \`thresholding_method=2\`, which tells ink from paper by the
+  paper around it, as ${brand.name} does.${aheadNote}
 
 ## Setup
 
@@ -193,7 +206,7 @@ When a change moves the scores, refresh these too:
 \`\`\`bash
 pnpm bench:fetch            # quick set (node tools/bench/fetch.ts --full for everything)
 pnpm bench                  # quick set, gated
-pnpm bench:full             # all pages + native Tesseract column (needs \`tesseract\` on PATH)
+pnpm bench:full             # all pages + the two Tesseract columns (needs \`tesseract\` on PATH)
 pnpm bench:report           # regenerate this file
 \`\`\`
 
