@@ -158,6 +158,23 @@
         </li>
       </ul>
 
+      <!-- What it does, shown (ADR 79). Hidden once there are files. -->
+      <section class="example" aria-labelledby="example-title">
+        <div>
+          <h2 id="example-title">The same page, with text you can use</h2>
+          <p>
+            Many scans carry hidden text full of mistakes, or none at all. %BRAND_NAME% reads each scanned
+            page and writes fresh text into the same PDF.
+          </p>
+        </div>
+        <div class="demo glass" aria-hidden="true">
+          <div class="demo-bar"><span>Copied before</span></div>
+          <div class="demo-page demo-bad"><div>Tbe agreernent is va1id unti1 3O June.</div></div>
+          <div class="demo-bar"><span>Copied after</span></div>
+          <div class="demo-page"><div>The agreement is valid until 30 June.</div></div>
+        </div>
+      </section>
+
       <!-- Questions (ADR 48): real text for visitors and search engines, below the tool. Every claim must
            match README.md (or BENCHMARK.md and the ADRs); keep the two in step. No script. -->
       <section class="faq" aria-labelledby="faq-title">

@@ -509,6 +509,100 @@ body.dropping .drop-frame {
   flex: none;
 }
 
+/* ---- Examples: on the guides (ADR 62) and the home page (ADR 79) ----------------------------- */
+/* The example: a panel like the drop zone's, holding bars of interface and pieces of page. The page is
+   paper, light in both themes, as in the comparison. */
+.demo {
+  display: grid;
+  align-content: center;
+  gap: 8px;
+  padding: 16px;
+  border-radius: var(--radius-xl);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.demo-bar {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 8px;
+  color: var(--ink-2);
+}
+.demo-bar b {
+  font-weight: 600;
+  color: var(--ink);
+}
+.demo-page {
+  display: grid;
+  gap: 8px;
+  padding: 20px;
+  border-radius: var(--radius-m);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 17px;
+  color: var(--paper-ink);
+  background: var(--paper);
+}
+/* What the find bar found, marked as the comparison marks it. */
+.demo-page i {
+  font-style: normal;
+  background: var(--find-mark);
+  box-shadow: 0 2px var(--find-line);
+}
+.demo-bad {
+  text-decoration: underline wavy var(--err) 1px;
+  text-underline-offset: 4px;
+}
+.demo-dots {
+  letter-spacing: 0.3em;
+}
+
+/* The home page's example: what a scan's text is like before and after. Gone once there are files, which are what
+   the visitor looks at then. */
+.example {
+  margin-top: 64px;
+}
+.tool:has(.job) .example {
+  display: none;
+}
+.example h2 {
+  margin: 0 0 12px;
+  font-size: 24px;
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.example p {
+  margin: 0;
+  max-width: 34em;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
+.example .demo {
+  margin-top: 24px;
+}
+@media (min-width: 1024px) {
+  .example {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr);
+    column-gap: 56px;
+    align-items: center;
+    margin-top: 80px;
+  }
+  .example h2 {
+    font-size: 28px;
+  }
+  .example .demo {
+    margin: 0;
+    padding: 24px;
+  }
+  .tool .example + .faq {
+    margin-top: 120px;
+  }
+}
+
 /* ---- Questions (ADR 48) ------------------------------------------------------- */
 /* Below the tool, so it never pushes the drop zone down. Native <details>: no script, keyboard and
    screen-reader support for free, and the answers are in the page for search engines. */
@@ -677,6 +771,20 @@ ul.jobs:not(:has(> .job)) {
    (main.ts, showArrivals). */
 ul.jobs > li {
   scroll-margin-block: 24px;
+}
+/* More room on a wide screen: between the facts and the files, between files, and before the questions. */
+@media (min-width: 1024px) {
+  ul.jobs {
+    margin-top: 48px;
+    gap: 16px;
+  }
+  /* Less in a short window, which has a whole card to show. */
+  ul.jobs > li {
+    scroll-margin-block: clamp(24px, 12svh - 52px, 48px);
+  }
+  .tool:has(.job) .faq {
+    margin-top: 120px;
+  }
 }
 .job {
   position: relative;

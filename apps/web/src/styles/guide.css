@@ -3,60 +3,19 @@
 @import './base.css';
 @import './components.css';
 
+/* The space between a guide's sections. */
+.guide {
+  --section: 64px;
+}
+
 /* The opening, as on the tool's page (ADR 62): what the guide is about, an example of it, the facts. */
 .hero {
   display: grid;
-  gap: 32px;
+  gap: 40px;
 }
 .guide .facts {
   margin: 0;
 }
-/* The example: a panel like the drop zone's, holding bars of interface and pieces of page. The page is
-   paper, light in both themes, as in the comparison. */
-.demo {
-  display: grid;
-  align-content: center;
-  gap: 8px;
-  padding: 16px;
-  border-radius: var(--radius-xl);
-  font-size: 14px;
-  line-height: 1.5;
-}
-.demo-bar {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 4px 8px;
-  color: var(--ink-2);
-}
-.demo-bar b {
-  font-weight: 600;
-  color: var(--ink);
-}
-.demo-page {
-  display: grid;
-  gap: 8px;
-  padding: 20px;
-  border-radius: var(--radius-m);
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 17px;
-  color: var(--paper-ink);
-  background: var(--paper);
-}
-/* What the find bar found, marked as the comparison marks it. */
-.demo-page i {
-  font-style: normal;
-  background: var(--find-mark);
-  box-shadow: 0 2px var(--find-line);
-}
-.demo-bad {
-  text-decoration: underline wavy var(--err) 1px;
-  text-underline-offset: 4px;
-}
-.demo-dots {
-  letter-spacing: 0.3em;
-}
-
 /* Titles here are sentences, longer than the home page's, so they start smaller. */
 .guide h1 {
   font-size: clamp(32px, 6vw, 44px);
@@ -66,7 +25,7 @@
   margin-bottom: 20px;
 }
 .guide h2 {
-  margin: 44px 0 10px;
+  margin: var(--section) 0 14px;
   font-size: 21px;
   font-weight: 650;
   line-height: 1.25;
@@ -130,7 +89,8 @@
 /* Steps: numbered glass cards. */
 .guide ol.steps {
   display: grid;
-  gap: 8px;
+  gap: 12px;
+  margin-bottom: 24px;
   padding: 0;
   list-style: none;
   counter-reset: step;
@@ -139,14 +99,14 @@
   counter-increment: step;
   position: relative;
   margin: 0;
-  padding: 14px 16px 14px 54px;
+  padding: 18px 20px 18px 58px;
   border-radius: var(--radius-m);
 }
 .steps li::before {
   content: counter(step);
   position: absolute;
-  left: 16px;
-  top: 14px;
+  left: 18px;
+  top: 18px;
   width: 26px;
   height: 26px;
   border-radius: 50%;
@@ -160,7 +120,7 @@
 
 /* Figures: a table on a glass card, which scrolls sideways on a narrow screen rather than squeezing. */
 .table {
-  margin: 4px 0 8px;
+  margin: 20px 0 14px;
   border-radius: var(--radius-m);
   overflow-x: auto;
 }
@@ -202,14 +162,17 @@
 }
 
 /* The section has its own space above. */
+.guide .faq {
+  margin-top: var(--section);
+}
 .guide .faq h2 {
   margin-top: 0;
 }
 
 /* The end: one more way to the tool. */
 .guide .end {
-  margin-top: 56px;
-  padding: 32px 20px;
+  margin-top: var(--section);
+  padding: 40px 20px;
   border-radius: var(--radius-xl);
   text-align: center;
 }
@@ -223,11 +186,12 @@
 /* Wide screens: the opening side by side, and each heading beside its text, as the Questions are. */
 @media (min-width: 1024px) {
   main.guide {
-    padding-block: 64px 48px;
+    --section: 120px;
+    padding-block: 88px 64px;
   }
   .hero {
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-    gap: 56px;
+    gap: 72px 56px;
     align-items: center;
   }
   .hero .facts {
@@ -247,7 +211,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr);
     column-gap: 56px;
-    margin-top: 80px;
+    margin-top: var(--section);
   }
   .guide .part h2 {
     align-self: start;
@@ -267,8 +231,7 @@
     margin-bottom: 0;
   }
   .guide .end {
-    margin-top: 80px;
-    padding: 48px 32px;
+    padding: 64px 32px;
   }
   .guide .end h2 {
     font-size: 28px;

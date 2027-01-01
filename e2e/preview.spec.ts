@@ -576,6 +576,21 @@ test('with a mouse, the drop zone says files can be dropped anywhere (ADR 61)', 
   await expect(page.getByText('Choose PDFs or images')).toBeHidden();
 });
 
+test('the example is below the first screen, and gone once a file is added (ADR 79)', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const example = page.getByRole('region', { name: 'The same page, with text you can use' });
+  await expect(example).toBeVisible();
+  await expect(example).not.toBeInViewport();
+  await page.setInputFiles('#file', {
+    name: 'scan.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from(await makeScannedPdf(page, [{ lines: ['One line.'] }])),
+  });
+  await expect(page.locator('.job')).toBeVisible();
+  await expect(example).toBeHidden();
+});
+
 test.describe('on a phone', () => {
   test.skip(({ browserName }) => browserName !== 'chromium', 'only Chromium emulates a touch screen here');
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });

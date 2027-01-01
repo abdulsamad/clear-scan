@@ -485,3 +485,4 @@ that touch OCR, not again after a merge; e2e in all three browsers when started 
 | [76](adr/0076-page-views.md)                | Page views counted by one pinned Cloudflare script, never under GPC      |
 | [77](adr/0077-headline-story.md)            | The headline shows a bad scan put straight and made searchable           |
 | [78](adr/0078-asking-for-a-star.md)         | People who keep coming back are asked for a star, once                   |
+| [79](adr/0079-example-on-the-home-page.md)  | The home page shows a line of text before and after                      |
