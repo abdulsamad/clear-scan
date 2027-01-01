@@ -267,7 +267,7 @@ and the conversion waits until its copies are released.
 - For app or core changes: `pnpm build && pnpm e2e` (at least Chromium; WebKit for risky changes).
 - For anything that could move OCR output: `pnpm bench` passes or baselines were intentionally updated.
 - For a change to how pages are read, also run the full benchmark on the branch before it reaches `main`
-  (`gh workflow run full-benchmark.yml --ref <branch>`, 30-45 minutes) and put the result in the pull
+  (`gh workflow run full-benchmark.yml --ref <branch>`, about 30 minutes) and put the result in the pull
   request. The quick set reads only 4 pages per category. This matters most for a direct push to `main`:
   CI runs only the quick set there, after the push has deployed, so push the commits to a branch and run
   the full one there first.

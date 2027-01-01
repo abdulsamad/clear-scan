@@ -1,6 +1,6 @@
 name: Full benchmark
 
-# Every week on main, and by hand before merging a change to how pages are read: it takes 30-45 minutes.
+# Every week on main, and by hand before merging a change to how pages are read: it takes about 30 minutes.
 on:
   schedule:
     - cron: '23 20 * * 0' # Sunday 20:23 UTC, early Monday in India; off the hour, when GitHub is busiest
