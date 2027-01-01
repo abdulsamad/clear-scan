@@ -301,7 +301,7 @@ than 80, with their place on the page as shown (ADR 68).
   without one it serves `index.html` with 200 for all of them. `check-dist.ts` fails if any of the three is
   missing (ADR 48), or any page in `vite/pages.ts`, or if a page doesn't name itself as canonical (ADR 54).
 - The guides (`/make-scanned-pdf-searchable/`, `/fix-bad-ocr-pdf/`, `/ocr-hindi-pdf/`,
-  `/ocr-password-protected-pdf/`) are static pages with no script but the theme (ADR 56) and the page view count (ADR 76). Only `/` works offline:
+  `/ocr-password-protected-pdf/`, `/remove-password-from-pdf/`) are static pages with no script but the theme (ADR 56) and the page view count (ADR 76). Only `/` works offline:
   the service worker answers navigations to it alone. `/?lang=hin,eng` opens the tool with those languages
   for one visit (ADR 54).
 

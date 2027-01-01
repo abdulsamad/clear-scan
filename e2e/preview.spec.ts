@@ -286,6 +286,19 @@ test('an encrypted PDF is reported before anything is converted', async ({ page 
   await expect(page.locator('.job .convert')).toHaveCount(0);
 });
 
+test('a PDF locked with a certificate is not opened, and no password is asked for', async ({ page }) => {
+  await page.goto('/');
+  const doc = await PDFDocument.create();
+  doc.addPage();
+  doc.context.trailerInfo.Encrypt = doc.context.register(
+    doc.context.obj({ Filter: 'Adobe.PubSec', SubFilter: 'adbe.pkcs7.s5', V: 4, Length: 128 }),
+  );
+  await drop(page, 'certificate.pdf', await doc.save({ useObjectStreams: false }));
+  await expect(page.locator('.job.error')).toContainText("encrypted in a way that can't be opened here");
+  await expect(page.locator('.unlock')).toHaveCount(0);
+  await expect(page.locator('.job .convert')).toHaveCount(0);
+});
+
 const encrypted = (name: string) =>
   new Uint8Array(
     readFileSync(new URL(`../packages/core/test/fixtures/encrypted/${name}.pdf`, import.meta.url)),
@@ -403,6 +416,11 @@ test('a PDF whose owner forbids changes is reported before anything is converted
 test('a PDF opened with its password downloads without it, with no conversion (ADR 82)', async ({ page }) => {
   const events = captureEvents(page);
   await page.goto('/');
+  // From here on, whatever the page sends rather than fetches.
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'GET' || request.postData()) sent.push(`${request.method()} ${request.url()}`);
+  });
   await drop(page, 'statement.pdf', encrypted('user-no-changes'));
   const card = page.locator('.job');
   await expect(card.locator('.job-status')).toHaveText('Needs a password');
@@ -438,6 +456,7 @@ test('a PDF opened with its password downloads without it, with no conversion (A
   await expect(card.locator('.job-status')).toHaveText('Ready - 1 page');
   await expect(card.locator('.convert')).toBeVisible();
   expect(events).toEqual([]);
+  expect(sent).toEqual([]); // nor was the file, its name or its password sent anywhere
 });
 
 /** Add a file that needs the password "user", open it, and return what its card then offers. */
@@ -479,6 +498,15 @@ test('a long file name stays inside the card on a phone (ADR 82)', async ({ page
   await expect(said).toContainText('Downloaded statement_account');
   const [text, block] = [await said.boundingBox(), await offer.boundingBox()];
   expect(text!.x + text!.width).toBeLessThanOrEqual(block!.x + block!.width + 0.5);
+});
+
+test('a protected PDF that opens without a password offers no way to lift its limits (ADR 82)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await drop(page, 'open-to-all.pdf', encrypted('aes-256'));
+  await expect(page.locator('.job-status')).toHaveText('Ready - 1 page');
+  await expect(page.locator('.unprotect')).toHaveCount(0);
 });
 
 test('a PDF without a password offers nothing about one (ADR 82)', async ({ page }) => {

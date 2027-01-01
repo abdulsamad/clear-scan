@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- partial:theme -->
+    <!-- A guide (ADR 54): no script but the theme (ADR 56) and the page view count (ADR 76), and every claim matches README.md or an ADR (35, 46, 53, 82). -->
+    <title>Remove password from PDF, on your device - %BRAND_NAME%</title>
+    <meta
+      name="description"
+      content="Know the password? Open your PDF with it and save a copy that opens without one. Free, in your browser. The PDF and its password are not uploaded."
+    />
+    <!-- partial:social -->
+    <!-- partial:head -->
+    <!-- partial:views -->
+    <link rel="stylesheet" href="/src/styles/guide.css" />
+    <script type="module" src="/src/guide.ts"></script>
+  </head>
+  <body>
+    <div class="backdrop" aria-hidden="true"></div>
+
+    <!-- partial:topbar -->
+
+    <main class="guide">
+      <div class="hero">
+        <div class="intro">
+          <!-- partial:eyebrow -->
+          <h1>Remove the <mark>password</mark>&nbsp;from a PDF</h1>
+          <p class="lede">
+            Know the password? %BRAND_NAME% opens the PDF with it and saves a copy that opens without one.
+            This happens in your browser. The PDF and its password are not uploaded.
+          </p>
+          <div class="cta">
+            <a class="btn primary" href="/">Open %BRAND_NAME%</a>
+            <p class="cta-note">Free. On the next page, add your PDF and type its password.</p>
+          </div>
+        </div>
+
+        <!-- An example of what the guide is about, for the eye only. -->
+        <div class="demo glass" aria-hidden="true">
+          <div class="demo-bar">
+            <span><b>statement.pdf</b></span
+            ><span>Needs a password</span>
+          </div>
+          <div class="demo-page">
+            <div class="demo-dots">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</div>
+          </div>
+          <div class="demo-bar">
+            <span><b>statement-no-password.pdf</b></span
+            ><span>No password</span>
+          </div>
+          <div class="demo-page">
+            <div>Closing balance on 30 June</div>
+          </div>
+        </div>
+
+        <!-- Its own facts, not the shared ones: reading speed and languages don't matter here (ADR 62). -->
+        <div class="facts">
+          <div class="fact">
+            <b
+              ><svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="4" y="11" width="16" height="10" rx="2" />
+                <path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg
+              >Never uploaded</b
+            >
+            Files stay on this device.
+          </div>
+          <div class="fact">
+            <b
+              ><svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 4v12M7 11l5 5 5-5M5 20h14" /></svg
+              >No conversion needed</b
+            >
+            Just open, then download.
+          </div>
+          <div class="fact">
+            <b
+              ><svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="9" />
+                <path d="M8 12.5l2.8 2.8L16 9.5" /></svg
+              >Can work offline</b
+            >
+            After a visit online has stored it.
+          </div>
+        </div>
+      </div>
+
+      <section class="part">
+        <h2>How to do it</h2>
+        <div class="prose">
+          <ol class="steps">
+            <li class="glass">
+              <strong>Open %BRAND_NAME% and add your PDF.</strong> Add one at a time. If you add several, only
+              the first asks for its password right away.
+            </li>
+            <li class="glass">
+              <strong>Type the password and press Open.</strong> If it's wrong, the page says so and you can
+              try again.
+            </li>
+            <li class="glass">
+              <strong>Press "Download without password".</strong> It's below the Convert button, so scroll
+              down if you don't see it. You don't need Convert for this.
+            </li>
+            <li class="glass">
+              <strong>Open the copy and check it.</strong> Your original file isn't changed. Keep it until
+              you're sure.
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="part">
+        <h2>On your device, and offline</h2>
+        <div class="prose">
+          <p>
+            Your browser opens the PDF and makes the copy. The PDF, its name and its password are not sent
+            anywhere, and %BRAND_NAME% doesn't save them.
+          </p>
+          <p>
+            The tool can also work offline, but not on your first visit. Open %BRAND_NAME% while you're online
+            and leave it open for a minute or two, so your browser can store it. Nothing on the page tells you
+            when that's done. To be sure, turn off your internet, reload %BRAND_NAME% and try your PDF.
+          </p>
+          <p>
+            It isn't stored if your browser is set to save data or your connection is very slow. If your
+            browser clears its stored data, you need to go online again. This guide always needs internet, so
+            bookmark the tool, not this page.
+          </p>
+        </div>
+      </section>
+
+      <section class="part">
+        <h2>What's different in the copy</h2>
+        <div class="prose">
+          <ul>
+            <li>
+              <strong>Anyone who has it can open it.</strong> Keep it somewhere safe, and think before you
+              share it.
+            </li>
+            <li>
+              <strong>Limits are gone too.</strong> If the PDF limited printing, copying or changes, the copy
+              doesn't.
+            </li>
+            <li>
+              <strong>A digital signature won't be valid in it.</strong> If the signature matters, use the
+              original.
+            </li>
+            <li>
+              <strong>It's a new file.</strong> %BRAND_NAME% doesn't convert the pages, but it writes the PDF
+              again. That's why it's worth checking.
+            </li>
+          </ul>
+          <p>Only do this with a PDF you're allowed to change.</p>
+        </div>
+      </section>
+
+      <section class="part">
+        <h2>What it can't do</h2>
+        <div class="prose">
+          <ul>
+            <li>
+              <strong>Find a password you don't know.</strong> It doesn't guess or crack passwords. Ask
+              whoever sent you the PDF.
+            </li>
+            <li>
+              <strong>Lift limits from a PDF that opens without a password.</strong> %BRAND_NAME% leaves those
+              in place.
+            </li>
+            <li><strong>Open a PDF locked with a certificate</strong> instead of a password.</li>
+            <li>
+              <strong>Unlock a PDF whose attached files are locked separately.</strong> Without the password,
+              those files could never be opened again, so %BRAND_NAME% stops and tells you.
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="faq" aria-labelledby="faq-title">
+        <h2 id="faq-title">Questions</h2>
+        <details class="glass">
+          <summary>Is anything sent when I do this?</summary>
+          <div class="answer">
+            <p>
+              Not your PDF, its name, its text or its password. I use Cloudflare Web Analytics to count page
+              views. Pressing "Download without password" isn't counted. If you convert a PDF, I count that
+              with a few rough numbers. If Global Privacy Control (a browser setting that asks sites not to
+              sell or share your data) is on, I skip both.
+            </p>
+            <p>
+              See exactly what is sent:
+              <a href="%BRAND_REPO_URL%/blob/main/docs/adr/0076-page-views.md" target="_blank" rel="noopener"
+                >page views</a
+              >,
+              <a
+                href="%BRAND_REPO_URL%/blob/main/docs/adr/0013-anonymous-usage-counter.md"
+                target="_blank"
+                rel="noopener"
+                >conversions</a
+              >.
+            </p>
+            <p>Your browser may offer to remember the password. That's your browser, not %BRAND_NAME%.</p>
+          </div>
+        </details>
+        <details class="glass">
+          <summary>Which password do I need?</summary>
+          <div class="answer">
+            <p>The one you type to open the PDF. If it also has an owner password, that works too.</p>
+          </div>
+        </details>
+        <details class="glass">
+          <summary>Can I put the password back?</summary>
+          <div class="answer">
+            <p>Not with %BRAND_NAME%. Your original still has it, so keep that file.</p>
+          </div>
+        </details>
+        <details class="glass">
+          <summary>Can it make a locked scan searchable?</summary>
+          <div class="answer">
+            <p>
+              Yes. Press Convert, then remove the password afterwards if you want. See
+              <a href="/ocr-password-protected-pdf/">OCR a password-protected PDF</a>.
+            </p>
+          </div>
+        </details>
+      </section>
+
+      <section class="end glass" aria-labelledby="end-title">
+        <h2 id="end-title">Unlock your PDF with its password</h2>
+        <p>Free, in your browser. You need to know the password.</p>
+        <div class="cta">
+          <a class="btn primary" href="/">Open %BRAND_NAME%</a>
+        </div>
+      </section>
+    </main>
+
+    <!-- partial:footer -->
+  </body>
+</html>

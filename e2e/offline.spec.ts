@@ -124,6 +124,46 @@ test('after a first visit it opens and converts a PDF with no network', async ({
   expect((await readFile(await text.path())).toString()).toContain('quick brown fox');
 });
 
+test('after a first visit it removes the password of a PDF with no network (ADR 82)', async ({
+  page,
+  context,
+}) => {
+  test.slow(); // a first visit stores the page and the engine
+  await page.goto('/');
+  await waitUntilReadyOffline(page);
+  await context.setOffline(true);
+  expect((await page.reload())?.fromServiceWorker()).toBe(true);
+
+  await page.setInputFiles('#file', {
+    name: 'statement.pdf',
+    mimeType: 'application/pdf',
+    buffer: await readFile(
+      join(import.meta.dirname, '../packages/core/test/fixtures/encrypted/user-aes-256.pdf'),
+    ),
+  });
+  const field = page.getByLabel('Password for statement.pdf');
+  await field.fill('user');
+  await field.press('Enter');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download without password' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('statement-no-password.pdf');
+  // pdf-lib refuses a file that is still encrypted.
+  const saved = await PDFDocument.load(await readFile(await download.path()));
+  expect(saved.getPageCount()).toBe(1);
+});
+
+test('a browser set to save data does not store the site for offline use (ADR 46)', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'connection', { value: { saveData: true }, configurable: true });
+  });
+  await page.goto('/');
+  // The worker is registered when the page is idle, or 4 seconds after it has loaded at the latest.
+  await page.waitForTimeout(6000);
+  expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(0);
+});
+
 test('the worker never answers the usage beacon, language models or other hosts', async ({ page }) => {
   await page.goto('/');
   await waitUntilReadyOffline(page);

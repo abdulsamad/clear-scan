@@ -16,6 +16,7 @@ export const PAGES = [
   '/fix-bad-ocr-pdf/',
   '/ocr-hindi-pdf/',
   '/ocr-password-protected-pdf/',
+  '/remove-password-from-pdf/',
 ] as const;
 
 export type PagePath = (typeof PAGES)[number];
