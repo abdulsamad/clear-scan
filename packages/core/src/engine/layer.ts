@@ -11,6 +11,7 @@
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFNumber, type PDFPageLeaf } from 'pdf-lib';
 import { decodeStream } from '../strip/page';
 import { concat, latin1, type Op, tokenize } from '../strip/tokenizer';
+import { withArabicMarks } from './arabic';
 
 /** Right-to-left scripts: Hebrew to Arabic Extended-A, their presentation forms, and the SMP blocks. */
 const RIGHT_TO_LEFT = /[֐-ࣿיִ-﷿ﹰ-﻿\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
@@ -26,11 +27,16 @@ const TERMINATOR = /[#$%\u00A2-\u00A5\u00B0\u00B1\u0609\u060A\u066A\u2030-\u2034
 type Matrix = [number, number, number, number, number, number];
 
 /**
- * `layerPdf` with its right-to-left words written in visual order, or `layerPdf` itself when `text`
- * (what Tesseract read) has no right-to-left letters, nothing in the layer is mirrored, or the layer
- * holds something this rewrite does not know how to place.
+ * `layerPdf` with its right-to-left words written in visual order and, if `arabicMarks`, with Arabic
+ * punctuation (ADR 81); or `layerPdf` itself when `text` (what Tesseract read) has no right-to-left
+ * letters, there is nothing to change, or the layer holds something this rewrite does not know how to
+ * place.
  */
-export async function readableRightToLeft(layerPdf: Uint8Array, text: string): Promise<Uint8Array> {
+export async function readableRightToLeft(
+  layerPdf: Uint8Array,
+  text: string,
+  arabicMarks = false,
+): Promise<Uint8Array> {
   if (!RIGHT_TO_LEFT.test(text)) return layerPdf;
   const doc = await PDFDocument.load(layerPdf, { updateMetadata: false });
   const page = doc.getPage(0);
@@ -41,7 +47,7 @@ export async function readableRightToLeft(layerPdf: Uint8Array, text: string): P
   if (parts.some((part) => part === null)) return layerPdf;
   const width = glyphWidth(doc, page.node);
   if (width === null) return layerPdf;
-  const rewritten = visualOrder(concat(parts as Uint8Array[], 10), width);
+  const rewritten = visualOrder(concat(parts as Uint8Array[], 10), width, arabicMarks);
   if (!rewritten) return layerPdf;
   page.node.set(PDFName.of('Contents'), doc.context.register(doc.context.flateStream(rewritten)));
   return doc.save();
@@ -82,14 +88,15 @@ interface Word {
 
 /**
  * The content stream with every word shown under a mirrored text matrix moved to an unmirrored one,
- * glyphs in visual order; `null` when no word is mirrored, or when the stream uses text operators
- * Tesseract does not write (then the placement can't be worked out for sure). Tesseract shows one word
- * per `TJ` with a single string, placed by `Tm` and `Td`, in reading order. A line that holds a
- * mirrored word is shown from left to right instead, each word moved by `Td` from the one before, and
- * each right-to-left word marked `/ReversedChars`: the form Chromium's PDF printer writes. PDFKit takes
- * a pen that moves back for a new line, so reading order would split every word onto a line of its own.
+ * glyphs in visual order, and with `arabicMarks` every word's punctuation corrected first; `null` when
+ * that changes nothing, or when the stream uses text operators Tesseract does not write (then the
+ * placement can't be worked out for sure). Tesseract shows one word per `TJ` with a single string,
+ * placed by `Tm` and `Td`, in reading order. A line that holds a mirrored word is shown from left to
+ * right instead, each word moved by `Td` from the one before, and each right-to-left word marked
+ * `/ReversedChars`: the form Chromium's PDF printer writes. PDFKit takes a pen that moves back for a new
+ * line, so reading order would split every word onto a line of its own.
  */
-export function visualOrder(stream: Uint8Array, glyphWidth: number): Uint8Array | null {
+export function visualOrder(stream: Uint8Array, glyphWidth: number, arabicMarks = false): Uint8Array | null {
   const ops = tokenize(stream);
   if (!ops) return null;
   const text = (op: Op, k: number) => latin1(stream, op.operands[k]?.[0] ?? 0, op.operands[k]?.[1] ?? 0);
@@ -99,6 +106,7 @@ export function visualOrder(stream: Uint8Array, glyphWidth: number): Uint8Array 
   let font = '';
   let size = 0;
   let scale = 100;
+  let corrected = false;
   for (const op of ops) {
     switch (op.name) {
       case 'BT':
@@ -129,10 +137,19 @@ export function visualOrder(stream: Uint8Array, glyphWidth: number): Uint8Array 
         break;
       case 'TJ':
       case 'Tj': {
-        const hex = shownHex(op, text);
+        let hex = shownHex(op, text);
         if (hex === null || !font) return null;
         const [a, b, c, d, e, f] = line;
-        const units = hex.match(/.{4}/g) ?? [];
+        let units = hex.match(/.{4}/g) ?? [];
+        if (arabicMarks) {
+          const read = pointsOf(units).join('');
+          const word = withArabicMarks(read);
+          if (word !== read) {
+            corrected = true;
+            hex = hexOf([...word]);
+            units = hex.match(/.{4}/g) ?? [];
+          }
+        }
         if (a * d - b * c >= 0) {
           items.push({ matrix: line, hex, units, font, size, scale, mirrored: false, reversed: false });
           break;
@@ -166,7 +183,7 @@ export function visualOrder(stream: Uint8Array, glyphWidth: number): Uint8Array 
         items.push(latin1(stream, op.start, op.end));
     }
   }
-  if (!items.some((item) => typeof item !== 'string' && item.mirrored)) return null;
+  if (!corrected && !items.some((item) => typeof item !== 'string' && item.mirrored)) return null;
 
   // Then each line that holds a mirrored word in left-to-right order, and the whole stream written out.
   const out: string[] = [];

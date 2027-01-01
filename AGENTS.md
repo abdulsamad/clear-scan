@@ -125,6 +125,7 @@ apps/web  -->  packages/core  -->  pdf.js, Tesseract.js, pdf-lib  (npm, exact ve
 | `prepare.ts`, `download.ts`  | Engine scripts and models with byte progress; one shared transfer per URL (preload and job can share)                          |
 | `engine/tesseract.ts`        | Everything Tesseract-specific: core build, workers, PSM 3, Sauvola, deskew, faint ink, turned pages (ADR 1, 7, 40, 52, 57, 69) |
 | `engine/layer.ts`            | Tesseract's layer with right-to-left words in visual order, as other PDFs write them (ADR 30)                                  |
+| `engine/arabic.ts`           | English , ; ? read in Arabic, Persian or Urdu text replaced by the Arabic marks, in every output (ADR 81)                      |
 | `skew.ts`                    | A page's tilt measured from its pixels (Leptonica's method), for tilts Tesseract misses (ADR 16)                               |
 | `clean.ts`                   | Tesseract's copy cleaned before reading: specks, gaps in 1-bit strokes (ADR 52); counts marks of writing (ADR 57, 65)          |
 | `doubtful.ts`                | The words Tesseract trusts too little, placed on the page as shown, for the comparison to mark (ADR 68)                        |

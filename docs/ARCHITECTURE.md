@@ -50,6 +50,7 @@ packages/core/        OCR pipeline - no UI, no DOM at import time
                         counts the marks the size of writing on a page that read as empty (ADR 57)
   src/engine/tesseract.ts  everything Tesseract-specific (workers, PSM, deskew, faint ink, turned pages, recognise)
   src/engine/layer.ts   Tesseract's layer with right-to-left words in visual order (ADR 30)
+  src/engine/arabic.ts  English , ; ? read in Arabic, Persian or Urdu text made Arabic ones (ADR 81)
   src/doubtful.ts       the words Tesseract was unsure of, and where they are on the page (ADR 68)
   src/prepare.ts        engine scripts and models fetched ahead with byte progress (download.ts: one transfer per URL)
   src/skew.ts           measures a page's tilt from its pixels, for tilts Tesseract misses (ADR 16)
@@ -491,3 +492,4 @@ changed, and `pnpm bench:update` publishes it through a pull request (ADR 80).
 | [78](adr/0078-asking-for-a-star.md)         | People who keep coming back are asked for a star, once                   |
 | [79](adr/0079-example-on-the-home-page.md)  | The home page shows a line of text before and after                      |
 | [80](adr/0080-published-figures.md)         | Accuracy figures come from one file, updated through a pull request      |
+| [81](adr/0081-arabic-punctuation.md)        | English , ; ? after an Arabic letter become the Arabic marks             |

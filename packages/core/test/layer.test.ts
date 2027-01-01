@@ -1,6 +1,9 @@
 import { decodePDFRawStream, PDFDocument, PDFName, type PDFRawStream } from 'pdf-lib';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { describe, expect, it } from 'vitest';
+import Tesseract from 'tesseract.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { recognize, startWorkers } from '../src/engine/tesseract';
+import { graftLayer } from '../src/graft';
 import { readableRightToLeft, visual, visualOrder } from '../src/engine/layer';
 
 const hex = (text: string) =>
@@ -186,5 +189,89 @@ describe('readableRightToLeft (ADR 30)', () => {
       `BT 3 Tr 1 0 0 1 72 700 Tm /f-0-0 16 Tf 100 Tz [ <${hex('שלום ').join('')}> ] TJ ET`,
     );
     expect(await readableRightToLeft(unmirrored, 'שלום')).toBe(unmirrored);
+  });
+});
+
+describe('Arabic punctuation (ADR 81)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  // Three Arabic words, each with an English mark, and an English word, on one line as Tesseract writes it.
+  const [ONE, TWO, THREE] = ['\u0633\u0644\u0627\u0645', '\u0642\u0627\u0644\u064C', '\u0646\u0639\u0645'];
+  const WORDS = [`${ONE},`, `${TWO};`, `${THREE}?`];
+  const CORRECTED = [`${ONE}\u060C`, `${TWO}\u061B`, `${THREE}\u061F`];
+  const show = (word: string) => `[ <${hex(`${word} `).join('')}> ] TJ`;
+  const LINE = [
+    `BT 3 Tr -1 0 0 1 500 700 Tm /f-0-0 16 Tf 100 Tz ${show(WORDS[0] as string)}`,
+    `60 0 Td ${show(WORDS[1] as string)}`,
+    `60 0 Td ${show(WORDS[2] as string)}`,
+    `1 0 0 1 200 700 Tm ${show('Yes,')} ET`,
+  ].join('\n');
+
+  /** What `recognize` makes of a page with those words, read with the model `code`. */
+  async function readAs(code: string, stream = LINE) {
+    const words = [...WORDS, 'Yes,'];
+    const data = {
+      text: `${words.join(' ')}\n`,
+      pdf: [...(await tesseractLayer(stream))],
+      confidence: 90,
+      rotateRadians: 0,
+      tsv: words.map((word, i) => `5\t1\t1\t1\t1\t${i}\t${i * 20}\t10\t18\t10\t40\t${word}`).join('\n'),
+    };
+    const fake = { setParameters: vi.fn(async () => ({})), recognize: vi.fn(async () => ({ data })) };
+    vi.spyOn(Tesseract, 'createWorker').mockResolvedValue(fake as unknown as Tesseract.Worker);
+    const assets = { workerUrl: '', coreUrl: 'core.js' };
+    const [worker] = await startWorkers(1, assets, [{ code, data: new Uint8Array() }]);
+    const header = new TextEncoder().encode('P6\n100 50\n255\n');
+    const image = new Uint8Array(header.length + 100 * 50 * 3).fill(255);
+    image.set(header);
+    return recognize(worker as Tesseract.Worker, image.buffer, 200);
+  }
+
+  /** The words a viewer copies from a finished PDF with this layer, from left to right. */
+  async function copied(layerPdf: Uint8Array) {
+    const output = await PDFDocument.create();
+    await graftLayer(output, output.addPage([612, 792]), layerPdf, 0, 0, new Map());
+    const found = await items(await output.save());
+    return found.sort((a, b) => a.x - b.x).map(({ str }) => str.trim());
+  }
+
+  it.each(['ara', 'fas', 'urd'])(
+    'is the same in the text, the finished PDF and the doubtful words (%s)',
+    async (code) => {
+      const { text, layerPdf, doubtful } = await readAs(code);
+      expect(text).toBe(`${CORRECTED.join(' ')} Yes,\n`);
+      expect(doubtful.map((word) => word.text)).toEqual([...CORRECTED, 'Yes,']);
+      expect((await copied(layerPdf)).join(' ')).toBe(['Yes,', ...[...CORRECTED].reverse()].join(' '));
+    },
+  );
+
+  it('puts each mark on the left of its word, over the same box', async () => {
+    const before = await readableRightToLeft(await tesseractLayer(LINE), ONE);
+    const after = await readableRightToLeft(await tesseractLayer(LINE), ONE, true);
+    const boxes = async (pdf: Uint8Array) => (await items(pdf)).map(({ x, width }) => ({ x, width }));
+    expect(await boxes(after)).toEqual(await boxes(before));
+    // Drawn from left to right: a space, the mark, then the letters from the last to the first.
+    expect(await contentOf(after)).toContain(`<${hex(` \u060C${[...ONE].reverse().join('')}`).join('')}>`);
+  });
+
+  it('corrects a word Tesseract did not mirror too', async () => {
+    const layer = await tesseractLayer(
+      `BT 3 Tr 1 0 0 1 72 700 Tm /f-0-0 16 Tf 100 Tz ${show(WORDS[0] as string)} ET`,
+    );
+    expect(await contentOf(await readableRightToLeft(layer, ONE, true))).toContain(
+      `<${hex(`${CORRECTED[0]} `).join('')}>`,
+    );
+  });
+
+  it('leaves everything as read in another language', async () => {
+    const { text, layerPdf } = await readAs('kur');
+    expect(text).toBe(`${WORDS.join(' ')} Yes,\n`);
+    expect((await copied(layerPdf)).join(' ')).toBe(['Yes,', ...[...WORDS].reverse()].join(' '));
+  });
+
+  it('leaves the text and the words as read when the layer can not be rewritten', async () => {
+    const { text, doubtful } = await readAs('ara', `BT 1 Tc ET ${LINE}`);
+    expect(text).toBe(`${WORDS.join(' ')} Yes,\n`);
+    expect(doubtful.map((word) => word.text)).toEqual([...WORDS, 'Yes,']);
   });
 });
