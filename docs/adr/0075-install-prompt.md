@@ -23,7 +23,7 @@ Asking is easy to overdo. A question on arrival, a popup or a reminder would cos
   room then would move the cards below.
 - **Asked once.** That it was asked is kept on the device (`install-asked`) from when the line shows, so ignoring it is
   an answer too. Cancelling the browser's dialog is a no. Without storage it is asked once a visit.
-- **"Install app" in the footer** while the browser can install, on any device, so a no can be taken back.
+- **"Install app" in the footer,** at the end of the guides, while the browser can install, on any device, so a no can be taken back.
 - **Chrome's own bar is held back on phones and tablets only.** A desktop keeps the icon in its address bar.
 - **Three phone screenshots in the manifest**, for Android's larger install dialog. Only the sample appears in them.
   `pnpm readme:screenshots phone` makes them. Chrome drops, without a word, one that isn't 320 to 3840 pixels a side, is

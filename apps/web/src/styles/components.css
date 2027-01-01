@@ -69,7 +69,26 @@
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+  /* The last button's words end where the page does; its hover shape goes past. */
+  margin-inline-end: -14px;
+}
+/* Plain until pointed at: the page's own button is the one to press. */
+.topbar-actions .btn:not(:hover, :active) {
+  background: none;
+}
+.topbar-actions .btn {
+  border-color: transparent;
+}
+/* .btn comes later in this file, so these carry its class too. */
+@media (max-width: 640px) {
+  .btn.to-questions {
+    display: none;
+  }
+}
+/* The 404 page has none. */
+body:not(:has(#faq-title)) .btn.to-questions {
+  display: none;
 }
 /* The theme button (ADR 58). One drawing, set by --dark: in the light theme a small disc with rays; in
    the dark one the disc grows, the rays turn and draw in, and a bite slides over it to leave a moon.
@@ -589,7 +608,8 @@ body.dropping .drop-frame {
 @media (prefers-reduced-motion: no-preference) {
   .faq summary::after {
     transition:
-      rotate var(--dur-fast) var(--ease-out),
+      rotate var(--dur-base) var(--ease-out),
+      translate var(--dur-fast) var(--ease-out),
       background-color var(--dur-fast) var(--ease-out);
   }
   /* A closing answer stays drawn (content-visibility, discretely) until its height reaches 0. */
@@ -965,6 +985,7 @@ progress:indeterminate {
 
 /* ---- Footer --------------------------------------------------------------- */
 footer {
+  max-width: 760px; /* its links in one row, the install link too */
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -973,14 +994,15 @@ footer {
   /* Further from the page than its sections are from each other: it is not one of them. */
   padding-block: clamp(48px, 7vw, 72px) 56px;
 }
-/* The guides, on every page (partials/footer.html, ADR 54): a line of their own above the credit. */
+/* The guides, on every page (partials/footer.html, ADR 54): a line of their own above the credit, and after them
+   the install link, looking like one of them (ADR 75). */
 /* The installed app works offline (ADR 46) and the guides don't; they are for finding the site. */
 @media (display-mode: standalone) {
-  .guides {
+  .footer-links {
     display: none;
   }
 }
-.guides {
+.footer-links {
   flex-basis: 100%;
   display: flex;
   flex-wrap: wrap;
@@ -988,6 +1010,9 @@ footer {
   gap: 0 18px;
   margin-bottom: 20px;
   font-size: 13px;
+}
+.guides {
+  display: contents;
 }
 .guides a {
   padding-block: 6px;
@@ -1007,7 +1032,7 @@ footer {
 }
 /* "Install app", while the browser can (install.ts, ADR 75): as quiet as the guides. */
 .install-link {
-  padding: 6px 10px;
+  padding: 6px 0;
   color: var(--ink-2);
 }
 @media (hover: hover) and (pointer: fine) {
@@ -1313,7 +1338,8 @@ html:has(dialog:modal) body {
   color: var(--ink-2);
   cursor: pointer;
 }
-/* Drawn here, so it is the same in every browser: the box fills and its check grows into place. */
+/* Drawn here, so it is the same in every browser: the box fills and its check is drawn from its short end. Off, it
+   only fades. */
 :is(.option, .lang) input {
   appearance: none;
   flex: none;
@@ -1337,10 +1363,7 @@ html:has(dialog:modal) body {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.3 5 8.8l4.7-5.3' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
     center / contain no-repeat;
   opacity: 0;
-  transform: scale(0.9);
-  transition:
-    opacity var(--dur-fast) var(--ease-out),
-    transform var(--dur-fast) var(--ease-out);
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
 :is(.option, .lang) input:checked {
   border-color: var(--accent);
@@ -1348,7 +1371,30 @@ html:has(dialog:modal) body {
 }
 :is(.option, .lang) input:checked::before {
   opacity: 1;
-  transform: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.option, .lang) input {
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out),
+      scale var(--dur-fast) var(--ease-out);
+  }
+  :is(.option, .lang):active input:not(:disabled) {
+    scale: 0.9;
+  }
+  :is(.option, .lang) input::before {
+    clip-path: inset(0 100% 0 0);
+    /* Hidden again only once it has faded. */
+    transition:
+      opacity var(--dur-fast) var(--ease-out),
+      clip-path 0s var(--dur-fast);
+  }
+  :is(.option, .lang) input:checked::before {
+    clip-path: inset(0);
+    transition:
+      opacity var(--dur-press) var(--ease-out),
+      clip-path var(--dur-base) var(--ease-in-out);
+  }
 }
 :is(.option, .lang) input:focus-visible {
   outline: 2px solid var(--accent);
@@ -3046,6 +3092,7 @@ html:has(dialog:modal) body {
   /* A switch: on or off at once, as a phone's own settings are. */
   .compare .compare-more .option input {
     --size: 30px;
+    scale: none;
     place-content: center start;
     width: calc(var(--size) * 5 / 3);
     height: var(--size);
@@ -3064,6 +3111,7 @@ html:has(dialog:modal) body {
     background: #fff;
     box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
     mask: none;
+    clip-path: none;
     opacity: 1;
     transform: none;
     transition: transform var(--dur-fast) var(--ease-out);
@@ -4428,6 +4476,7 @@ html:has(dialog:modal) body {
 @media (prefers-reduced-motion: no-preference) {
   .wordmark .mark,
   .drop-icon svg,
+  .setting-icon svg,
   .theme-icon,
   .more > summary::before {
     transition:
@@ -4571,6 +4620,9 @@ html:has(dialog:modal) body {
   .more:not([open]) > summary:hover::before {
     translate: 2px 0;
   }
+  .faq details:not([open]) > summary:hover::after {
+    translate: 0 2px;
+  }
 }
 
 /* ---- Phones and tablets ------------------------------------------------------------------------- */
@@ -4635,17 +4687,17 @@ html:has(dialog:modal) body {
     display: none;
   }
   .first-screen {
-    padding-block: 32px 40px;
+    padding-block: clamp(32px, 6svh, 48px) 40px; /* less in a short window, which has the button to show */
   }
   .first-screen > .panel {
     aspect-ratio: auto;
   }
   h1 {
-    margin-block: 20px 16px;
+    margin-block: 24px 16px;
     line-height: 1.08;
   }
   .lede {
-    margin-bottom: 32px;
+    margin-bottom: 36px;
     font-size: 17px;
   }
 
@@ -4763,12 +4815,40 @@ html:has(dialog:modal) body {
     background: #fff;
     box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
     mask: none;
+    clip-path: none;
     opacity: 1;
     transform: none;
-    transition: transform var(--dur-fast) var(--ease-out);
+    transform-origin: left;
+    transition: transform var(--dur-base) var(--ease-out);
   }
   .tool .panel > .option input:checked::before {
     transform: translateX(20px);
+  }
+  .tool .panel > .option:active input {
+    scale: none;
+  }
+  /* What a finger does shows where it does it: the switch's knob stretches the way it will go, the arrow of
+     Re-read goes round once as it is turned on, a row's arrow and the upload's point on. */
+  @media (prefers-reduced-motion: no-preference) {
+    .tool .panel > .option:active input::before {
+      transform: scaleX(1.18);
+    }
+    .tool .panel > .option:active input:checked::before {
+      transform: translateX(15.3px) scaleX(1.18); /* its right edge stays */
+    }
+    .tool .panel > .option:has(:checked) .setting-icon svg {
+      rotate: 360deg;
+      transition-duration: var(--dur-enter);
+    }
+    .langs-row > #langs-change::before {
+      transition: translate var(--dur-fast) var(--ease-out);
+    }
+    .langs-row:active > #langs-change::before {
+      translate: 3px 0;
+    }
+    .drop:active .drop-icon svg {
+      translate: 0 -3px;
+    }
   }
   .langs > .try-sample {
     order: 1;

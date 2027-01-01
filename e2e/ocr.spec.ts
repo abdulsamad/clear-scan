@@ -44,7 +44,7 @@ test('page shows the brand and links to the source', async ({ page }) => {
   await page.goto('/');
   // The title starts with the brand, then says what it does (ADR 48; e2e/seo.spec.ts checks the rest).
   await expect(page).toHaveTitle(new RegExp(`^${brand.name}`));
-  const sourceLink = page.getByRole('link', { name: /star on github/i });
+  const sourceLink = page.getByRole('link', { name: /^github/i });
   await expect(sourceLink).toHaveAttribute('href', brand.repoUrl);
   await expect(page.locator('.eyebrow')).toContainText('Private and open source');
   await expect(page.locator('footer')).toContainText(`Created by ${brand.author}`);

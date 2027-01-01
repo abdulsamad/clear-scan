@@ -2,6 +2,8 @@
 import { allLanguages, DEFAULT_LANGUAGES, type LanguageInfo } from '@clearscan/core/langs';
 import { closeAnimated, openModal } from './dialog';
 
+/** A new choice fades in on the page: `--dur-enter`, as the dialog has just left. */
+const FADE_MS = 400;
 const STORAGE_KEY = 'ocr-languages';
 /** Each extra language slows recognition, so keep the set small. */
 export const MAX_LANGUAGES = 4;
@@ -186,7 +188,9 @@ export function initLanguagePicker(onChange?: () => void): void {
       // not persisted; the choice still applies to this visit
     }
     renderChosen();
-    if (selected.join() !== before) onChange?.();
+    if (selected.join() === before) return;
+    chosen.animate([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: 'ease-out' });
+    onChange?.();
   });
 
   renderChosen();

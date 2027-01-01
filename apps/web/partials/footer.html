@@ -1,13 +1,15 @@
 <footer>
-  <nav class="guides" aria-label="Guides">
-    <a href="/make-scanned-pdf-searchable/">Make a scanned PDF searchable</a>
-    <a href="/fix-bad-ocr-pdf/">Fix bad OCR</a>
-    <a href="/ocr-hindi-pdf/">OCR a Hindi PDF</a>
-    <a href="/ocr-password-protected-pdf/">Password-protected PDFs</a>
-  </nav>
+  <div class="footer-links">
+    <nav class="guides" aria-label="Guides">
+      <a href="/make-scanned-pdf-searchable/">Make a scanned PDF searchable</a>
+      <a href="/fix-bad-ocr-pdf/">Fix bad OCR</a>
+      <a href="/ocr-hindi-pdf/">OCR a Hindi PDF</a>
+      <a href="/ocr-password-protected-pdf/">Password-protected PDFs</a>
+    </nav>
+    <!-- Shown by the home page's script while the browser can install the site (src/install.ts, ADR 75). -->
+    <button type="button" class="link install-link" id="install" hidden>Install app</button>
+  </div>
   <div class="credit glass">
     <span class="avatar" aria-hidden="true">%BRAND_AUTHOR_INITIALS%</span>Created by <b>%BRAND_AUTHOR%</b>
   </div>
-  <!-- Shown by the home page's script while the browser can install the site (src/install.ts, ADR 75). -->
-  <button type="button" class="link install-link" id="install" hidden>Install app</button>
 </footer>

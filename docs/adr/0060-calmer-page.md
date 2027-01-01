@@ -23,6 +23,13 @@ of them advice ("Keep it visible") that only matters while a file converts. The 
 - **"Keep this tab visible" is said on the converting card,** with the note on saved progress. The
   warning after the tab was hidden stays.
 
+## Changed on 2027-01-01
+
+- **The top bar's buttons are plain until pointed at, and "Star on GitHub" is "GitHub".** The page has one button to
+  press. The link shows that the code is open; asking for a star before the tool has done anything is too soon.
+- **"Questions" goes to the page's own questions,** which start below the first screen. It is a link within the page,
+  so it can't leave one that holds files. Not on phones, and not on the 404 page, which has none.
+
 ## Considered
 
 - **A blinking caret after the marked word,** as in the redesign: decoration that never stops.

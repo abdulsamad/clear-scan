@@ -38,6 +38,9 @@ already taken from.
 - **One exception to "nothing for decoration"** (2027-01-01, the maintainer's wish): a band of light crosses a main
   button once when a pointer comes over it (`--sheen`). Not on leaving, on touch screens or under reduced motion.
   The headline's story is not one: it explains (ADR 77).
+- **Small controls show what a press did** (2027-01-01): a checkbox gives and its check is drawn, a phone's switch
+  stretches the way it will go, the arrow of Re-read goes round once as it is turned on, a new language fades in. The
+  check is uncovered with `clip-path`, on 12 pixels: the one thing besides `transform` and `opacity` that moves.
 - **Hover only on a real hovering pointer:** hover styles sit in
   `@media (hover: hover) and (pointer: fine)`, so a tap on a touch screen never leaves one stuck on.
 - **Lists:** items arriving together cascade by `--stagger`; a card removed from the list fades out
