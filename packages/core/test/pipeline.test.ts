@@ -15,14 +15,31 @@ const engine = vi.hoisted(() => ({
   hasFailed: vi.fn((_worker: unknown) => false),
 }));
 const cleaning = vi.hoisted(() => ({ cleanForReading: vi.fn(async () => ({ specks: 0, bitonal: false })) }));
+/** What the visitor does at the browser's next turn, if anything, and whether the clean-up ran. */
+const turn = vi.hoisted(() => ({ click: undefined as (() => void) | undefined }));
+const compacting = vi.hoisted(() => ({ cleaned: vi.fn() }));
 
 vi.mock('../src/engine/tesseract', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/engine/tesseract')>()),
   ...engine,
 }));
 vi.mock('../src/prepare', () => ({ prepareEngine: async () => [] }));
+vi.mock('../src/compact', async (importOriginal) => {
+  const compact = await importOriginal<typeof import('../src/compact')>();
+  return {
+    ...compact,
+    removeUnreachableObjects: (...args: Parameters<typeof compact.removeUnreachableObjects>) => {
+      compacting.cleaned();
+      return compact.removeUnreachableObjects(...args);
+    },
+  };
+});
 vi.mock('../src/render', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/render')>()),
+  yieldToMain: async () => {
+    await new Promise((resolve) => setImmediate(resolve));
+    turn.click?.();
+  },
   // The page number stands in for the image, so recognize knows which page it reads, and at what dpi.
   renderPage: async (_doc: unknown, pageNumber: number, _canvas: unknown, dpi: number) => ({
     image: pageNumber,
@@ -352,5 +369,48 @@ describe('ocrPdf cleans the copy Tesseract reads (ADR 52)', () => {
     await expect(job).rejects.toMatchObject({ name: 'AbortError' });
     await vi.waitFor(() => expect(stopped).toMatchObject({ name: 'AbortError' }));
     expect(engine.recognize).not.toHaveBeenCalled();
+  });
+
+  it('gives the page a turn while it places the layers, so Cancel works there too', async () => {
+    fakeEngine(new Map());
+    const controller = new AbortController();
+    let placed = 0;
+    const job = ocrPdf(await scannedPdf(20), {
+      assets,
+      createCanvas,
+      workers: 1,
+      resume: false,
+      signal: controller.signal,
+      onProgress: ({ stage, done }) => {
+        if (stage !== 'assembling') return;
+        placed = done;
+        // A click waits for the browser's next turn.
+        if (done === 1) setTimeout(() => controller.abort(), 0);
+        const until = performance.now() + 20; // each page is slow enough to be worth a pause
+        while (performance.now() < until);
+      },
+    });
+    await expect(job).rejects.toMatchObject({ name: 'AbortError' });
+    expect(placed).toBeGreaterThan(0);
+    expect(placed).toBeLessThan(20);
+  });
+
+  it('sees a Cancel pressed as the last layer is placed before it cleans up the file', async () => {
+    fakeEngine(new Map());
+    compacting.cleaned.mockClear();
+    const controller = new AbortController();
+    const job = ocrPdf(await scannedPdf(2), {
+      assets,
+      createCanvas,
+      workers: 1,
+      resume: false,
+      signal: controller.signal,
+      onProgress: ({ stage }) => {
+        if (stage === 'saving') turn.click = () => controller.abort();
+      },
+    });
+    await expect(job).rejects.toMatchObject({ name: 'AbortError' });
+    turn.click = undefined;
+    expect(compacting.cleaned).not.toHaveBeenCalled();
   });
 });

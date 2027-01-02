@@ -66,7 +66,7 @@ unaffected.
 
 **A summary when a file is done** (`apps/web/src/summary.ts`): size before and after, pages read, kept
 and blank, time per page, average confidence, words and characters, and a confidence chart with one bar
-per page (neighbouring pages grouped beyond 120 bars, a group drawn as low if any page in it is). All of
+per page (neighbouring pages grouped beyond 120 bars; how a group is drawn is in ADR 59). All of
 it is computed from the `OcrResult` in the page; none of it is sent anywhere.
 
 ## Consequences

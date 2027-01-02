@@ -574,7 +574,7 @@ export async function prepareForms(
 const abortError = () => new DOMException('Cancelled', 'AbortError');
 
 /** Checks for cancellation at every step, and gives the browser a turn about every 15 ms of work. */
-function pacer(signal: AbortSignal | undefined): () => Promise<void> {
+export function pacer(signal: AbortSignal | undefined): () => Promise<void> {
   let last = performance.now();
   return async () => {
     if (signal?.aborted) throw abortError();

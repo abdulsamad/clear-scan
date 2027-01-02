@@ -16,7 +16,7 @@ import { encryptionOf } from './encryption';
 import { graftLayer } from './graft';
 import { openForEditing, openForRendering } from './open';
 import { pageList } from './pages';
-import { type FormMemo, prepareForms } from './strip/page';
+import { type FormMemo, pacer, prepareForms } from './strip/page';
 import { DEFAULT_LANGUAGES } from './langs/catalog';
 import { modelHash } from './langs/models';
 import { prepareEngine } from './prepare';
@@ -373,8 +373,10 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
   const layers = [];
   // A page object listed twice in the page tree is one page: it gets one text layer.
   const grafted = new Set<PDFPage>();
+  // Placing thousands of layers takes seconds: the page must show its progress, and Cancel must work.
+  const pace = pacer(signal);
   for (const [i, result] of results.entries()) {
-    throwIfAborted();
+    await pace();
     const page = pageObjects[result.index] as PDFPage;
     if (result.layerPdf && !grafted.has(page)) {
       grafted.add(page);
@@ -384,6 +386,8 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
   }
 
   onProgress({ stage: 'saving', done: total, total });
+  await yieldToMain(); // a Cancel pressed by now is seen before the clean-up, which doesn't pause
+  throwIfAborted();
   // Size clean-up: one shared copy of the text-layer font, and no orphaned objects (old content
   // streams and fonts that stripping left unreferenced).
   shareIdenticalFonts(output, layers);

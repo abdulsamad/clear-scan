@@ -1185,6 +1185,8 @@ function jobEnded(outcome: Outcome): void {
 
 /** A download shorter than this (ms) is shown as "Getting ready" rather than as a download. */
 const DOWNLOAD_NOTICE_AFTER = 400;
+/** While the PDF is built, its page count is written at most this often (ms): screen readers read it out. */
+const BUILDING_TEXT_EVERY = 1000;
 
 async function runJob(job: Job): Promise<Outcome> {
   const startedAt = performance.now();
@@ -1193,6 +1195,7 @@ async function runJob(job: Job): Promise<Outcome> {
   let workStartedAt = 0; // after the engine download, for the time per page
   let pageCount = 0; // known once the PDF is open; reported (rounded) to the usage counter
   let pagesDone = 0; // pages read (and saved for resume), counting restored ones
+  let buildingShownAt = -Infinity;
   // Pages still finishing when a job is cancelled or fails report progress late: they must not write
   // over the card's final state ("Cancelled", an error) or bring back the "Progress is saved" line.
   let ended = false;
@@ -1245,7 +1248,10 @@ async function runJob(job: Job): Promise<Outcome> {
         return;
       }
       case 'assembling':
-        job.status.textContent = `Building searchable PDF - page ${done.toLocaleString()} of ${total.toLocaleString()}`;
+        if (performance.now() - buildingShownAt >= BUILDING_TEXT_EVERY) {
+          buildingShownAt = performance.now();
+          job.status.textContent = `Building searchable PDF - page ${done.toLocaleString()} of ${total.toLocaleString()}`;
+        }
         setProgress(job, total ? done / total : null);
         return;
       case 'opening':

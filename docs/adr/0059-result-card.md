@@ -24,6 +24,10 @@ demo in React with simulated results, so only the layout was taken.
   slider for screen readers.
 - **A bar of several pages** (files over 120 pages) stands for the first page worth checking in it, else
   its first page, and the panel names that page.
+  Changed on 2027-01-02: such a bar used to take the warning colour if any page in it was weak, so with 2%
+  weak pages 67 of 120 bars had it at 5,000 pages, and 98 at 10,000. Now its height is the average of the
+  pages read, and only the share of its pages worth checking is coloured, from its foot and at least 3px
+  high. The title says how many pages a bar stands for.
 - **Inspecting a page outside ADR 44's plan steps through the whole file**; a page in the plan steps
   through the plan, as before.
 - **"Inspect page" says what it is doing itself:** "Opening page 7" while the file opens, and a line in
