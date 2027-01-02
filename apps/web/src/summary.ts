@@ -261,6 +261,19 @@ export function firstBar(bars: readonly Bar[], series: readonly PagePoint[]): nu
   );
 }
 
+/**
+ * How a bar is drawn. One page has its own kind. Several are drawn as what most says how they read
+ * (read, kept, blank, and failed only if all did), with the share of them worth checking marked inside:
+ * coloured whole for one page, nearly every bar of a long file looks bad (ADR 59).
+ */
+export function barLook(bar: Bar): { kind: PageKind; worth: number } {
+  if (bar.from === bar.to) return { kind: bar.kind, worth: 0 };
+  const { read, low, blank, kept, failed } = bar.counts;
+  const kind = read || low ? 'read' : kept ? 'kept' : blank ? 'blank' : 'failed';
+  const worth = kind === 'failed' ? 0 : (low + failed + bar.unread) / (bar.to - bar.from + 1);
+  return { kind, worth };
+}
+
 /** "-18%", "+4%" or "same size", for the output size against the input. */
 export function sizeChange(before: number, after: number): string {
   if (!before) return '';
@@ -374,8 +387,9 @@ const KIND_LABEL: Record<PageKind, string> = {
   blank: 'No text found',
   failed: "Couldn't be read, kept as it was",
 };
-/** With neighbouring pages grouped into one bar, a low bar's height is the group's average. */
-const GROUPED_LOW_LABEL = `Includes a page below ${LOW_CONFIDENCE}%`;
+/** With neighbouring pages grouped into one bar, its height is their average. */
+const GROUPED_READ_LABEL = 'Average of the pages read';
+const WORTH_LABEL = 'Share of pages worth checking';
 
 /** What page `page` of the result is called: its number in the visitor's file. */
 const numberOf = ({ numbers }: Summary, page: number) => numbers?.[page - 1] ?? page;
@@ -479,9 +493,10 @@ export function renderPageCheck(summary: Summary, onInspect: InspectPage): HTMLE
   const bars = chartBars(summary.series);
   const panel = pagePanel(summary, onInspect);
   if (bars.length > 1) {
+    const title = chartTitle(bars);
     section.append(
-      el('h4', '', 'Confidence per page'),
-      confidenceChart(summary, bars, (bar) => panel.show(bar)),
+      el('h4', '', title),
+      confidenceChart(summary, bars, title, (bar) => panel.show(bar)),
     );
   } else if (bars[0]) {
     panel.show(bars[0]);
@@ -490,13 +505,25 @@ export function renderPageCheck(summary: Summary, onInspect: InspectPage): HTMLE
   return section;
 }
 
-function confidenceChart(summary: Summary, bars: readonly Bar[], onShow: (bar: Bar) => void): HTMLElement {
+/** Says so when a bar stands for several pages. */
+export function chartTitle(bars: readonly Bar[]): string {
+  const first = bars[0];
+  const size = first ? first.to - first.from + 1 : 1;
+  return size > 1 ? `Confidence, ${size.toLocaleString()} pages per bar` : 'Confidence per page';
+}
+
+function confidenceChart(
+  summary: Summary,
+  bars: readonly Bar[],
+  title: string,
+  onShow: (bar: Bar) => void,
+): HTMLElement {
   const wrap = el('div', 'chart-wrap');
   const chart = el('div', 'chart');
   // A slider over the bars: screen readers pass its arrow keys through and read each bar's value.
   chart.tabIndex = 0;
   chart.setAttribute('role', 'slider');
-  chart.setAttribute('aria-label', 'Confidence per page');
+  chart.setAttribute('aria-label', title);
   chart.setAttribute('aria-valuemin', '1');
   chart.setAttribute('aria-valuemax', String(bars.length));
   if (bars.length > 60) chart.classList.add('dense');
@@ -505,13 +532,20 @@ function confidenceChart(summary: Summary, bars: readonly Bar[], onShow: (bar: B
   threshold.style.setProperty('--y', String(LOW_CONFIDENCE / 100));
   threshold.append(el('span', '', `${LOW_CONFIDENCE}%`));
   const plot = el('div', 'bars');
+  const looks = bars.map(barLook);
   for (const bar of bars) {
+    const { kind, worth } = barLook(bar);
     const band = el('span', 'bar');
-    band.dataset.kind = bar.kind;
+    band.dataset.kind = kind;
     const mark = el('i');
     // Pages kept as they were have no confidence: drawn as an outline, the full height of the chart.
-    const height = bar.kind === 'kept' || bar.kind === 'failed' ? 1 : (bar.confidence ?? 0) / 100;
+    const height = kind === 'kept' || kind === 'failed' ? 1 : (bar.confidence ?? 0) / 100;
     mark.style.setProperty('--h', String(height));
+    if (worth) {
+      const part = el('b');
+      part.style.setProperty('--worth', String(worth));
+      mark.append(part);
+    }
     band.append(mark);
     plot.append(band);
   }
@@ -567,17 +601,20 @@ function confidenceChart(summary: Summary, bars: readonly Bar[], onShow: (bar: B
   wrap.append(chart);
   // A legend only when there is more than one kind of bar drawn to tell apart.
   const kinds = (['read', 'low', 'kept', 'blank', 'failed'] as const).filter((kind) =>
-    bars.some((bar) => bar.kind === kind),
+    looks.some((look) => look.kind === kind),
   );
-  if (kinds.length > 1) {
+  const marked = looks.some(({ worth }) => worth > 0);
+  if (kinds.length > 1 || marked) {
     const legend = el('ul', 'legend');
-    for (const kind of kinds) {
+    const grouped = bars.length < summary.series.length;
+    const entry = (kind: PageKind, label: string) => {
       const item = el('li');
       item.dataset.kind = kind;
-      const grouped = bars.length < summary.series.length;
-      item.append(el('span', 'swatch'), kind === 'low' && grouped ? GROUPED_LOW_LABEL : KIND_LABEL[kind]);
+      item.append(el('span', 'swatch'), label);
       legend.append(item);
-    }
+    };
+    for (const kind of kinds) entry(kind, kind === 'read' && grouped ? GROUPED_READ_LABEL : KIND_LABEL[kind]);
+    if (marked) entry('low', WORTH_LABEL);
     wrap.append(legend);
   }
   return wrap;

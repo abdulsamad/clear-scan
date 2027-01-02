@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { pageList, pageListParts } from '../src/format';
 import {
+  barLook,
   barPage,
   chartBars,
+  chartTitle,
   checkPlan,
   firstBar,
   LOW_CONFIDENCE,
   languageMayBeWrong,
   pageExcerpt,
+  type PagePoint,
   pagesFrom,
   sizeChange,
   summarize,
@@ -221,6 +224,32 @@ describe('chartBars', () => {
     );
     expect(bars[0]).toMatchObject({ kind: 'blank', unread: 1 });
     expect(bars[0]?.counts.blank).toBe(2);
+  });
+
+  it('marks the share of a grouped bar worth checking, not the whole bar (ADR 59)', () => {
+    const look = (...points: Partial<PagePoint>[]) => {
+      const point = { confidence: null, skew: 0, rotation: 0, unreadInk: false, doubtful: [] };
+      const group = points.map((p, i) => ({ ...point, kind: 'read' as const, ...p, page: i + 1 }));
+      const [bar] = chartBars(group, 1);
+      return bar && barLook(bar);
+    };
+    const read = { kind: 'read', confidence: 90 } as const;
+    const low = { kind: 'low', confidence: 40 } as const;
+    expect(look(read, read, read, low)).toEqual({ kind: 'read', worth: 0.25 });
+    expect(look(read, low, { kind: 'failed' }, { kind: 'blank', unreadInk: true })).toEqual({
+      kind: 'read',
+      worth: 0.75,
+    });
+    expect(look(low, low)).toEqual({ kind: 'read', worth: 1 });
+    expect(look({ kind: 'kept' }, { kind: 'failed' })).toEqual({ kind: 'kept', worth: 0.5 });
+    expect(look({ kind: 'blank' }, { kind: 'blank' })).toEqual({ kind: 'blank', worth: 0 });
+    expect(look({ kind: 'failed' }, { kind: 'failed' })).toEqual({ kind: 'failed', worth: 0 });
+    expect(look(low)).toEqual({ kind: 'low', worth: 0 }); // one page is drawn as what it is
+  });
+
+  it('says in its title how many pages a bar stands for', () => {
+    expect(chartTitle(chartBars(series, 300))).toBe('Confidence per page');
+    expect(chartTitle(chartBars(series, 120))).toBe('Confidence, 3 pages per bar');
   });
 });
 

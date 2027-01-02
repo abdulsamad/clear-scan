@@ -353,4 +353,28 @@ describe('ocrPdf cleans the copy Tesseract reads (ADR 52)', () => {
     await vi.waitFor(() => expect(stopped).toMatchObject({ name: 'AbortError' }));
     expect(engine.recognize).not.toHaveBeenCalled();
   });
+
+  it('gives the page a turn while it places the layers, so Cancel works there too', async () => {
+    fakeEngine(new Map());
+    const controller = new AbortController();
+    let placed = 0;
+    const job = ocrPdf(await scannedPdf(20), {
+      assets,
+      createCanvas,
+      workers: 1,
+      resume: false,
+      signal: controller.signal,
+      onProgress: ({ stage, done }) => {
+        if (stage !== 'assembling') return;
+        placed = done;
+        // A click waits for the browser's next turn.
+        if (done === 1) setTimeout(() => controller.abort(), 0);
+        const until = performance.now() + 20; // each page is slow enough to be worth a pause
+        while (performance.now() < until);
+      },
+    });
+    await expect(job).rejects.toMatchObject({ name: 'AbortError' });
+    expect(placed).toBeGreaterThan(0);
+    expect(placed).toBeLessThan(20);
+  });
 });
