@@ -386,7 +386,7 @@ export async function ocrPdf(bytes: Uint8Array, options: OcrOptions): Promise<Oc
   }
 
   onProgress({ stage: 'saving', done: total, total });
-  await yieldToMain(); // shown before the clean-up, which doesn't pause
+  await yieldToMain(); // a Cancel pressed by now is seen before the clean-up, which doesn't pause
   throwIfAborted();
   // Size clean-up: one shared copy of the text-layer font, and no orphaned objects (old content
   // streams and fonts that stripping left unreferenced).

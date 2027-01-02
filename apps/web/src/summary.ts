@@ -389,7 +389,7 @@ const KIND_LABEL: Record<PageKind, string> = {
 };
 /** With neighbouring pages grouped into one bar, its height is their average. */
 const GROUPED_READ_LABEL = 'Average of the pages read';
-const WORTH_LABEL = 'Share of pages worth checking';
+const WORTH_LABEL = "Share of the bar's pages worth checking";
 
 /** What page `page` of the result is called: its number in the visitor's file. */
 const numberOf = ({ numbers }: Summary, page: number) => numbers?.[page - 1] ?? page;
@@ -512,6 +512,23 @@ export function chartTitle(bars: readonly Bar[]): string {
   return size > 1 ? `Confidence, ${size.toLocaleString()} pages per bar` : 'Confidence per page';
 }
 
+/** What the legend explains, in order; nothing when all bars are drawn alike. */
+export function chartLegend(bars: readonly Bar[]): { kind: PageKind; label: string }[] {
+  const looks = bars.map(barLook);
+  const grouped = bars.some((bar) => bar.from !== bar.to);
+  const marked = looks.some(({ worth }) => worth > 0);
+  // A last bar of one weak page is coloured whole: all of its pages, so the share's entry covers it.
+  const kinds = (['read', 'low', 'kept', 'blank', 'failed'] as const).filter(
+    (kind) => looks.some((look) => look.kind === kind) && !(kind === 'low' && marked),
+  );
+  const entries = kinds.map((kind) => ({
+    kind: kind as PageKind,
+    label: kind === 'read' && grouped ? GROUPED_READ_LABEL : KIND_LABEL[kind],
+  }));
+  if (marked) entries.push({ kind: 'low', label: WORTH_LABEL });
+  return entries.length > 1 ? entries : [];
+}
+
 function confidenceChart(
   summary: Summary,
   bars: readonly Bar[],
@@ -532,7 +549,6 @@ function confidenceChart(
   threshold.style.setProperty('--y', String(LOW_CONFIDENCE / 100));
   threshold.append(el('span', '', `${LOW_CONFIDENCE}%`));
   const plot = el('div', 'bars');
-  const looks = bars.map(barLook);
   for (const bar of bars) {
     const { kind, worth } = barLook(bar);
     const band = el('span', 'bar');
@@ -599,22 +615,15 @@ function confidenceChart(
   });
 
   wrap.append(chart);
-  // A legend only when there is more than one kind of bar drawn to tell apart.
-  const kinds = (['read', 'low', 'kept', 'blank', 'failed'] as const).filter((kind) =>
-    looks.some((look) => look.kind === kind),
-  );
-  const marked = looks.some(({ worth }) => worth > 0);
-  if (kinds.length > 1 || marked) {
+  const entries = chartLegend(bars);
+  if (entries.length) {
     const legend = el('ul', 'legend');
-    const grouped = bars.length < summary.series.length;
-    const entry = (kind: PageKind, label: string) => {
+    for (const { kind, label } of entries) {
       const item = el('li');
       item.dataset.kind = kind;
       item.append(el('span', 'swatch'), label);
       legend.append(item);
-    };
-    for (const kind of kinds) entry(kind, kind === 'read' && grouped ? GROUPED_READ_LABEL : KIND_LABEL[kind]);
-    if (marked) entry('low', WORTH_LABEL);
+    }
     wrap.append(legend);
   }
   return wrap;

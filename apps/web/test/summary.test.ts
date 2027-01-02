@@ -4,6 +4,7 @@ import {
   barLook,
   barPage,
   chartBars,
+  chartLegend,
   chartTitle,
   checkPlan,
   firstBar,
@@ -250,6 +251,22 @@ describe('chartBars', () => {
   it('says in its title how many pages a bar stands for', () => {
     expect(chartTitle(chartBars(series, 300))).toBe('Confidence per page');
     expect(chartTitle(chartBars(series, 120))).toBe('Confidence, 3 pages per bar');
+  });
+
+  it('explains each colour once, also when the last bar is a single weak page', () => {
+    const weak = (length: number, ...pages: number[]) =>
+      series.slice(0, length).map((p) => {
+        const low = pages.includes(p.page);
+        return { ...p, kind: low ? ('low' as const) : ('read' as const), confidence: low ? 40 : 90 };
+      });
+    const kinds = (length: number, ...pages: number[]) =>
+      chartLegend(chartBars(weak(length, ...pages))).map(({ kind }) => kind);
+    expect(kinds(121, 10, 121)).toEqual(['read', 'low']); // 60 bars of two pages, then one of page 121
+    expect(kinds(121, 121)).toEqual(['read', 'low']);
+    expect(kinds(120, 10)).toEqual(['read', 'low']);
+    expect(kinds(121)).toEqual([]);
+    const [, share] = chartLegend(chartBars(weak(121, 10, 121)));
+    expect(share?.label).toBe("Share of the bar's pages worth checking");
   });
 });
 
