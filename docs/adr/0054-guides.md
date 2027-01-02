@@ -11,7 +11,7 @@ those, and leads to the tool, is how those searches find it.
 
 ## Decision
 
-- **Four static pages,** each with its own title, description and canonical link:
+- **Five static pages,** each with its own title, description and canonical link:
   - `/make-scanned-pdf-searchable/`: a how-to (steps, what changes in the file, accuracy). The home
     page's title already targets the same words, so this page answers the question people ask around
     them ("how do I", "what does it change") instead of repeating the home page.
@@ -20,6 +20,9 @@ those, and leads to the tool, is how those searches find it.
     Indian languages, said to be unmeasured. No Urdu page: it reads one character in five wrong.
   - `/ocr-password-protected-pdf/`: ADR 53 for the person holding a statement, starting with how to tell
     whether it needs OCR at all (one made by software already has text).
+  - `/remove-password-from-pdf/` (added 2027-01-02): ADR 82 for someone who knows the password and wants it
+    gone, with what the copy loses and what can't be unlocked. It owns "remove" and "unlock", the guide above
+    owns "OCR", and each links to the other. It says when the tool works offline and when it doesn't (ADR 46).
 - **No script on these pages.** They are text and links, so they load fast, work without JavaScript and
   give the CSP nothing to allow. Each leads to the tool with a link, not a copy of it: the tool's page
   holds the whole app, and the service worker (ADR 46) assumes it is the one page.
@@ -55,7 +58,7 @@ those, and leads to the tool, is how those searches find it.
   before the visitor had seen the picker say so. Repeats are removed and at most 4 kept
   (`linkedLanguages`, `apps/web/src/languages.ts`). The canonical link stays `/`, and the service worker
   answers `/?lang=...` offline like `/`.
-- **Leaving the tool with a converted file not yet taken asks first.** The footer puts four links below
+- **Leaving the tool with a converted file not yet taken asks first.** The footer puts these links below
   the results, and leaving drops the converted files: their pages stay saved for resuming (ADRs 4 and 47), but
   the file has to be added again, and a password-protected one isn't saved at all (ADR 53). So the
   browser's "Leave site?" prompt now also shows while a finished file has had nothing downloaded or saved

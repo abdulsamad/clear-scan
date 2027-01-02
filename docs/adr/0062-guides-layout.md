@@ -13,6 +13,8 @@ Someone who arrives on a guide from a search sees that first.
 - **The same opening as the tool's page:** the badge, a headline with one word marked, and a panel
   beside it, with the facts under both. The badge and the facts are shared parts
   (`partials/eyebrow.html`, `partials/facts.html`), so the pages can't say different things.
+  `/remove-password-from-pdf/` has its own facts (since 2027-01-02): nothing is read there, so speed and
+  languages don't matter.
 - **The panel is an example of what the guide is about:** a word found on a page, text copied before and
   after, Hindi and English together, a file with a password. It is HTML and CSS, with no image, no script
   and nothing to press, and is hidden from screen readers: the text beside it says the same.
